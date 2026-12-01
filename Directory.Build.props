@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors Condition="$(MSBuildProjectDirectory.Contains('src')) and '$(MSBuildProjectName)' != 'Liturg.Mobile'">true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Liturg.Mobile'">
+    <AndroidSdkDirectory>$(MSBuildThisFileDirectory).android-sdk</AndroidSdkDirectory>
+    <JavaSdkDirectory>$(MSBuildThisFileDirectory).tools/jdk-21.0.7+6</JavaSdkDirectory>
+  </PropertyGroup>
+</Project>

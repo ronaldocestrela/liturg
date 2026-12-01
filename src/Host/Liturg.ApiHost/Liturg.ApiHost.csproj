@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Modules\Liturgy\Liturg.Modules.Liturgy.Api\Liturg.Modules.Liturgy.Api.csproj" />
+    <ProjectReference Include="..\..\Modules\Liturgy\Liturg.Modules.Liturgy.Infrastructure\Liturg.Modules.Liturgy.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Rosary\Liturg.Modules.Rosary.Api\Liturg.Modules.Rosary.Api.csproj" />
+    <ProjectReference Include="..\..\Modules\Rosary\Liturg.Modules.Rosary.Infrastructure\Liturg.Modules.Rosary.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Prayers\Liturg.Modules.Prayers.Api\Liturg.Modules.Prayers.Api.csproj" />
+    <ProjectReference Include="..\..\Modules\Prayers\Liturg.Modules.Prayers.Infrastructure\Liturg.Modules.Prayers.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>
