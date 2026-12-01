@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LITURG — liturgia, terços e orações</title>
+  <meta name="description" content="LITURG é um aplicativo católico para a liturgia do dia, terços guiados e orações tradicionais.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #14110F;
+      --surface: #191512;
+      --ink: #F4ECE0;
+      --muted: #C4B8A8;
+      --line: #332B24;
+      --primary: #E5A1AD;
+      --gold: #E1BC6B;
+      --gold-line: rgba(225, 188, 107, 0.55);
+      --serif: "Cormorant Garamond", Palatino, Georgia, serif;
+      --sans: "Plus Jakarta Sans", "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { margin: 0; }
+
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 16px;
+      line-height: 26px;
+      letter-spacing: 0.15px;
+    }
+
+    main {
+      width: min(720px, 100%);
+      margin: 0 auto;
+      padding: 28px 16px 48px;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .brand img {
+      width: 96px;
+      height: 96px;
+      border-radius: 24px;
+      display: block;
+    }
+
+    .kicker {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 16px;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+
+    h1 {
+      margin: 0;
+      font-family: var(--serif);
+      font-weight: 700;
+      font-size: 40px;
+      line-height: 46px;
+      letter-spacing: -0.5px;
+    }
+
+    .lead {
+      margin: 0;
+      max-width: 38em;
+      color: var(--muted);
+    }
+
+    .sacred {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      margin: 28px 0 20px;
+      color: var(--gold-line);
+    }
+
+    .sacred span {
+      flex: 1;
+      height: 1.2px;
+      background: currentColor;
+    }
+
+    .sacred svg { flex: none; display: block; }
+
+    .pillars {
+      display: grid;
+      gap: 12px;
+    }
+
+    article {
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+
+    .banner {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      min-height: 168px;
+      padding: 16px;
+      background-position: center;
+      background-size: cover;
+    }
+
+    .liturgy {
+      min-height: 200px;
+      background-image:
+        linear-gradient(180deg, rgba(25, 11, 14, 0.65) 0%, rgba(30, 16, 20, 0.40) 46%, rgba(28, 14, 17, 0.91) 100%),
+        url("first_version/app/src/main/res/drawable/img_liturgy_hero.jpg");
+    }
+
+    .rosary {
+      min-height: 188px;
+      background-image:
+        linear-gradient(180deg, rgba(28, 14, 17, 0.60) 0%, rgba(31, 19, 15, 0.33) 46%, rgba(28, 14, 17, 0.91) 100%),
+        url("first_version/app/src/main/res/drawable/img_rosary_hero.jpg");
+    }
+
+    .prayers {
+      min-height: 156px;
+      background-image:
+        linear-gradient(180deg, rgba(25, 13, 10, 0.60) 0%, rgba(28, 18, 14, 0.40) 46%, rgba(28, 14, 17, 0.91) 100%),
+        url("first_version/app/src/main/res/drawable/img_prayers_hero.jpg");
+    }
+
+    .on-photo {
+      margin: 0;
+      color: #EBD197;
+    }
+
+    article h2 {
+      margin: 4px 0 0;
+      font-family: var(--serif);
+      font-weight: 600;
+      font-size: 28px;
+      line-height: 34px;
+      color: #FFFBF4;
+    }
+
+    article p {
+      margin: 6px 0 0;
+      max-width: 36em;
+      font-size: 14px;
+      line-height: 22px;
+      letter-spacing: 0.15px;
+      color: #EBE1D2;
+    }
+
+    footer {
+      margin: 28px 0 0;
+      font-size: 12px;
+      line-height: 18px;
+      letter-spacing: 0.25px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="brand">
+      <img src="first_version/app/src/main/res/drawable/ic_oremus_logo.jpg" alt="" width="96" height="96">
+      <p class="kicker">Aplicativo católico</p>
+      <h1>LITURG</h1>
+      <p class="lead">Um lugar quieto para rezar com a Igreja: a liturgia do dia, o terço conta por conta e as orações que a tradição já nos entregou.</p>
+    </header>
+
+    <div class="sacred" aria-hidden="true">
+      <span></span>
+      <svg viewBox="0 0 28 20" width="28" height="20">
+        <path d="M14 3v14M9 8h10" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      </svg>
+      <span></span>
+    </div>
+
+    <section class="pillars">
+      <article>
+        <div class="banner liturgy">
+          <p class="kicker on-photo">Liturgia do dia</p>
+          <h2>Liturgia</h2>
+          <p>As leituras e orações da Missa de cada dia, com a celebração do calendário e um momento breve de meditação.</p>
+        </div>
+      </article>
+      <article>
+        <div class="banner rosary">
+          <p class="kicker on-photo">Terço de hoje</p>
+          <h2>Terços</h2>
+          <p>O Rosário guiado pelos mistérios do dia, além do Terço da Divina Misericórdia e do de São José.</p>
+        </div>
+      </article>
+      <article>
+        <div class="banner prayers">
+          <p class="kicker on-photo">Devocionário</p>
+          <h2>Orações</h2>
+          <p>O Pai-Nosso, a Ave-Maria, o Angelus, a Salve Rainha e outras orações essenciais, marianas e eucarísticas.</p>
+        </div>
+      </article>
+    </section>
+
+    <footer>Leitura longa — pergaminho de dia, vigília à noite.</footer>
+  </main>
+</body>
+</html>
