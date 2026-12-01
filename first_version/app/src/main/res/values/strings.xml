@@ -1,0 +1,64 @@
+<resources>
+    <string name="app_name">Oremus</string>
+    <string name="nav_liturgy">Liturgia</string>
+    <string name="nav_rosary">Terços</string>
+    <string name="nav_prayers">Orações</string>
+
+    <string name="liturgy_title">Liturgia Diária</string>
+    <string name="liturgy_today">Hoje</string>
+    <string name="liturgy_yesterday">Ontem</string>
+    <string name="liturgy_tomorrow">Amanhã</string>
+    <string name="liturgy_color_prefix">Cor Litúrgica:</string>
+    <string name="liturgy_first_reading">1ª Leitura</string>
+    <string name="liturgy_psalm">Salmo</string>
+    <string name="liturgy_second_reading">2ª Leitura</string>
+    <string name="liturgy_gospel">Evangelho</string>
+    <string name="liturgy_prayers">Orações</string>
+    <string name="liturgy_word_of_lord">Palavra do Senhor.</string>
+    <string name="liturgy_thanks_be_to_god">Graças a Deus.</string>
+    <string name="liturgy_word_of_salvation">Palavra da Salvação.</string>
+    <string name="liturgy_glory_to_you_lord">Glória a vós, Senhor.</string>
+    <string name="liturgy_reflection_title">Meditação do Dia</string>
+    <string name="liturgy_share">Compartilhar leitura</string>
+    <string name="liturgy_offline_badge">Modo offline</string>
+    <string name="liturgy_online_badge">CNBB • Atualizado</string>
+    <string name="liturgy_retry">Atualizar</string>
+
+    <string name="rosary_title">Terços Diários</string>
+    <string name="rosary_today_badge">Mistérios de Hoje</string>
+    <string name="rosary_start">Iniciar Terço</string>
+    <string name="rosary_resume">Continuar de onde parou</string>
+    <string name="rosary_other_mysteries">Escolher outros Mistérios</string>
+    <string name="rosary_devotional_chaplets">Outros Terços Devocionais</string>
+    <string name="rosary_next_bead">Próxima Conta</string>
+    <string name="rosary_prev_bead">Anterior</string>
+    <string name="rosary_restart">Recomeçar</string>
+    <string name="rosary_complete_title">Terço Concluído</string>
+    <string name="rosary_complete_subtitle">Louvado seja Nosso Senhor Jesus Cristo. Para sempre seja louvado!</string>
+    <string name="rosary_back_to_hub">Voltar aos Terços</string>
+    <string name="rosary_fruit_label">Fruto do Mistério:</string>
+
+    <string name="prayers_title">Orações</string>
+    <string name="prayers_search_hint">Buscar oração...</string>
+    <string name="prayers_empty_title">Nenhuma oração encontrada</string>
+    <string name="prayers_empty_subtitle">Tente buscar por outro termo ou escolha outra categoria.</string>
+    <string name="prayers_all">Todas</string>
+
+    <string name="settings_title">Preferências de Leitura</string>
+    <string name="settings_text_size">Tamanho do Texto</string>
+    <string name="settings_haptics">Vibração nas Contas do Terço</string>
+    <string name="settings_haptics_subtitle">Retorno tátil suave ao avançar cada Ave-Maria e Pai-Nosso</string>
+    <string name="settings_theme">Aparência</string>
+    <string name="settings_theme_system">Sistema</string>
+    <string name="settings_theme_light">Pergaminho</string>
+    <string name="settings_theme_dark">Vigília</string>
+    <string name="cd_settings">Preferências</string>
+    <string name="cd_back">Voltar</string>
+    <string name="cd_share">Compartilhar</string>
+    <string name="cd_haptics_toggle">Alternar vibração</string>
+    <string name="cd_previous_day">Dia anterior</string>
+    <string name="cd_next_day">Próximo dia</string>
+    <string name="cd_liturgy_hero">Luz matinal de vitral iluminando a Bíblia sobre o altar</string>
+    <string name="cd_rosary_hero">Terço de madeira de oliveira ao lado de lírios e vela acesa</string>
+    <string name="cd_prayers_hero">Capela silenciosa iluminada por velas</string>
+</resources>

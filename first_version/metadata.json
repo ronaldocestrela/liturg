@@ -1,0 +1,6 @@
+{
+  "name": "Oremus",
+  "description": "Aplicativo católico com Liturgia Diária, Terços guiados com contas interativas e Orações tradicionais.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
