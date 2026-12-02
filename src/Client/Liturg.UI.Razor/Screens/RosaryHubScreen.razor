@@ -1,0 +1,52 @@
+@namespace Liturg.UI.Razor.Screens
+@using Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+
+<section class="screen screen-rosary-hub liturg-read-width">
+    <HeroBanner Variant="tercos"
+                AriaLabel="Terço e vela"
+                Kicker="@Model.TodayMysteryKicker"
+                Title="@Model.TodayMysteryTitle" />
+    @if (OnOpenSettings.HasDelegate)
+    {
+        <div class="screen-toolbar">
+            <button type="button" class="liturgy-date-btn" @onclick="OnOpenSettings">Ajustes</button>
+        </div>
+    }
+    <div class="rosary-type-list">
+        @foreach (var (card, index) in Model.Types.Select((c, i) => (c, i)))
+        {
+            var tipo = index switch
+            {
+                0 => "SANTO_TERCO",
+                1 => "DIVINA_MISERICORDIA",
+                _ => "SAO_JOSE"
+            };
+            <button type="button" class="list-card list-card-button" @onclick="() => OnSelectType.InvokeAsync(tipo)">
+                <p class="list-card-kicker">@card.Kicker</p>
+                <h2 class="list-card-title">@card.Title</h2>
+                <p class="list-card-subtitle">@card.Subtitle</p>
+            </button>
+        }
+    </div>
+</section>
+
+@code {
+  /// <summary>
+  /// Estado do hub de terços.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public RosaryHubScreenModel Model { get; set; } = default!;
+
+  /// <summary>
+  /// Seleção de tipo de terço.
+  /// </summary>
+  [Parameter]
+  public EventCallback<string> OnSelectType { get; set; }
+
+  /// <summary>
+  /// Abre ajustes.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnOpenSettings { get; set; }
+}

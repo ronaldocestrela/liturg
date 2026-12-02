@@ -1,0 +1,98 @@
+@page "/"
+@page "/liturgia"
+@page "/liturgia/{Date}"
+@layout AppShellLayout
+@rendermode @(new InteractiveWebAssemblyRenderMode(prerender: false))
+@inject LiturgContentService Content
+@inject IClock Clock
+@inject NavigationManager Navigation
+@inject ShareService Share
+@inject SettingsPanelService SettingsPanel
+
+<PageTitle>@ProductMark.Name — Liturgia</PageTitle>
+
+<LiturgNavigation Selected="NavigationDestination.Liturgia" />
+
+@if (_screen is null)
+{
+    <p class="loading-note">Carregando liturgia…</p>
+}
+else
+{
+    <LiturgyScreen Model="_screen"
+                   ShowDateToolbar="true"
+                   OnTabSelected="SelectTabAsync"
+                   OnYesterday="() => NavigateDayAsync(-1)"
+                   OnToday="GoTodayAsync"
+                   OnTomorrow="() => NavigateDayAsync(1)"
+                   OnRefresh="RefreshAsync"
+                   OnShare="ShareAsync"
+                   OnOpenSettings="OpenSettings" />
+}
+
+@code {
+  /// <summary>
+  /// Data opcional na rota.
+  /// </summary>
+  [Parameter]
+  public string? Date { get; set; }
+
+  private LiturgyScreenModel? _screen;
+  private object? _source;
+  private string _tabId = "primeira";
+  private DateOnly _date;
+
+  /// <inheritdoc />
+  protected override async Task OnParametersSetAsync()
+  {
+    _date = ParseDateOrToday(Date);
+    await LoadAsync(refresh: false);
+  }
+
+  private DateOnly ParseDateOrToday(string? raw) =>
+    !string.IsNullOrWhiteSpace(raw) && DateOnly.TryParse(raw, out var d) ? d : Clock.Today;
+
+  private async Task LoadAsync(bool refresh)
+  {
+    var result = await Content.GetLiturgyAsync(_date, refresh, _tabId, CancellationToken.None);
+    _source = result.Source;
+    _screen = result.Screen;
+  }
+
+  private async Task SelectTabAsync(string tabId)
+  {
+    _tabId = tabId;
+    await LoadAsync(refresh: false);
+  }
+
+  private async Task NavigateDayAsync(int offset)
+  {
+    _date = _date.AddDays(offset);
+    _tabId = "primeira";
+    Navigation.NavigateTo($"/liturgia/{_date:yyyy-MM-dd}");
+    await LoadAsync(refresh: false);
+  }
+
+  private async Task GoTodayAsync()
+  {
+    _date = Clock.Today;
+    _tabId = "primeira";
+    Navigation.NavigateTo("/liturgia");
+    await LoadAsync(refresh: false);
+  }
+
+  private async Task RefreshAsync() => await LoadAsync(refresh: true);
+
+  private async Task ShareAsync()
+  {
+    if (_source is null)
+    {
+      return;
+    }
+
+    var text = LiturgyShareText.Build(_source, _tabId);
+    await Share.ShareLiturgyAsync(text);
+  }
+
+  private void OpenSettings() => SettingsPanel.Open();
+}

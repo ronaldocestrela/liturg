@@ -1,0 +1,18 @@
+{
+  "name": "LITURG",
+  "short_name": "LITURG",
+  "description": "Liturgia diária, terços guiados e orações tradicionais",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF6EE",
+  "theme_color": "#5A1422",
+  "icons": [
+    {
+      "src": "_content/Liturg.UI.Razor/marca/logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

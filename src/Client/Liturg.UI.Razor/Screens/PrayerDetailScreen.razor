@@ -1,0 +1,61 @@
+@namespace Liturg.UI.Razor.Screens
+@using Liturg.UI.Razor.Components
+
+<section class="screen screen-prayer-detail liturg-player-width">
+    <p class="list-card-kicker">@Kicker</p>
+    <h1 class="prayer-detail-title">@Title</h1>
+    @if (!string.IsNullOrWhiteSpace(LatinTitle))
+    {
+        <p class="prayer-detail-latin">@LatinTitle</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(Subtitle))
+    {
+        <p class="prayer-detail-subtitle">@Subtitle</p>
+    }
+    <SacredOrnamentDivider />
+    <div class="reading-body prayer-detail-text">@Text</div>
+    @if (OnShare.HasDelegate)
+    {
+        <div class="screen-toolbar">
+            <button type="button" class="liturgy-date-btn" @onclick="OnShare">Compartilhar</button>
+        </div>
+    }
+</section>
+
+@code {
+  /// <summary>
+  /// Kicker de categoria.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public string Kicker { get; set; } = default!;
+
+  /// <summary>
+  /// Título da oração.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public string Title { get; set; } = default!;
+
+  /// <summary>
+  /// Subtítulo devocional.
+  /// </summary>
+  [Parameter]
+  public string Subtitle { get; set; } = string.Empty;
+
+  /// <summary>
+  /// Título latino opcional.
+  /// </summary>
+  [Parameter]
+  public string? LatinTitle { get; set; }
+
+  /// <summary>
+  /// Texto completo.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public string Text { get; set; } = default!;
+
+  /// <summary>
+  /// Compartilhar oração.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnShare { get; set; }
+}

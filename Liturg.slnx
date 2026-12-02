@@ -7,6 +7,7 @@
     <Project Path="src/Client/Liturg.Mobile/Liturg.Mobile.csproj" />
     <Project Path="src/Client/Liturg.UI.Razor/Liturg.UI.Razor.csproj" />
     <Project Path="src/Client/Liturg.Web/Liturg.Web.csproj" />
+    <Project Path="src/Client/Liturg.Web.Client/Liturg.Web.Client.csproj" />
   </Folder>
   <Folder Name="/src/Host/">
     <Project Path="src/Host/Liturg.ApiHost/Liturg.ApiHost.csproj" />

@@ -1,9 +1,21 @@
+using Liturg.SharedKernel;
+using Liturg.Web.Client;
+using Liturg.Web.Client.Services;
 using Liturg.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-builder.Services.AddRazorComponents();
+builder.Services.AddHttpClient();
+builder.Services.AddSingleton<IClock, SystemClock>();
+builder.Services.AddScoped<LiturgApiClient>();
+builder.Services.AddScoped<LiturgContentService>();
+builder.Services.AddScoped<UserPreferencesState>();
+builder.Services.AddScoped<RosaryProgressStore>();
+builder.Services.AddScoped<ShareService>();
+builder.Services.AddScoped<SettingsPanelService>();
+
+builder.Services.AddRazorComponents()
+    .AddInteractiveWebAssemblyComponents();
 
 var app = builder.Build();
 
@@ -20,6 +32,8 @@ app.UseHttpsRedirection();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
-app.MapRazorComponents<App>();
+app.MapRazorComponents<App>()
+    .AddInteractiveWebAssemblyRenderMode()
+    .AddAdditionalAssemblies(typeof(ClientAssemblyMarker).Assembly);
 
 app.Run();

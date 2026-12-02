@@ -9,6 +9,8 @@
     <link rel="stylesheet" href="@Assets["_content/Liturg.UI.Razor/liturg.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["Liturg.Web.styles.css"]" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta name="theme-color" content="#5A1422" />
     <ImportMap />
     <HeadOutlet />
 </head>
@@ -16,6 +18,8 @@
 <body>
     <Routes />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="_content/Liturg.Web.Client/liturgInterop.js"></script>
+    <script src="register-service-worker.js"></script>
 </body>
 
 </html>

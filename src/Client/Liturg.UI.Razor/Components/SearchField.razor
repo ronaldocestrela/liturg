@@ -7,7 +7,8 @@
            class="search-input"
            value="@Value"
            placeholder="Buscar orações"
-           readonly />
+           readonly="@ReadOnly"
+           @oninput="OnInput" />
 </label>
 
 @code {
@@ -16,4 +17,27 @@
   /// </summary>
   [Parameter]
   public string Value { get; set; } = string.Empty;
+
+  /// <summary>
+  /// Quando o texto muda.
+  /// </summary>
+  [Parameter]
+  public EventCallback<string> ValueChanged { get; set; }
+
+  /// <summary>
+  /// Campo apenas leitura (pré-visualização).
+  /// </summary>
+  [Parameter]
+  public bool ReadOnly { get; set; }
+
+  private async Task OnInput(ChangeEventArgs args)
+  {
+    if (ReadOnly)
+    {
+      return;
+    }
+
+    var value = args.Value?.ToString() ?? string.Empty;
+    await ValueChanged.InvokeAsync(value);
+  }
 }

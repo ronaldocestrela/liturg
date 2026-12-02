@@ -1,0 +1,103 @@
+@namespace Liturg.UI.Razor.Screens
+@using Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+
+<section class="screen screen-liturgy liturg-read-width">
+    <HeroBanner Variant="liturgia"
+                AriaLabel="Vitral e altar"
+                Kicker="@Model.DateLabel"
+                Title="@Model.CelebrationTitle">
+        <div class="hero-badge-row">
+            <OriginBadge Origin="@Model.Origin" />
+            <LiturgicalColorBadge Color="@Model.LiturgicalColor" />
+        </div>
+    </HeroBanner>
+
+    @if (ShowDateToolbar)
+    {
+        <div class="liturgy-date-toolbar">
+            <button type="button" class="liturgy-date-btn" @onclick="OnYesterday">Ontem</button>
+            <button type="button" class="liturgy-date-btn liturgy-date-btn-primary" @onclick="OnToday">Hoje</button>
+            <button type="button" class="liturgy-date-btn" @onclick="OnTomorrow">Amanhã</button>
+            <button type="button" class="liturgy-date-btn" @onclick="OnRefresh">Atualizar</button>
+            <button type="button" class="liturgy-date-btn" @onclick="OnShare" aria-label="Compartilhar seção">Compartilhar</button>
+            @if (OnOpenSettings.HasDelegate)
+            {
+                <button type="button" class="liturgy-date-btn" @onclick="OnOpenSettings">Ajustes</button>
+            }
+        </div>
+    }
+
+    <div class="liturgy-tabs" role="tablist">
+        @foreach (var tab in Model.Tabs)
+        {
+            <button type="button"
+                    class="liturgy-tab @(tab.IsSelected ? "liturgy-tab-selected" : "")"
+                    role="tab"
+                    aria-selected="@tab.IsSelected"
+                    data-tab-id="@tab.Id"
+                    @onclick="() => OnTabSelected.InvokeAsync(tab.Id)">@tab.Label</button>
+        }
+    </div>
+    <ReadingCard Block="@Model.Reading" />
+    @if (Model.Acclamation is { } acclamation)
+    {
+        <AcclamationBlock Model="@acclamation" />
+    }
+</section>
+
+@code {
+  /// <summary>
+  /// Estado da tela de liturgia.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public LiturgyScreenModel Model { get; set; } = default!;
+
+  /// <summary>
+  /// Exibe navegação de data e ações.
+  /// </summary>
+  [Parameter]
+  public bool ShowDateToolbar { get; set; }
+
+  /// <summary>
+  /// Seleção de aba.
+  /// </summary>
+  [Parameter]
+  public EventCallback<string> OnTabSelected { get; set; }
+
+  /// <summary>
+  /// Ontem.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnYesterday { get; set; }
+
+  /// <summary>
+  /// Hoje.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnToday { get; set; }
+
+  /// <summary>
+  /// Amanhã.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnTomorrow { get; set; }
+
+  /// <summary>
+  /// Força atualização.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnRefresh { get; set; }
+
+  /// <summary>
+  /// Compartilhar seção.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnShare { get; set; }
+
+  /// <summary>
+  /// Abre ajustes.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnOpenSettings { get; set; }
+}

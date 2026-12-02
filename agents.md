@@ -52,7 +52,8 @@ Liturg/
 │   │   └── Liturg.ApiHost/                       # Host ASP.NET Core, OpenAPI + Scalar, Rate Limit, SQL Server
 │   └── Client/
 │       ├── Liturg.UI.Razor/                      # Componentes Razor, tokens Pergaminho/Vigília, estados
-│       ├── Liturg.Web/                           # Blazor Web/PWA
+│       ├── Liturg.Web/                           # Host Blazor Web/PWA (casca, manifesto, service worker)
+│       ├── Liturg.Web.Client/                    # Cliente WASM (rotas, HTTP, fallback Domain, localStorage)
 │       └── Liturg.Mobile/                        # .NET MAUI Blazor Hybrid (SQLite, catálogo offline, recursos nativos)
 └── tests/
     ├── Unit/                                     # Testes unitários (xUnit) — Domain, Application, SharedKernel

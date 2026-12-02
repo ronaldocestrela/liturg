@@ -15,6 +15,7 @@ public sealed class ClientUiBoundaryTests
     [
         ("Liturg.UI.Razor", "src/Client/Liturg.UI.Razor/Liturg.UI.Razor.csproj", "src/Client/Liturg.UI.Razor/bin/Debug/net10.0/Liturg.UI.Razor.dll"),
         ("Liturg.Web", "src/Client/Liturg.Web/Liturg.Web.csproj", "src/Client/Liturg.Web/bin/Debug/net10.0/Liturg.Web.dll"),
+        ("Liturg.Web.Client", "src/Client/Liturg.Web.Client/Liturg.Web.Client.csproj", "src/Client/Liturg.Web.Client/bin/Debug/net10.0/Liturg.Web.Client.dll"),
         ("Liturg.Mobile", "src/Client/Liturg.Mobile/Liturg.Mobile.csproj", "src/Client/Liturg.Mobile/bin/Debug/net10.0-android/Liturg.Mobile.dll"),
     ];
 

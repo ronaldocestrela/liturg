@@ -14,7 +14,7 @@ Aplicativo católico de **liturgia diária**, **terços guiados** e **orações 
 | --- | --- |
 | Backend | Monólito modular, Minimal APIs, C# / .NET 10 (`Liturg.slnx`) |
 | Host | `Liturg.ApiHost` — OpenAPI nativo, **Scalar**, rate limit, CORS, health |
-| Frontend | `Liturg.UI.Razor` (biblioteca visual), Blazor Web (`Liturg.Web`), MAUI Blazor Hybrid (esqueleto) |
+| Frontend | `Liturg.UI.Razor` (biblioteca visual), host `Liturg.Web` + cliente WASM `Liturg.Web.Client`, MAUI Blazor Hybrid (esqueleto) |
 | Persistência | SQL Server + EF Core, schemas `liturgy`, `rosary`, `prayers` |
 | Testes | xUnit (unit, integração com Testcontainers), bUnit (biblioteca `Liturg.UI.Razor`) |
 
@@ -27,7 +27,7 @@ src/
   BuildingBlocks/Liturg.SharedKernel/
   Modules/{Liturgy,Rosary,Prayers}/   # Domain, Application, Infrastructure, Api
   Host/Liturg.ApiHost/
-  Client/{Liturg.UI.Razor, Liturg.Web, Liturg.Mobile}/
+  Client/{Liturg.UI.Razor, Liturg.Web, Liturg.Web.Client, Liturg.Mobile}/
 tests/
   Unit/, Integration/, Ui/
 docs/adr/
@@ -44,7 +44,8 @@ docs/adr/
 | 4 | Módulo Prayers | **Concluída** |
 | 5 | ApiHost (Scalar, rate limit, SQL) | **Concluída** |
 | 6 | Biblioteca visual (`Liturg.UI.Razor`) | **Concluída** |
-| 7–9 | Web/PWA, Mobile, conta | Pendente |
+| 7 | Web/PWA (`Liturg.Web` + `Liturg.Web.Client`) | **Concluída** |
+| 8–9 | Mobile, conta | Pendente |
 
 As fases 0–6 foram entregues em TDD, com `Result<T>` para falhas previsíveis e ADRs antes das decisões relevantes.
 
@@ -163,7 +164,7 @@ ADRs: [0011](docs/adr/0011-persistencia-inicial-cache-liturgia.md), [0012](docs/
 | **Tipografia e ativos** | Cormorant Garamond e Plus Jakarta Sans; logo e três heróis copiados de `first_version/` |
 | **Componentes** | Divisor sagrado, selo litúrgico, origem (CNBB / offline), cartão de leitura, aclamação, chips, busca, estado vazio, ajustes, arco de contas, navegação (barra &lt; 600px, trilho ≥ 600px) |
 | **Telas (amostras)** | Liturgia, hub de terços, player e lista de orações com dados fictícios em `UiSampleData` |
-| **Pré-visualização** | `Liturg.Web` em `/` empilha as telas; **sem** `HttpClient` nem rotas definitivas da Fase 7 |
+| **Pré-visualização** | `Liturg.Web` em `/preview` empilha as telas com dados fictícios (Fase 6) |
 | **Testes bUnit** | Tema, escala, selos exclusivos, arco, navegação, lista vazia e hex proibidos em `liturg.css` |
 
 ADR: [0013](docs/adr/0013-biblioteca-visual-sem-modulos.md).
@@ -174,16 +175,41 @@ ADR: [0013](docs/adr/0013-biblioteca-visual-sem-modulos.md).
 dotnet run --project src/Client/Liturg.Web/Liturg.Web.csproj
 ```
 
-Abra `http://localhost:5148/` (ou a porta exibida no terminal). A página usa só dados fictícios; não há chamadas ao `Liturg.ApiHost`.
+Abra `http://localhost:5148/preview` (ou a porta exibida no terminal). A página usa só dados fictícios; não há chamadas ao `Liturg.ApiHost`.
 
 ---
 
+## Fase 7 — Web e PWA (feito)
+
+Host [`Liturg.Web`](src/Client/Liturg.Web/Liturg.Web.csproj) + cliente WASM [`Liturg.Web.Client`](src/Client/Liturg.Web.Client/Liturg.Web.Client.csproj) (ADR-0014). Catálogo offline no client via Domain dos três módulos, sem Infrastructure (ADR-0015).
+
+| Área | Detalhe |
+| --- | --- |
+| **Rotas** | `/` e `/liturgia` (hoje), `/liturgia/{yyyy-MM-dd}`, `/tercos`, `/tercos/{tipo}`, `/oracoes`, `/oracoes/{id}`, `/preview` (amostra Fase 6) |
+| **API** | Somente HTTP para `Liturg.ApiHost`; `Api:BaseUrl` em `Liturg.Web.Client/wwwroot/appsettings.json` (padrão `http://localhost:5001`); timeout **6s** |
+| **Offline** | Falha de rede → `FallbackLiturgyCatalog`, `RosaryScript`, `PrayerCatalog`; selo **Modo offline** |
+| **Terço** | Progresso em `localStorage`; regras `RosaryProgress` do domínio |
+| **Ajustes** | Tema e escala em `localStorage` |
+| **PWA** | `manifest.webmanifest`, `service-worker.js` (casca; não cacheia JSON da API como fonte ao vivo) |
+| **Compartilhar** | Assinatura `— Compartilhado via LITURG` (ADR-0001) |
+
+### Usar o app no navegador
+
+1. Suba o API host (SQL Server) e o Web:
+
+```bash
+dotnet run --project src/Host/Liturg.ApiHost/Liturg.ApiHost.csproj
+dotnet run --project src/Client/Liturg.Web/Liturg.Web.csproj
+```
+
+2. Abra `http://localhost:5148/` — liturgia de hoje, terços e orações.
+
+3. **Modo offline:** pare o `Liturg.ApiHost` e recarregue a página; a liturgia do dia abre pelo catálogo embutido com selo offline.
+
 ## O que ainda não existe na solution
 
-- PWA funcional, rotas reais e cliente HTTP no **Liturg.Web** (Fase 7).
-- MAUI Blazor Hybrid com SQLite local e háptica.
+- MAUI Blazor Hybrid com SQLite local e háptica (Fase 8).
 - Cadastro, autenticação e sincronização (Fase 9).
-- Persistência de progresso do terço no cliente (regra de domínio pronta; armazenamento nas fases 7–8).
 
 ## ADRs registrados
 
@@ -202,6 +228,8 @@ Abra `http://localhost:5148/` (ou a porta exibida no terminal). A página usa s�
 | [0011](docs/adr/0011-persistencia-inicial-cache-liturgia.md) | Cache da liturgia no SQL Server |
 | [0012](docs/adr/0012-contrato-operacional-apihost.md) | Scalar, CORS, health e rate limit |
 | [0013](docs/adr/0013-biblioteca-visual-sem-modulos.md) | UI Razor sem módulos; pré-visualização sem HTTP |
+| [0014](docs/adr/0014-web-pwa-host-e-client-wasm.md) | Host Web + cliente WASM |
+| [0015](docs/adr/0015-web-client-referencia-domain-offline.md) | Catálogo offline no client via Domain |
 
 ## Como compilar e testar
 
@@ -244,4 +272,4 @@ O build do projeto de testes unitários compila também `Liturg.Mobile` (Android
 
 ## Contribuir
 
-Siga `agents.md`: TDD, `Result<T>`, `<summary>` em português nos contratos públicos, e novo ADR antes de decisão arquitetural relevante. Próxima entrega natural do roteiro: **Fase 7** (Web/PWA com `Liturg.ApiHost`).
+Siga `agents.md`: TDD, `Result<T>`, `<summary>` em português nos contratos públicos, e novo ADR antes de decisão arquitetural relevante. Próxima entrega natural do roteiro: **Fase 8** (MAUI Blazor Hybrid com SQLite e háptica).

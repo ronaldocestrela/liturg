@@ -8,9 +8,11 @@
         @foreach (var scale in Scales)
         {
             var selected = scale == SelectedScale;
-            <span class="settings-chip @(selected ? "settings-chip-selected" : "")"
-                  data-scale="@scale.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                  data-selected="@(selected ? "true" : "false")">@ScaleLabel(scale)</span>
+            <button type="button"
+                    class="settings-chip @(selected ? "settings-chip-selected" : "")"
+                    data-scale="@scale.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                    data-selected="@(selected ? "true" : "false")"
+                    @onclick="() => OnScaleSelected.InvokeAsync(scale)">@ScaleLabel(scale)</button>
         }
     </div>
     <p class="settings-label">Aparência</p>
@@ -18,9 +20,11 @@
         @foreach (var mode in Appearances)
         {
             var selected = mode == SelectedAppearance;
-            <span class="settings-chip @(selected ? "settings-chip-selected" : "")"
-                  data-appearance="@AppearanceToken(mode)"
-                  data-selected="@(selected ? "true" : "false")">@AppearanceLabel(mode)</span>
+            <button type="button"
+                    class="settings-chip @(selected ? "settings-chip-selected" : "")"
+                    data-appearance="@AppearanceToken(mode)"
+                    data-selected="@(selected ? "true" : "false")"
+                    @onclick="() => OnAppearanceSelected.InvokeAsync(mode)">@AppearanceLabel(mode)</button>
         }
     </div>
 </section>
@@ -46,6 +50,18 @@
   /// </summary>
   [Parameter]
   public LiturgAppearance SelectedAppearance { get; set; } = LiturgAppearance.Pergaminho;
+
+  /// <summary>
+  /// Quando o usuário escolhe escala.
+  /// </summary>
+  [Parameter]
+  public EventCallback<decimal> OnScaleSelected { get; set; }
+
+  /// <summary>
+  /// Quando o usuário escolhe aparência.
+  /// </summary>
+  [Parameter]
+  public EventCallback<LiturgAppearance> OnAppearanceSelected { get; set; }
 
   private static string ScaleLabel(decimal scale) => scale switch
   {

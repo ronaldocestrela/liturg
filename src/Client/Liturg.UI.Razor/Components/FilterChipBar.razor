@@ -4,12 +4,14 @@
     @foreach (var categoryId in CategoryIds)
     {
         var selected = string.Equals(categoryId, SelectedCategoryId, StringComparison.Ordinal);
-        <span class="filter-chip @(selected ? "filter-chip-selected" : "")"
-              role="listitem"
-              data-category="@categoryId"
-              data-selected="@(selected ? "true" : "false")">
+        <button type="button"
+                class="filter-chip @(selected ? "filter-chip-selected" : "")"
+                role="listitem"
+                data-category="@categoryId"
+                data-selected="@(selected ? "true" : "false")"
+                @onclick="() => OnCategorySelected.InvokeAsync(categoryId)">
             @categoryId
-        </span>
+        </button>
     }
 </div>
 
@@ -25,4 +27,10 @@
   /// </summary>
   [Parameter]
   public string SelectedCategoryId { get; set; } = string.Empty;
+
+  /// <summary>
+  /// Seleção de categoria.
+  /// </summary>
+  [Parameter]
+  public EventCallback<string> OnCategorySelected { get; set; }
 }
