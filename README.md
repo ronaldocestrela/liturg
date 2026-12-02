@@ -13,9 +13,10 @@ Aplicativo católico de **liturgia diária**, **terços guiados** e **orações 
 | Camada | Tecnologia |
 | --- | --- |
 | Backend | Monólito modular, Minimal APIs, C# / .NET 10 (`Liturg.slnx`) |
+| Host | `Liturg.ApiHost` — OpenAPI nativo, **Scalar**, rate limit, CORS, health |
 | Frontend (previsto) | `Liturg.UI.Razor`, Blazor Web/PWA, MAUI Blazor Hybrid |
-| Persistência (prevista, Fase 5) | SQL Server + EF Core, schema por módulo |
-| Testes | xUnit (unit, integração), bUnit (UI, ainda sem casos) |
+| Persistência | SQL Server + EF Core, schemas `liturgy`, `rosary`, `prayers` |
+| Testes | xUnit (unit, integração com Testcontainers), bUnit (UI, ainda sem casos) |
 
 Clientes falam com o backend **somente por HTTP**; projetos de UI não referenciam Infrastructure nem EF Core.
 
@@ -40,11 +41,11 @@ docs/adr/
 | 1 | SharedKernel | **Concluída** |
 | 2 | Módulo Liturgy | **Concluída** |
 | 3 | Módulo Rosary | **Concluída** |
-| 4 | Módulo Prayers | **Parcial** (domínio 4.1; API e busca pendentes) |
-| 5 | ApiHost (Scalar, rate limit, SQL) | Parcial (host sobe; liturgia e terços registrados) |
+| 4 | Módulo Prayers | **Concluída** |
+| 5 | ApiHost (Scalar, rate limit, SQL) | **Concluída** |
 | 6–9 | UI, Web/PWA, Mobile, conta | Pendente |
 
-As fases 0–3 e o domínio da fase 4 foram entregues em TDD, com `Result<T>` para falhas previsíveis e ADRs antes das decisões relevantes.
+As fases 0–5 foram entregues em TDD, com `Result<T>` para falhas previsíveis e ADRs antes das decisões relevantes.
 
 ---
 
@@ -76,9 +77,9 @@ Em `Liturg.SharedKernel`:
 
 ### Aplicação e infraestrutura
 
-- Caso de uso `GetLiturgyByDate`: cache em memória, API pública com timeout 6s, fallback automático (ADR-0003, 0008).
+- Caso de uso `GetLiturgyByDate`: cache da liturgia já resolvida, API pública com timeout 6s, fallback automático (ADR-0003, 0008, 0011).
 - `LiturgyApiClient` → `https://liturgia.up.railway.app/v2/?dia&mes&ano`.
-- Catálogo embutido; sem EF Core nesta fase.
+- Catálogo embutido; no host o cache persiste em `liturgy.DayCache` (JSON).
 
 ### API
 
@@ -113,35 +114,51 @@ GET /tercos/{tipo}/roteiro?data=yyyy-MM-dd&conjunto=GOZOSOS
 - `tipo`: `SANTO_TERCO`, `DIVINA_MISERICORDIA`, `SAO_JOSE`.
 - `conjunto` opcional (`GOZOSOS`, `DOLOROSOS`, `GLORIOSOS`, `LUMINOSOS`); sem ele, `data` é obrigatória no Santo Terço.
 - Misericórdia e São José rejeitam `conjunto` com **400**.
-- Metadados OpenAPI nos endpoints; Scalar no host fica para a **Fase 5**.
 
 ADR: [0009](docs/adr/0009-modulo-rosary-catalogo-e-roteiro.md).
 
-## Fase 4 — Módulo Prayers (parcial)
+## Fase 4 — Módulo Prayers (feito)
 
-### Domínio (4.1 — feito)
+### Domínio
 
 - Cinco categorias: Essenciais, Marianas, Eucarísticas, Manhã e Noite, Santos.
-- `Prayer` — id estável, título, subtítulo, categoria, título latino opcional e texto.
-- `PrayerCatalog` — 16 orações portadas de `PrayersCatalog.kt` na ordem do protótipo (ids como `pai_nosso`, `ave_maria`, `salve_rainha`, …).
-- `GetById` devolve `Result<Prayer>`; id desconhecido → `prayers.not_found` (`ErrorType.NotFound`).
-- `IPrayerRepository` e `EmbeddedPrayerRepository`; textos compartilhados com o terço copiados em `PrayerCatalogTexts` (módulo não referencia Rosary).
-- Testes de caracterização em `tests/Unit/.../Prayers/PrayerCatalogTests.cs`.
+- `PrayerCatalog` — 16 orações portadas de `PrayersCatalog.kt` (ids como `pai_nosso`, `salve_rainha`, …).
+- `IPrayerRepository` e `EmbeddedPrayerRepository`; textos compartilhados com o terço em `PrayerCatalogTexts` (módulo não referencia Rosary).
 
-### Ainda nesta fase (roteiro)
+### Aplicação e API
 
-- **4.2** — listar, filtrar por categoria e busca em título, subtítulo e texto (case-insensitive).
-- **4.3** — `GET` lista (filtro/termo opcionais) e detalhe por id, OpenAPI e `ProblemDetails` (**404** no id inexistente).
+- `ListPrayers` — lista com `categoria` e `busca` opcionais (case-insensitive em título, subtítulo e texto).
+- `GetPrayerById` — id desconhecido → `prayers.not_found` e **404**.
+
+```http
+GET /oracoes?categoria=MARIANAS&busca=Salve
+GET /oracoes/{id}
+```
 
 ADR: [0010](docs/adr/0010-modulo-prayers-catalogo.md).
+
+## Fase 5 — Host, documentação e persistência (feito)
+
+O `Liturg.ApiHost` compõe os três módulos na mesma origem.
+
+| Recurso | Detalhe |
+| --- | --- |
+| **OpenAPI + Scalar** | Documento único; interface Scalar (sem Swagger UI) |
+| **Health** | `GET /health` — disponibilidade do processo (não consulta o SQL) |
+| **CORS** | Política `LiturgWeb`; em Development: `http://localhost:5148` e `https://localhost:7066` (`Liturg.Web`) |
+| **Rate limit** | Política `anonimo`: 60 req/min por IP (configurável); excesso → **429** com `ProblemDetails` |
+| **SQL Server** | Tabela `liturgy.DayCache`; schemas `rosary` e `prayers` reservados (sem catálogo duplicado no banco) |
+| **Migrações** | Aplicadas na subida do host |
+
+ADRs: [0011](docs/adr/0011-persistencia-inicial-cache-liturgia.md), [0012](docs/adr/0012-contrato-operacional-apihost.md).
 
 ---
 
 ## O que ainda não existe na solution
 
-- Casos de uso e API de **Prayers** (4.2–4.4).
-- Scalar, rate limiting e SQL Server no host.
-- Componentes Blazor **Pergaminho / Vigília**, PWA, MAUI e conta.
+- Componentes Blazor **Pergaminho / Vigília**, PWA funcional e fluxos no **Liturg.Web**.
+- MAUI Blazor Hybrid com SQLite local e háptica.
+- Cadastro, autenticação e sincronização (Fase 9).
 - Persistência de progresso do terço no cliente (regra de domínio pronta; armazenamento nas fases 7–8).
 
 ## ADRs registrados
@@ -158,6 +175,8 @@ ADR: [0010](docs/adr/0010-modulo-prayers-catalogo.md).
 | [0008](docs/adr/0008-modulo-liturgy-catalogo-portas-cache.md) | Catálogo Liturgy, portas e cache |
 | [0009](docs/adr/0009-modulo-rosary-catalogo-e-roteiro.md) | Catálogo Rosary, roteiro e progresso |
 | [0010](docs/adr/0010-modulo-prayers-catalogo.md) | Catálogo Prayers no domínio |
+| [0011](docs/adr/0011-persistencia-inicial-cache-liturgia.md) | Cache da liturgia no SQL Server |
+| [0012](docs/adr/0012-contrato-operacional-apihost.md) | Scalar, CORS, health e rate limit |
 
 ## Como compilar e testar
 
@@ -168,24 +187,36 @@ dotnet build Liturg.slnx
 dotnet test Liturg.slnx
 ```
 
-Subir o host (liturgia em `http://localhost:5001` ou HTTPS conforme [launchSettings](src/Host/Liturg.ApiHost/Properties/launchSettings.json)):
+**Integração:** os testes em `tests/Integration` sobem SQL Server via [Testcontainers](https://dotnet.testcontainers.org/); é necessário **Docker** em execução.
+
+### Subir o host
+
+O host exige `ConnectionStrings:Liturg` (SQL Server). Exemplo em [appsettings.Development.json](src/Host/Liturg.ApiHost/appsettings.Development.json) — ajuste servidor, usuário e senha ao seu ambiente.
 
 ```bash
 dotnet run --project src/Host/Liturg.ApiHost/Liturg.ApiHost.csproj
 ```
 
+Portas padrão: HTTP `5001`, HTTPS `7134` ([launchSettings](src/Host/Liturg.ApiHost/Properties/launchSettings.json)).
+
+- Documentação interativa: **Scalar** (rota padrão do pacote, na raiz do host após subir).
+- Especificação: `GET /openapi/v1.json`
+
 Exemplos:
 
 ```bash
+curl -s "http://localhost:5001/health"
 curl -s "http://localhost:5001/liturgia/2026-12-01" | jq .origin
 curl -s "http://localhost:5001/tercos/misterios/2026-12-03" | jq .mysterySet.id
 curl -s "http://localhost:5001/tercos/SANTO_TERCO/roteiro?data=2026-12-03" | jq '.mysterySet.id, (.steps | length)'
+curl -s "http://localhost:5001/oracoes?busca=Salve" | jq '.items[].id'
+curl -s "http://localhost:5001/oracoes/pai_nosso" | jq .title
 ```
 
-A suíte inclui testes de domínio, casos de uso e integração HTTP (gateways externos substituídos; sem chamadas reais à API CNBB no CI para liturgia).
+A suíte inclui testes de domínio, casos de uso e integração HTTP (gateways externos substituídos; sem chamadas reais à API CNBB no CI para liturgia). Há teste de arquitetura que impede bypass de certificado TLS no código de `src/`.
 
 O build do projeto de testes unitários compila também `Liturg.Mobile` (Android) por causa do teste de fronteira de UI; em ambiente sem Android SDK isso pode exigir o SDK MAUI/Android configurado em `Directory.Build.props`.
 
 ## Contribuir
 
-Siga `agents.md`: TDD, `Result<T>`, `<summary>` em português nos contratos públicos, e novo ADR antes de decisão arquitetural relevante. Próxima entrega natural do roteiro: **Fase 4.2–4.4** (consulta e API de orações).
+Siga `agents.md`: TDD, `Result<T>`, `<summary>` em português nos contratos públicos, e novo ADR antes de decisão arquitetural relevante. Próxima entrega natural do roteiro: **Fase 6** (biblioteca visual `Liturg.UI.Razor`).

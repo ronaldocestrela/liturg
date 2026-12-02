@@ -2,6 +2,7 @@ using Liturg.Modules.Rosary.Application;
 using Liturg.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 
 namespace Liturg.Modules.Rosary.Api;
@@ -32,7 +33,8 @@ public static class RosaryEndpoints
       .WithSummary("Obtém os mistérios do Santo Terço para uma data")
       .WithDescription("Determina o conjunto pelo dia da semana e devolve os cinco mistérios com metadados.")
       .Produces<MysteryDayResponse>(StatusCodes.Status200OK)
-      .ProducesProblem(StatusCodes.Status400BadRequest);
+      .ProducesProblem(StatusCodes.Status400BadRequest)
+      .RequireRateLimiting("anonimo");
 
     endpoints.MapGet(
         "/tercos/{tipo}/roteiro",
@@ -69,7 +71,8 @@ public static class RosaryEndpoints
       .WithDescription(
         "Para o Santo Terço, informe data ou conjunto. Misericórdia e São José exigem data e rejeitam conjunto.")
       .Produces<RosaryScriptResponse>(StatusCodes.Status200OK)
-      .ProducesProblem(StatusCodes.Status400BadRequest);
+      .ProducesProblem(StatusCodes.Status400BadRequest)
+      .RequireRateLimiting("anonimo");
 
     return endpoints;
   }

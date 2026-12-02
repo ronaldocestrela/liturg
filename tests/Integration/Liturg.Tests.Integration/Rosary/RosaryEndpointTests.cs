@@ -1,18 +1,23 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
+using Liturg.Tests.Integration.Infrastructure;
 
 namespace Liturg.Tests.Integration.Rosary;
 
-public sealed class RosaryEndpointTests : IClassFixture<RosaryWebApplicationFactory>
+[Collection(nameof(SqlIntegrationCollection))]
+public sealed class RosaryEndpointTests : IDisposable
 {
+  private readonly LiturgWebApplicationFactory _factory;
   private readonly HttpClient _client;
 
-  public RosaryEndpointTests(RosaryWebApplicationFactory factory)
+  public RosaryEndpointTests(SqlServerFixture sql)
   {
-    _client = factory.CreateClient();
+    _factory = new LiturgWebApplicationFactory(sql);
+    _client = _factory.CreateClient();
   }
+
+  public void Dispose() => _factory.Dispose();
 
   [Fact]
   public async Task Quinta_feira_retorna_Santo_Terco_Luminosos()
@@ -49,8 +54,4 @@ public sealed class RosaryEndpointTests : IClassFixture<RosaryWebApplicationFact
     Assert.Equal("LUMINOSOS", json.GetProperty("mysterySet").GetProperty("id").GetString());
     Assert.Equal(5, json.GetProperty("mysteries").GetArrayLength());
   }
-}
-
-public sealed class RosaryWebApplicationFactory : WebApplicationFactory<Program>
-{
 }

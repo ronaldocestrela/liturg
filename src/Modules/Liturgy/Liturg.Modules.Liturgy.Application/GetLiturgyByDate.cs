@@ -37,9 +37,13 @@ public sealed class GetLiturgyByDate
   {
     var dateKey = date.ToString("yyyy-MM-dd");
 
-    if (!forceRefresh && _cache.TryGet(dateKey, out var cached))
+    if (!forceRefresh)
     {
-      return cached;
+      var cached = await _cache.FindAsync(dateKey, cancellationToken);
+      if (cached is not null)
+      {
+        return cached;
+      }
     }
 
     var catalog = _catalog.GetByDate(date);
@@ -47,12 +51,12 @@ public sealed class GetLiturgyByDate
 
     if (liveResult.IsFailure || !LiturgyLiveMerge.HasMandatoryReadings(liveResult.Value))
     {
-      _cache.Set(dateKey, catalog);
+      await _cache.StoreAsync(dateKey, catalog, cancellationToken);
       return catalog;
     }
 
     var merged = LiturgyLiveMerge.Merge(date, catalog, liveResult.Value);
-    _cache.Set(dateKey, merged);
+    await _cache.StoreAsync(dateKey, merged, cancellationToken);
     return merged;
   }
 }

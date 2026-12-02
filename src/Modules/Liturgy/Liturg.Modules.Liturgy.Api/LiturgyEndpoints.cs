@@ -2,6 +2,7 @@ using Liturg.Modules.Liturgy.Application;
 using Liturg.SharedKernel;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
 
 namespace Liturg.Modules.Liturgy.Api;
@@ -49,7 +50,8 @@ public static class LiturgyEndpoints
         "Consulta a API CNBB com timeout curto e usa o catálogo embutido em falha. " +
         "O campo origin indica AoVivo ou CatalogoOffline.")
       .Produces<LiturgyDayResponse>(StatusCodes.Status200OK)
-      .ProducesProblem(StatusCodes.Status400BadRequest);
+      .ProducesProblem(StatusCodes.Status400BadRequest)
+      .RequireRateLimiting("anonimo");
 
     return endpoints;
   }

@@ -4,22 +4,23 @@ using System.Text.Json;
 using Liturg.Modules.Liturgy.Application;
 using Liturg.Modules.Liturgy.Domain;
 using Liturg.SharedKernel;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
+using Liturg.Tests.Integration.Infrastructure;
 
 namespace Liturg.Tests.Integration.Liturgy;
 
-public sealed class LiturgyEndpointTests : IClassFixture<LiturgyWebApplicationFactory>
+[Collection(nameof(SqlIntegrationCollection))]
+public sealed class LiturgyEndpointTests : IDisposable
 {
+  private readonly LiturgWebApplicationFactory _factory;
   private readonly HttpClient _client;
-  private readonly LiturgyWebApplicationFactory _factory;
 
-  public LiturgyEndpointTests(LiturgyWebApplicationFactory factory)
+  public LiturgyEndpointTests(SqlServerFixture sql)
   {
-    _factory = factory;
-    _client = factory.CreateClient();
+    _factory = new LiturgWebApplicationFactory(sql);
+    _client = _factory.CreateClient();
   }
+
+  public void Dispose() => _factory.Dispose();
 
   [Fact]
   public async Task Resposta_ao_vivo_retorna_200_com_origem_AoVivo()
@@ -69,31 +70,4 @@ internal static class LiturgyEndpointTestsData
     null,
     new LiveLiturgyReading("Ev", "Ev", "Evangelho integração"),
     new LiveLiturgyMassPrayers("E", "C", "O", "CA", "P"));
-}
-
-public sealed class LiturgyWebApplicationFactory : WebApplicationFactory<Program>
-{
-  public TestLiveLiturgyState LiveState { get; } = new();
-
-  protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
-  {
-    builder.ConfigureServices(services =>
-    {
-      services.RemoveAll<ILiveLiturgyGateway>();
-      services.AddSingleton(LiveState);
-      services.AddSingleton<ILiveLiturgyGateway, TestLiveLiturgyGateway>();
-    });
-  }
-
-  public sealed class TestLiveLiturgyState
-  {
-    public Result<LiveLiturgyPayload> Next { get; set; } = Result.Failure<LiveLiturgyPayload>(
-      new Error("liturgy.not_configured", "não configurado", ErrorType.ExternalFailure));
-  }
-
-  private sealed class TestLiveLiturgyGateway(TestLiveLiturgyState state) : ILiveLiturgyGateway
-  {
-    public Task<Result<LiveLiturgyPayload>> FetchAsync(DateOnly date, CancellationToken cancellationToken) =>
-      Task.FromResult(state.Next);
-  }
 }

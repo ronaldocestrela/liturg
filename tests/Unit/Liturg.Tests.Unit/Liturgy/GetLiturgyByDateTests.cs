@@ -117,8 +117,16 @@ public sealed class GetLiturgyByDateTests
   {
     private readonly Dictionary<string, DailyLiturgy> _items = new();
 
-    public bool TryGet(string dateKey, out DailyLiturgy liturgy) => _items.TryGetValue(dateKey, out liturgy!);
+    public Task<DailyLiturgy?> FindAsync(string dateKey, CancellationToken cancellationToken = default)
+    {
+      _items.TryGetValue(dateKey, out var liturgy);
+      return Task.FromResult(liturgy);
+    }
 
-    public void Set(string dateKey, DailyLiturgy liturgy) => _items[dateKey] = liturgy;
+    public Task StoreAsync(string dateKey, DailyLiturgy liturgy, CancellationToken cancellationToken = default)
+    {
+      _items[dateKey] = liturgy;
+      return Task.CompletedTask;
+    }
   }
 }

@@ -1,18 +1,96 @@
+using System.Threading.RateLimiting;
+using Liturg.ApiHost;
 using Liturg.Modules.Liturgy.Api;
 using Liturg.Modules.Liturgy.Infrastructure;
+using Liturg.Modules.Prayers.Api;
+using Liturg.Modules.Prayers.Infrastructure;
 using Liturg.Modules.Rosary.Api;
 using Liturg.Modules.Rosary.Infrastructure;
+using Microsoft.AspNetCore.RateLimiting;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddLiturgyInfrastructure();
-builder.Services.AddRosaryInfrastructure();
+builder.Services.AddOpenApi();
+
+var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(options =>
+{
+  options.AddPolicy(
+    "LiturgWeb",
+    policy =>
+    {
+      if (corsOrigins.Length > 0)
+      {
+        policy.WithOrigins(corsOrigins);
+      }
+
+      policy.AllowAnyHeader().AllowAnyMethod();
+    });
+});
+
+var permitLimit = builder.Configuration.GetValue("RateLimiting:PermitLimit", 60);
+builder.Services.AddRateLimiter(options =>
+{
+  options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+  options.OnRejected = async (context, cancellationToken) =>
+  {
+    context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+    context.HttpContext.Response.ContentType = "application/problem+json";
+    await context.HttpContext.Response.WriteAsJsonAsync(
+      new
+      {
+        type = "https://tools.ietf.org/html/rfc7231#section-6.5.29",
+        title = "Limite de requisições excedido.",
+        status = StatusCodes.Status429TooManyRequests,
+        code = "rate_limit.exceeded",
+        errorType = nameof(Liturg.SharedKernel.ErrorType.RateLimit)
+      },
+      cancellationToken);
+  };
+
+  options.AddPolicy(
+    "anonimo",
+    httpContext =>
+    {
+      var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "desconhecido";
+      return RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey,
+        _ => new FixedWindowRateLimiterOptions
+        {
+          PermitLimit = permitLimit,
+          Window = TimeSpan.FromMinutes(1),
+          QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+          QueueLimit = 0,
+          AutoReplenishment = true
+        });
+    });
+});
+
+builder.Services.AddLiturgyInfrastructure(builder.Configuration);
+builder.Services.AddRosaryInfrastructure(builder.Configuration);
+builder.Services.AddPrayersInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
-app.MapGet("/", () => "Hello World!");
+await app.ApplyModuleMigrationsAsync();
+
+app.UseCors("LiturgWeb");
+app.UseRateLimiter();
+
+app.MapGet(
+    "/health",
+    () => Results.Ok(new { status = "ok" }))
+  .WithName("Health")
+  .WithSummary("Indica se o processo da API está ativo")
+  .WithDescription("Não consulta o banco; útil para o cliente decidir tentar a rede.");
+
 app.MapLiturgyEndpoints();
 app.MapRosaryEndpoints();
+app.MapPrayersEndpoints();
+
+app.MapOpenApi();
+app.MapScalarApiReference(options => options.WithTitle("LITURG API"));
 
 app.Run();
 

@@ -8,12 +8,12 @@ namespace Liturg.Modules.Liturgy.Application;
 public interface ILiturgyDayCache
 {
   /// <summary>
-  /// Tenta obter uma entrada pelo <c>yyyy-MM-dd</c>.
+  /// Busca uma entrada pelo <c>yyyy-MM-dd</c>.
   /// </summary>
-  bool TryGet(string dateKey, out DailyLiturgy liturgy);
+  Task<DailyLiturgy?> FindAsync(string dateKey, CancellationToken cancellationToken = default);
 
   /// <summary>
   /// Armazena ou substitui a liturgia da data.
   /// </summary>
-  void Set(string dateKey, DailyLiturgy liturgy);
+  Task StoreAsync(string dateKey, DailyLiturgy liturgy, CancellationToken cancellationToken = default);
 }

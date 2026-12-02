@@ -1,5 +1,8 @@
 using Liturg.Modules.Liturgy.Application;
 using Liturg.Modules.Liturgy.Domain;
+using Liturg.Modules.Liturgy.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Liturg.Modules.Liturgy.Infrastructure;
@@ -10,12 +13,22 @@ namespace Liturg.Modules.Liturgy.Infrastructure;
 public static class LiturgyInfrastructureServiceCollectionExtensions
 {
   /// <summary>
-  /// Adiciona repositório, cache, cliente HTTP e caso de uso da liturgia.
+  /// Adiciona repositório, cache SQL, cliente HTTP e caso de uso da liturgia.
   /// </summary>
-  public static IServiceCollection AddLiturgyInfrastructure(this IServiceCollection services)
+  public static IServiceCollection AddLiturgyInfrastructure(
+    this IServiceCollection services,
+    IConfiguration configuration)
   {
+    var connectionString = configuration.GetConnectionString("Liturg")
+      ?? throw new InvalidOperationException("ConnectionStrings:Liturg é obrigatória.");
+
+    services.AddDbContext<LiturgyDbContext>(options =>
+      options.UseSqlServer(
+        connectionString,
+        sql => sql.MigrationsAssembly(typeof(LiturgyDbContext).Assembly.GetName().Name)));
+
     services.AddSingleton<ILiturgyRepository, EmbeddedLiturgyRepository>();
-    services.AddSingleton<ILiturgyDayCache, MemoryLiturgyCache>();
+    services.AddScoped<ILiturgyDayCache, SqlLiturgyDayCache>();
     services.AddScoped<GetLiturgyByDate>();
 
     services.AddHttpClient<ILiveLiturgyGateway, LiturgyApiClient>(client =>
