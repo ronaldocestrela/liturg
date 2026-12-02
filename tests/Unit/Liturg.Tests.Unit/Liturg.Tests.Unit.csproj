@@ -28,6 +28,8 @@
     <ProjectReference Include="..\..\..\src\Modules\Rosary\Liturg.Modules.Rosary.Domain\Liturg.Modules.Rosary.Domain.csproj" />
     <ProjectReference Include="..\..\..\src\Modules\Rosary\Liturg.Modules.Rosary.Application\Liturg.Modules.Rosary.Application.csproj" />
     <ProjectReference Include="..\..\..\src\Modules\Rosary\Liturg.Modules.Rosary.Infrastructure\Liturg.Modules.Rosary.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Prayers\Liturg.Modules.Prayers.Domain\Liturg.Modules.Prayers.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Prayers\Liturg.Modules.Prayers.Infrastructure\Liturg.Modules.Prayers.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\src\Client\Liturg.UI.Razor\Liturg.UI.Razor.csproj" />
     <ProjectReference Include="..\..\..\src\Client\Liturg.Web\Liturg.Web.csproj" />
   </ItemGroup>
