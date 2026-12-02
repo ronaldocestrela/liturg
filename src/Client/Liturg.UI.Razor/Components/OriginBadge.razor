@@ -1,0 +1,18 @@
+@namespace Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+
+<span class="origin-badge" data-origin="@DataOrigin">
+    @Label
+</span>
+
+@code {
+  /// <summary>
+  /// Origem do conteúdo litúrgico exibida ao usuário.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public ContentOriginKind Origin { get; set; }
+
+  private string DataOrigin => Origin == ContentOriginKind.AoVivo ? "aovivo" : "offline";
+
+  private string Label => Origin == ContentOriginKind.AoVivo ? "CNBB • Atualizado" : "Modo offline";
+}

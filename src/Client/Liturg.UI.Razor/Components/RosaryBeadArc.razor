@@ -1,0 +1,42 @@
+@namespace Liturg.UI.Razor.Components
+
+<div class="rosary-arc" data-current-bead="@CurrentBeadIndex" data-current-decade="@CurrentDecade">
+    <div class="rosary-decade-markers" role="presentation">
+        @for (var decade = 1; decade <= 5; decade++)
+        {
+            var state = decade < CurrentDecade ? "done"
+                : decade == CurrentDecade ? "current"
+                : "pending";
+            <span class="rosary-decade-marker rosary-decade-@state"
+                  data-decade="@decade"
+                  data-state="@state"></span>
+        }
+    </div>
+    <div class="rosary-bead-row" role="presentation">
+        @for (var bead = 0; bead < BeadCount; bead++)
+        {
+            var state = bead < CurrentBeadIndex ? "prayed"
+                : bead == CurrentBeadIndex ? "current"
+                : "pending";
+            <span class="rosary-bead rosary-bead-@state"
+                  data-bead-index="@bead"
+                  data-state="@state"></span>
+        }
+    </div>
+</div>
+
+@code {
+  private const int BeadCount = 11;
+
+  /// <summary>
+  /// Índice da conta atual no arco (0 a 10).
+  /// </summary>
+  [Parameter]
+  public int CurrentBeadIndex { get; set; }
+
+  /// <summary>
+  /// Dezena atual (1 a 5).
+  /// </summary>
+  [Parameter]
+  public int CurrentDecade { get; set; } = 1;
+}

@@ -1,0 +1,537 @@
+@font-face {
+  font-family: "Cormorant Garamond";
+  src: url("fonts/cormorant_garamond.ttf") format("truetype");
+  font-weight: 100 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("fonts/plus_jakarta_sans.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Tokens Pergaminho (padrão em .liturg-aparencia-pergaminho e prefers-color-scheme claro) */
+.liturg-theme-root,
+.liturg-aparencia-sistema {
+  --liturg-bg: #FAF6EE;
+  --liturg-surface-low: #FDFBF6;
+  --liturg-surface: #F5EFE3;
+  --liturg-text: #1F1A17;
+  --liturg-text-muted: #5D534A;
+  --liturg-border: #E6DEC9;
+  --liturg-primary: #7A1C2E;
+  --liturg-secondary: #966F24;
+  --liturg-tertiary: #2B5B44;
+  --liturg-radius-md: 18px;
+  --liturg-radius-lg: 24px;
+  --liturg-radius-xl: 32px;
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  color: var(--liturg-text);
+  background: var(--liturg-bg);
+}
+
+.liturg-aparencia-vigilia,
+.liturg-theme-root.liturg-aparencia-vigilia {
+  --liturg-bg: #14110F;
+  --liturg-surface-low: #191512;
+  --liturg-surface: #1E1916;
+  --liturg-text: #F4ECE0;
+  --liturg-text-muted: #C4B8A8;
+  --liturg-border: #332B24;
+  --liturg-primary: #E5A1AD;
+  --liturg-secondary: #E1BC6B;
+  --liturg-tertiary: #91C9AC;
+}
+
+@media (prefers-color-scheme: dark) {
+  .liturg-aparencia-sistema {
+    --liturg-bg: #14110F;
+    --liturg-surface-low: #191512;
+    --liturg-surface: #1E1916;
+    --liturg-text: #F4ECE0;
+    --liturg-text-muted: #C4B8A8;
+    --liturg-border: #332B24;
+    --liturg-primary: #E5A1AD;
+    --liturg-secondary: #E1BC6B;
+    --liturg-tertiary: #91C9AC;
+  }
+}
+
+.liturg-theme-root {
+  min-height: 100%;
+  font-size: calc(1rem * var(--liturg-scale, 1));
+}
+
+.liturg-read-width {
+  max-width: 720px;
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+
+.liturg-player-width {
+  max-width: 680px;
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.reading-title,
+.hero-title,
+.list-card-title {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 700;
+}
+
+.reading-body,
+.player-step-text {
+  font-size: calc(17px * var(--liturg-scale, 1));
+  line-height: 1.7;
+}
+
+.reading-capitular {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 700;
+  font-size: 1.9em;
+  color: var(--liturg-primary);
+}
+
+.reading-card,
+.list-card {
+  background: var(--liturg-surface-low);
+  border: 1px solid var(--liturg-border);
+  border-radius: var(--liturg-radius-lg);
+  padding: 22px;
+  margin-block: 12px;
+}
+
+.reading-kicker,
+.list-card-kicker,
+.hero-kicker {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--liturg-secondary);
+}
+
+.sacred-divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 16px 0;
+}
+
+.sacred-divider-line {
+  flex: 1;
+  height: 1.2px;
+  background: color-mix(in srgb, var(--liturg-secondary) 55%, transparent);
+}
+
+.sacred-divider-cross {
+  width: 10px;
+  height: 14px;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.sacred-divider-cross::before,
+.sacred-divider-cross::after {
+  content: "";
+  position: absolute;
+  background: color-mix(in srgb, var(--liturg-secondary) 55%, transparent);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.sacred-divider-cross::before {
+  width: 1.6px;
+  height: 14px;
+  top: 0;
+}
+
+.sacred-divider-cross::after {
+  width: 10px;
+  height: 1.6px;
+  top: 4px;
+}
+
+.origin-badge {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: var(--liturg-radius-xl);
+  background: color-mix(in srgb, #1C0E11 36%, transparent);
+  color: #F3E2BC;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.liturgical-color-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--liturg-radius-xl);
+  background: var(--liturg-surface);
+  font-size: 12px;
+}
+
+.liturgical-color-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.hero-banner {
+  position: relative;
+  min-height: 220px;
+  border-radius: var(--liturg-radius-lg);
+  overflow: hidden;
+  background-size: cover;
+  background-position: center;
+  margin-bottom: 16px;
+}
+
+.hero-banner-liturgia {
+  background-image: url("herois/liturgia.jpg");
+  min-height: 280px;
+}
+
+.hero-banner-tercos {
+  background-image: url("herois/tercos.jpg");
+}
+
+.hero-banner-oracoes {
+  background-image: url("herois/oracoes.jpg");
+  min-height: 200px;
+}
+
+.hero-veil {
+  position: absolute;
+  inset: 0;
+}
+
+.hero-banner-liturgia .hero-veil {
+  background: linear-gradient(180deg, color-mix(in srgb, #190B0E 65%, transparent), color-mix(in srgb, #1E1014 40%, transparent), color-mix(in srgb, #1C0E11 91%, transparent));
+}
+
+.hero-banner-tercos .hero-veil {
+  background: linear-gradient(180deg, color-mix(in srgb, #1C0E11 60%, transparent), color-mix(in srgb, #1F130F 33%, transparent), color-mix(in srgb, #1C0E11 91%, transparent));
+}
+
+.hero-banner-oracoes .hero-veil {
+  background: linear-gradient(180deg, color-mix(in srgb, #190D0A 60%, transparent), color-mix(in srgb, #1C120E 40%, transparent), color-mix(in srgb, #1C0E11 91%, transparent));
+}
+
+.hero-copy {
+  position: relative;
+  z-index: 1;
+  padding: 24px 20px;
+}
+
+.hero-title {
+  color: #FFFBF4;
+  margin: 0.25rem 0;
+  font-size: 1.75rem;
+}
+
+.hero-kicker {
+  color: #EBD197;
+  margin: 0;
+}
+
+.hero-subtitle {
+  color: #EBE1D2;
+}
+
+.hero-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.liturgy-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.liturgy-tab {
+  padding: 8px 14px;
+  border-radius: var(--liturg-radius-md);
+  border: 1px solid var(--liturg-border);
+  font-size: 14px;
+}
+
+.liturgy-tab-selected {
+  background: color-mix(in srgb, var(--liturg-primary) 12%, var(--liturg-surface-low));
+  border-color: var(--liturg-primary);
+  color: var(--liturg-primary);
+}
+
+.acclamation-block {
+  background: var(--liturg-surface);
+  border-radius: var(--liturg-radius-md);
+  padding: 16px 18px;
+  margin-top: 12px;
+}
+
+.acclamation-invitation {
+  color: var(--liturg-text-muted);
+  margin: 0 0 8px;
+}
+
+.acclamation-response {
+  color: var(--liturg-primary);
+  font-weight: 600;
+  margin: 0;
+}
+
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--liturg-border);
+  border-radius: var(--liturg-radius-lg);
+  padding: 10px 14px;
+  background: var(--liturg-surface-low);
+  margin: 12px 0;
+}
+
+.search-icon {
+  color: var(--liturg-secondary);
+}
+
+.search-input {
+  border: none;
+  background: transparent;
+  flex: 1;
+  font: inherit;
+  color: var(--liturg-text);
+}
+
+.filter-chip-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.filter-chip {
+  padding: 8px 14px;
+  border-radius: var(--liturg-radius-xl);
+  border: 1px solid var(--liturg-border);
+  font-size: 13px;
+}
+
+.filter-chip-selected {
+  background: var(--liturg-primary);
+  color: #FFFDF9;
+  border-color: var(--liturg-primary);
+}
+
+.empty-state {
+  text-align: center;
+  padding: 32px 16px;
+}
+
+.empty-state-title {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 1.35rem;
+}
+
+.empty-state-subtitle {
+  color: var(--liturg-text-muted);
+}
+
+.rosary-decade-markers {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.rosary-decade-marker {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--liturg-surface);
+  border: 1px solid var(--liturg-border);
+}
+
+.rosary-decade-current {
+  width: 28px;
+  background: var(--liturg-primary);
+  border-color: var(--liturg-primary);
+}
+
+.rosary-decade-done {
+  background: var(--liturg-secondary);
+  border-color: var(--liturg-secondary);
+}
+
+.rosary-bead-row {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rosary-bead {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--liturg-secondary) 72%, transparent);
+}
+
+.rosary-bead-prayed {
+  background: var(--liturg-secondary);
+  border-color: var(--liturg-secondary);
+}
+
+.rosary-bead-current {
+  background: var(--liturg-primary);
+  border-color: var(--liturg-secondary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--liturg-secondary) 40%, transparent);
+  transform: scale(1.15);
+}
+
+.settings-panel {
+  border: 1px solid var(--liturg-border);
+  border-radius: var(--liturg-radius-lg);
+  padding: 20px;
+  margin-top: 16px;
+}
+
+.settings-title {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  margin-top: 0;
+}
+
+.settings-chip {
+  display: inline-block;
+  padding: 8px 12px;
+  border-radius: var(--liturg-radius-md);
+  border: 1px solid var(--liturg-border);
+  font-size: 13px;
+  margin: 4px;
+}
+
+.settings-chip-selected {
+  background: var(--liturg-primary);
+  color: #FFFDF9;
+}
+
+.liturg-nav {
+  display: flex;
+  justify-content: space-around;
+  gap: 8px;
+  padding: 12px 8px;
+  border-top: 1px solid var(--liturg-border);
+  background: var(--liturg-surface-low);
+  position: sticky;
+  bottom: 0;
+}
+
+.liturg-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--liturg-text-muted);
+  text-decoration: none;
+}
+
+.liturg-nav-item-selected {
+  color: var(--liturg-primary);
+}
+
+@media (min-width: 600px) {
+  .liturg-nav {
+    flex-direction: column;
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 88px;
+    border-top: none;
+    border-right: 1px solid var(--liturg-border);
+    justify-content: flex-start;
+    padding-top: 24px;
+  }
+}
+
+.player-section-label {
+  font-weight: 600;
+  color: var(--liturg-secondary);
+  text-transform: uppercase;
+  font-size: 12px;
+}
+
+.player-progress {
+  height: 3px;
+  background: var(--liturg-surface);
+  border-radius: 2px;
+  margin: 16px 0;
+}
+
+.player-progress-fill {
+  height: 100%;
+  background: var(--liturg-secondary);
+  border-radius: 2px;
+}
+
+.player-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.player-btn {
+  flex: 1;
+  height: 52px;
+  border-radius: var(--liturg-radius-lg);
+  font: inherit;
+  font-weight: 600;
+}
+
+.player-btn-primary {
+  background: var(--liturg-primary);
+  color: #FFFDF9;
+  border: none;
+}
+
+.player-btn-outline {
+  background: transparent;
+  border: 1px solid var(--liturg-border);
+  color: var(--liturg-text);
+}
+
+.screen + .screen {
+  margin-top: 48px;
+  padding-top: 48px;
+  border-top: 1px solid var(--liturg-border);
+}
+
+.preview-stack {
+  padding: 16px 0 80px;
+}
+
+.preview-vigilia-block {
+  margin-top: 32px;
+}

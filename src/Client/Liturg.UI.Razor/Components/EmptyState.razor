@@ -1,0 +1,20 @@
+@namespace Liturg.UI.Razor.Components
+
+<div class="empty-state" data-testid="empty-state">
+    <p class="empty-state-title">@Title</p>
+    <p class="empty-state-subtitle">@Subtitle</p>
+</div>
+
+@code {
+  /// <summary>
+  /// Título do estado vazio.
+  /// </summary>
+  [Parameter]
+  public string Title { get; set; } = "Nenhuma oração encontrada";
+
+  /// <summary>
+  /// Orientação ao usuário.
+  /// </summary>
+  [Parameter]
+  public string Subtitle { get; set; } = "Tente outro termo ou categoria.";
+}

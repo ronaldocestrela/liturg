@@ -1,0 +1,58 @@
+@namespace Liturg.UI.Razor.Components
+
+<div class="hero-banner hero-banner-@Variant" role="img" aria-label="@AriaLabel">
+    <div class="hero-veil" aria-hidden="true"></div>
+    <div class="hero-copy">
+        @if (!string.IsNullOrEmpty(Kicker))
+        {
+            <p class="hero-kicker">@Kicker</p>
+        }
+        @if (!string.IsNullOrEmpty(Title))
+        {
+            <h1 class="hero-title">@Title</h1>
+        }
+        @if (!string.IsNullOrEmpty(Subtitle))
+        {
+            <p class="hero-subtitle">@Subtitle</p>
+        }
+        @ChildContent
+    </div>
+</div>
+
+@code {
+  /// <summary>
+  /// Variante visual do herói (liturgia, tercos, oracoes).
+  /// </summary>
+  [Parameter, EditorRequired]
+  public string Variant { get; set; } = "liturgia";
+
+  /// <summary>
+  /// Texto acessível descrevendo a imagem de capa.
+  /// </summary>
+  [Parameter]
+  public string AriaLabel { get; set; } = "Ilustração devocional";
+
+  /// <summary>
+  /// Rótulo superior em ouro.
+  /// </summary>
+  [Parameter]
+  public string? Kicker { get; set; }
+
+  /// <summary>
+  /// Título principal sobre o véu.
+  /// </summary>
+  [Parameter]
+  public string? Title { get; set; }
+
+  /// <summary>
+  /// Subtítulo opcional.
+  /// </summary>
+  [Parameter]
+  public string? Subtitle { get; set; }
+
+  /// <summary>
+  /// Conteúdo adicional (selos, botões decorativos).
+  /// </summary>
+  [Parameter]
+  public RenderFragment? ChildContent { get; set; }
+}

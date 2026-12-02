@@ -14,9 +14,9 @@ Aplicativo católico de **liturgia diária**, **terços guiados** e **orações 
 | --- | --- |
 | Backend | Monólito modular, Minimal APIs, C# / .NET 10 (`Liturg.slnx`) |
 | Host | `Liturg.ApiHost` — OpenAPI nativo, **Scalar**, rate limit, CORS, health |
-| Frontend (previsto) | `Liturg.UI.Razor`, Blazor Web/PWA, MAUI Blazor Hybrid |
+| Frontend | `Liturg.UI.Razor` (biblioteca visual), Blazor Web (`Liturg.Web`), MAUI Blazor Hybrid (esqueleto) |
 | Persistência | SQL Server + EF Core, schemas `liturgy`, `rosary`, `prayers` |
-| Testes | xUnit (unit, integração com Testcontainers), bUnit (UI, ainda sem casos) |
+| Testes | xUnit (unit, integração com Testcontainers), bUnit (biblioteca `Liturg.UI.Razor`) |
 
 Clientes falam com o backend **somente por HTTP**; projetos de UI não referenciam Infrastructure nem EF Core.
 
@@ -43,9 +43,10 @@ docs/adr/
 | 3 | Módulo Rosary | **Concluída** |
 | 4 | Módulo Prayers | **Concluída** |
 | 5 | ApiHost (Scalar, rate limit, SQL) | **Concluída** |
-| 6–9 | UI, Web/PWA, Mobile, conta | Pendente |
+| 6 | Biblioteca visual (`Liturg.UI.Razor`) | **Concluída** |
+| 7–9 | Web/PWA, Mobile, conta | Pendente |
 
-As fases 0–5 foram entregues em TDD, com `Result<T>` para falhas previsíveis e ADRs antes das decisões relevantes.
+As fases 0–6 foram entregues em TDD, com `Result<T>` para falhas previsíveis e ADRs antes das decisões relevantes.
 
 ---
 
@@ -152,11 +153,34 @@ O `Liturg.ApiHost` compõe os três módulos na mesma origem.
 
 ADRs: [0011](docs/adr/0011-persistencia-inicial-cache-liturgia.md), [0012](docs/adr/0012-contrato-operacional-apihost.md).
 
+## Fase 6 — Biblioteca visual (feito)
+
+`Liturg.UI.Razor` reproduz a identidade de `agents.md` e do protótipo (`IDENTIDADE_VISUAL.md`), **sem chamar a API**. Referencia apenas `Liturg.SharedKernel` (`ReadingScale`, `LiturgicalColor`); modelos de tela são próprios da UI (ADR-0013).
+
+| Área | Detalhe |
+| --- | --- |
+| **Temas** | Pergaminho, Vigília e Sistema (`LiturgTheme`); escalas 0,92 / 1,0 / 1,15 / 1,3 |
+| **Tipografia e ativos** | Cormorant Garamond e Plus Jakarta Sans; logo e três heróis copiados de `first_version/` |
+| **Componentes** | Divisor sagrado, selo litúrgico, origem (CNBB / offline), cartão de leitura, aclamação, chips, busca, estado vazio, ajustes, arco de contas, navegação (barra &lt; 600px, trilho ≥ 600px) |
+| **Telas (amostras)** | Liturgia, hub de terços, player e lista de orações com dados fictícios em `UiSampleData` |
+| **Pré-visualização** | `Liturg.Web` em `/` empilha as telas; **sem** `HttpClient` nem rotas definitivas da Fase 7 |
+| **Testes bUnit** | Tema, escala, selos exclusivos, arco, navegação, lista vazia e hex proibidos em `liturg.css` |
+
+ADR: [0013](docs/adr/0013-biblioteca-visual-sem-modulos.md).
+
+### Ver a biblioteca no navegador
+
+```bash
+dotnet run --project src/Client/Liturg.Web/Liturg.Web.csproj
+```
+
+Abra `http://localhost:5148/` (ou a porta exibida no terminal). A página usa só dados fictícios; não há chamadas ao `Liturg.ApiHost`.
+
 ---
 
 ## O que ainda não existe na solution
 
-- Componentes Blazor **Pergaminho / Vigília**, PWA funcional e fluxos no **Liturg.Web**.
+- PWA funcional, rotas reais e cliente HTTP no **Liturg.Web** (Fase 7).
 - MAUI Blazor Hybrid com SQLite local e háptica.
 - Cadastro, autenticação e sincronização (Fase 9).
 - Persistência de progresso do terço no cliente (regra de domínio pronta; armazenamento nas fases 7–8).
@@ -177,6 +201,7 @@ ADRs: [0011](docs/adr/0011-persistencia-inicial-cache-liturgia.md), [0012](docs/
 | [0010](docs/adr/0010-modulo-prayers-catalogo.md) | Catálogo Prayers no domínio |
 | [0011](docs/adr/0011-persistencia-inicial-cache-liturgia.md) | Cache da liturgia no SQL Server |
 | [0012](docs/adr/0012-contrato-operacional-apihost.md) | Scalar, CORS, health e rate limit |
+| [0013](docs/adr/0013-biblioteca-visual-sem-modulos.md) | UI Razor sem módulos; pré-visualização sem HTTP |
 
 ## Como compilar e testar
 
@@ -219,4 +244,4 @@ O build do projeto de testes unitários compila também `Liturg.Mobile` (Android
 
 ## Contribuir
 
-Siga `agents.md`: TDD, `Result<T>`, `<summary>` em português nos contratos públicos, e novo ADR antes de decisão arquitetural relevante. Próxima entrega natural do roteiro: **Fase 6** (biblioteca visual `Liturg.UI.Razor`).
+Siga `agents.md`: TDD, `Result<T>`, `<summary>` em português nos contratos públicos, e novo ADR antes de decisão arquitetural relevante. Próxima entrega natural do roteiro: **Fase 7** (Web/PWA com `Liturg.ApiHost`).

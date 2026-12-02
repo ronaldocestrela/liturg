@@ -1,0 +1,23 @@
+@namespace Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+
+<article class="reading-card">
+    <p class="reading-kicker">@Block.Kicker</p>
+    <h2 class="reading-title">@Block.Title</h2>
+    <SacredOrnamentDivider />
+    <p class="reading-body">
+        @if (!string.IsNullOrEmpty(Block.Body))
+        {
+            <span class="reading-capitular" aria-hidden="true">@Block.Body[0]</span>
+            <span>@Block.Body[1..]</span>
+        }
+    </p>
+</article>
+
+@code {
+  /// <summary>
+  /// Bloco de leitura com kicker, título e corpo.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public ReadingBlockModel Block { get; set; } = default!;
+}

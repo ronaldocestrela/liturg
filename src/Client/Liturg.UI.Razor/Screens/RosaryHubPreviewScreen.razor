@@ -1,0 +1,28 @@
+@namespace Liturg.UI.Razor.Screens
+@using Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+
+<section class="screen screen-rosary-hub liturg-read-width">
+    <HeroBanner Variant="tercos"
+                AriaLabel="Terço e vela"
+                Kicker="@Model.TodayMysteryKicker"
+                Title="@Model.TodayMysteryTitle" />
+    <div class="rosary-type-list">
+        @foreach (var card in Model.Types)
+        {
+            <article class="list-card">
+                <p class="list-card-kicker">@card.Kicker</p>
+                <h2 class="list-card-title">@card.Title</h2>
+                <p class="list-card-subtitle">@card.Subtitle</p>
+            </article>
+        }
+    </div>
+</section>
+
+@code {
+  /// <summary>
+  /// Estado do hub de terços.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public RosaryHubScreenModel Model { get; set; } = default!;
+}

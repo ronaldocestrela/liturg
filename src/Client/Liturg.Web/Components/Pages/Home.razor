@@ -1,7 +1,59 @@
 ﻿@page "/"
+@using Liturg.UI.Razor
+@using Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+@using Liturg.UI.Razor.Samples
+@using Liturg.UI.Razor.Screens
+@using Liturg.UI.Razor.Theme
 
-<PageTitle>Home</PageTitle>
+<PageTitle>@ProductMark.Name — pré-visualização</PageTitle>
 
-<h1>Hello, world!</h1>
+<LiturgTheme Appearance="LiturgAppearance.Pergaminho" ReadingScaleFactor="1.0m">
+    <div class="preview-stack">
+        <header class="preview-header liturg-read-width">
+            <img src="_content/Liturg.UI.Razor/marca/logo.jpg" alt="@ProductMark.Name" width="64" height="64" class="preview-logo" />
+            <h1 class="preview-title">Biblioteca visual — pré-visualização (Fase 6)</h1>
+            <p class="preview-note">Dados fictícios. Sem chamadas HTTP.</p>
+        </header>
 
-Welcome to your new app.
+        <LiturgNavigation Selected="NavigationDestination.Liturgia" />
+        <LiturgyPreviewScreen Model="@UiSampleData.LiturgyAoVivo" />
+        <RosaryHubPreviewScreen Model="@UiSampleData.RosaryHub" />
+        <RosaryPlayerPreviewScreen Model="@UiSampleData.RosaryPlayer" />
+        <PrayersListPreviewScreen Model="@UiSampleData.PrayersWithItems" />
+        <PrayersListPreviewScreen Model="@UiSampleData.PrayersEmpty" />
+
+        <div class="preview-vigilia-block liturg-read-width">
+            <h2 class="preview-section-title">Vigília — amostra de componentes</h2>
+            <LiturgTheme Appearance="LiturgAppearance.Vigilia" ReadingScaleFactor="1.0m">
+                <ThemeShowcase />
+            </LiturgTheme>
+        </div>
+    </div>
+</LiturgTheme>
+
+<style>
+    .preview-header {
+        text-align: center;
+        margin-bottom: 24px;
+    }
+
+    .preview-logo {
+        border-radius: 16px;
+    }
+
+    .preview-title {
+        font-family: "Cormorant Garamond", Georgia, serif;
+        margin: 12px 0 4px;
+    }
+
+    .preview-note {
+        color: var(--liturg-text-muted);
+        font-size: 14px;
+    }
+
+    .preview-section-title {
+        font-family: "Cormorant Garamond", Georgia, serif;
+        margin-bottom: 16px;
+    }
+</style>

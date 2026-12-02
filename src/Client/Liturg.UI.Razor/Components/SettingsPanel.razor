@@ -1,0 +1,72 @@
+@namespace Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Theme
+
+<section class="settings-panel" aria-label="Ajustes">
+    <h3 class="settings-title">Ajustes</h3>
+    <p class="settings-label">Tamanho do texto</p>
+    <div class="settings-scale-row">
+        @foreach (var scale in Scales)
+        {
+            var selected = scale == SelectedScale;
+            <span class="settings-chip @(selected ? "settings-chip-selected" : "")"
+                  data-scale="@scale.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                  data-selected="@(selected ? "true" : "false")">@ScaleLabel(scale)</span>
+        }
+    </div>
+    <p class="settings-label">Aparência</p>
+    <div class="settings-appearance-row">
+        @foreach (var mode in Appearances)
+        {
+            var selected = mode == SelectedAppearance;
+            <span class="settings-chip @(selected ? "settings-chip-selected" : "")"
+                  data-appearance="@AppearanceToken(mode)"
+                  data-selected="@(selected ? "true" : "false")">@AppearanceLabel(mode)</span>
+        }
+    </div>
+</section>
+
+@code {
+  private static readonly decimal[] Scales = [0.92m, 1.0m, 1.15m, 1.3m];
+
+  private static readonly LiturgAppearance[] Appearances =
+  [
+    LiturgAppearance.Sistema,
+    LiturgAppearance.Pergaminho,
+    LiturgAppearance.Vigilia
+  ];
+
+  /// <summary>
+  /// Escala de leitura selecionada.
+  /// </summary>
+  [Parameter]
+  public decimal SelectedScale { get; set; } = 1.0m;
+
+  /// <summary>
+  /// Aparência selecionada.
+  /// </summary>
+  [Parameter]
+  public LiturgAppearance SelectedAppearance { get; set; } = LiturgAppearance.Pergaminho;
+
+  private static string ScaleLabel(decimal scale) => scale switch
+  {
+    0.92m => "Pequeno",
+    1.0m => "Normal",
+    1.15m => "Grande",
+    1.3m => "Extra",
+    _ => scale.ToString(System.Globalization.CultureInfo.InvariantCulture)
+  };
+
+  private static string AppearanceLabel(LiturgAppearance mode) => mode switch
+  {
+    LiturgAppearance.Sistema => "Sistema",
+    LiturgAppearance.Pergaminho => "Pergaminho",
+    _ => "Vigília"
+  };
+
+  private static string AppearanceToken(LiturgAppearance mode) => mode switch
+  {
+    LiturgAppearance.Sistema => "sistema",
+    LiturgAppearance.Pergaminho => "pergaminho",
+    _ => "vigilia"
+  };
+}

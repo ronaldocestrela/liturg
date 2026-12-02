@@ -1,0 +1,28 @@
+@namespace Liturg.UI.Razor.Components
+
+<div class="filter-chip-bar" role="list">
+    @foreach (var categoryId in CategoryIds)
+    {
+        var selected = string.Equals(categoryId, SelectedCategoryId, StringComparison.Ordinal);
+        <span class="filter-chip @(selected ? "filter-chip-selected" : "")"
+              role="listitem"
+              data-category="@categoryId"
+              data-selected="@(selected ? "true" : "false")">
+            @categoryId
+        </span>
+    }
+</div>
+
+@code {
+  /// <summary>
+  /// Identificadores de categoria exibidos como chips.
+  /// </summary>
+  [Parameter]
+  public IReadOnlyList<string> CategoryIds { get; set; } = Array.Empty<string>();
+
+  /// <summary>
+  /// Categoria marcada como selecionada.
+  /// </summary>
+  [Parameter]
+  public string SelectedCategoryId { get; set; } = string.Empty;
+}

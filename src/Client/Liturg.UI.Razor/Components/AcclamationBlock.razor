@@ -1,0 +1,15 @@
+@namespace Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+
+<aside class="acclamation-block">
+    <p class="acclamation-invitation">— @Model.Invitation</p>
+    <p class="acclamation-response">— @Model.Response</p>
+</aside>
+
+@code {
+  /// <summary>
+  /// Textos da aclamação após a leitura.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public AcclamationModel Model { get; set; } = default!;
+}

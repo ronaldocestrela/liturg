@@ -1,0 +1,20 @@
+@namespace Liturg.UI.Razor.Screens
+@using Liturg.SharedKernel
+@using Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+@using Liturg.UI.Razor.Theme
+
+<section class="theme-showcase">
+    <ReadingCard Block="@ReadingSample" />
+    <OriginBadge Origin="ContentOriginKind.CatalogoOffline" />
+    <LiturgicalColorBadge Color="LiturgicalColor.Roxo" />
+    <RosaryBeadArc CurrentBeadIndex="4" CurrentDecade="1" />
+    <SettingsPanel SelectedScale="1.15m" SelectedAppearance="LiturgAppearance.Vigilia" />
+</section>
+
+@code {
+  private static readonly ReadingBlockModel ReadingSample = new(
+    "EVANGELHO • Mt 1,18-24",
+    "O nascimento de Jesus",
+    "Eis como se originou o nascimento de Jesus Cristo.");
+}

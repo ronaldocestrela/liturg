@@ -1,0 +1,59 @@
+@namespace Liturg.UI.Razor.Theme
+
+<div class="liturg-theme-root @CssClass"
+     data-aparencia="@AppearanceToken"
+     data-escala="@ScaleToken"
+     style="@StyleAttribute">
+    @ChildContent
+</div>
+
+@code {
+  /// <summary>
+  /// Aparência ativa ou preferência de seguir o sistema.
+  /// </summary>
+  [Parameter]
+  public LiturgAppearance Appearance { get; set; } = LiturgAppearance.Pergaminho;
+
+  /// <summary>
+  /// Fator de escala de leitura (0,92 a 1,3).
+  /// </summary>
+  [Parameter]
+  public decimal ReadingScaleFactor { get; set; } = 1.0m;
+
+  /// <summary>
+  /// Conteúdo envolvido pelos tokens do tema.
+  /// </summary>
+  [Parameter]
+  public RenderFragment? ChildContent { get; set; }
+
+  private string AppearanceToken => Appearance switch
+  {
+    LiturgAppearance.Sistema => "sistema",
+    LiturgAppearance.Pergaminho => "pergaminho",
+    _ => "vigilia"
+  };
+
+  private string ScaleToken => ReadingScaleFactor.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+  private string StyleAttribute
+  {
+    get
+    {
+      var parts = new List<string> { $"--liturg-scale: {ScaleToken}" };
+      var inline = ThemeTokens.InlineStyleFor(Appearance);
+      if (inline is not null)
+      {
+        parts.Insert(0, inline);
+      }
+
+      return string.Join(' ', parts);
+    }
+  }
+
+  private string CssClass => Appearance switch
+  {
+    LiturgAppearance.Pergaminho => "liturg-aparencia-pergaminho",
+    LiturgAppearance.Vigilia => "liturg-aparencia-vigilia",
+    _ => "liturg-aparencia-sistema"
+  };
+}
