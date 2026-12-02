@@ -4,6 +4,7 @@
 @inject IUserPreferencesStore Preferences
 @inject IHapticFeedbackService Haptics
 @inject SettingsPanelService SettingsPanel
+@inject AccountSyncService AccountSync
 
 <PageTitle>@ProductMark.Name — Terço</PageTitle>
 
@@ -59,6 +60,7 @@ else
 
     _progress = _progress.Advance(_script.Steps.Count);
     await ProgressStore.SaveAsync(_progress);
+    await AccountSync.TrySyncRosaryProgressAsync(_progress, CancellationToken.None);
     if (Haptics.IsSupported && Preferences.HapticsEnabled)
     {
       Haptics.PerformClick();
@@ -76,6 +78,7 @@ else
 
     _progress = _progress.Retreat(_script.Steps.Count);
     await ProgressStore.SaveAsync(_progress);
+    await AccountSync.TrySyncRosaryProgressAsync(_progress, CancellationToken.None);
     _screen = RosaryPlayerUi.ToScreenModel(_script, _progress);
   }
 

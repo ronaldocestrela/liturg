@@ -34,6 +34,8 @@ public static class MauiProgram
     builder.Services.AddSingleton<ILiturgyDayCache, SqliteLiturgyDayCache>();
     builder.Services.AddSingleton<IUserPreferencesStore, SqliteUserPreferencesStore>();
     builder.Services.AddSingleton<IRosaryProgressStore, SqliteRosaryProgressStore>();
+    builder.Services.AddSingleton<IFavoritesStore, SqliteFavoritesStore>();
+    builder.Services.AddSingleton<IAccountSessionStore, SqliteAccountSessionStore>();
 
     builder.Services.AddSingleton<IClock, SystemClock>();
     builder.Services.AddSingleton<SettingsPanelService>();
@@ -59,11 +61,20 @@ public static class MauiProgram
 #if DEBUG
       handler.ServerCertificateCustomValidationCallback = static (_, _, _, _) => true;
 #endif
-      return new HttpClient(handler);
+      var client = new HttpClient(handler)
+      {
+        BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/"),
+        Timeout = TimeSpan.FromSeconds(6)
+      };
+      return client;
     });
 
     builder.Services.AddSingleton<LiturgApiClient>();
     builder.Services.AddSingleton<LiturgContentService>();
+    builder.Services.AddSingleton<IAccountConflictState, AccountConflictState>();
+    builder.Services.AddSingleton<AccountApiClient>();
+    builder.Services.AddSingleton<AccountSyncService>();
+    builder.Services.AddSingleton<AccountSessionService>();
 
 #if DEBUG
     builder.Services.AddBlazorWebViewDeveloperTools();

@@ -1,0 +1,134 @@
+namespace Liturg.Modules.Account.Domain;
+
+/// <summary>
+/// Persistência de contas e documentos sincronizados.
+/// </summary>
+public interface IAccountRepository
+{
+  /// <summary>
+  /// Busca usuário por e-mail.
+  /// </summary>
+  Task<AccountUser?> FindByEmailAsync(string email, CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Busca usuário por id.
+  /// </summary>
+  Task<AccountUser?> FindByIdAsync(Guid userId, CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Cria usuário com senha opcional.
+  /// </summary>
+  Task<AccountUser> CreateUserAsync(
+    string email,
+    string displayName,
+    string? passwordHash,
+    CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Atualiza hash de senha e nome.
+  /// </summary>
+  Task UpdateUserAsync(AccountUser user, CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Associa provedor externo ao usuário.
+  /// </summary>
+  Task LinkExternalAsync(
+    Guid userId,
+    ExternalProvider provider,
+    string providerSubject,
+    CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Busca usuário pelo par provedor e subject.
+  /// </summary>
+  Task<AccountUser?> FindByExternalAsync(
+    ExternalProvider provider,
+    string providerSubject,
+    CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Persiste hash de refresh token.
+  /// </summary>
+  Task StoreRefreshTokenAsync(
+    Guid userId,
+    string tokenHash,
+    DateTimeOffset expiresAt,
+    CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Revoga refresh pelo hash.
+  /// </summary>
+  Task<bool> RevokeRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Obtém dono válido do refresh.
+  /// </summary>
+  Task<Guid?> FindUserIdByRefreshHashAsync(
+    string tokenHash,
+    DateTimeOffset now,
+    CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Favoritos do usuário.
+  /// </summary>
+  Task<FavoriteSnapshot> GetFavoritesAsync(Guid userId, CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Grava favoritos com nova versão.
+  /// </summary>
+  Task<FavoriteSnapshot> SaveFavoritesAsync(
+    Guid userId,
+    long newVersion,
+    IReadOnlyList<string> prayerIds,
+    CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Preferências do usuário.
+  /// </summary>
+  Task<PreferenceSnapshot> GetPreferencesAsync(Guid userId, CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Grava preferências.
+  /// </summary>
+  Task<PreferenceSnapshot> SavePreferencesAsync(
+    Guid userId,
+    long newVersion,
+    string appearance,
+    decimal readingScale,
+    CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Progresso de um terço.
+  /// </summary>
+  Task<RosaryProgressSnapshot> GetRosaryProgressAsync(
+    Guid userId,
+    string rosaryKind,
+    string mysterySet,
+    CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Grava progresso.
+  /// </summary>
+  Task<RosaryProgressSnapshot> SaveRosaryProgressAsync(
+    Guid userId,
+    long newVersion,
+    string rosaryKind,
+    string mysterySet,
+    int stepIndex,
+    bool isCompleted,
+    CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Log de conclusões.
+  /// </summary>
+  Task<RosaryCompletionLog> GetCompletionLogAsync(Guid userId, CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Mescla conclusões e incrementa versão.
+  /// </summary>
+  Task<RosaryCompletionLog> SaveCompletionLogAsync(
+    Guid userId,
+    long newVersion,
+    IReadOnlyList<RosaryCompletionEntry> entries,
+    CancellationToken cancellationToken);
+}

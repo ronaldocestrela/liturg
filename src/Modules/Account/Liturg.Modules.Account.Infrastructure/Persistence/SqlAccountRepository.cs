@@ -1,0 +1,334 @@
+using System.Text.Json;
+using Liturg.Modules.Account.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace Liturg.Modules.Account.Infrastructure.Persistence;
+
+/// <summary>
+/// Repositório EF do módulo Account.
+/// </summary>
+public sealed class SqlAccountRepository(AccountDbContext dbContext) : IAccountRepository
+{
+  private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+  /// <inheritdoc />
+  public async Task<AccountUser?> FindByEmailAsync(string email, CancellationToken cancellationToken)
+  {
+    var entity = await dbContext.Users.AsNoTracking()
+      .FirstOrDefaultAsync(u => u.Email == email, cancellationToken);
+    return entity is null ? null : MapUser(entity);
+  }
+
+  /// <inheritdoc />
+  public async Task<AccountUser?> FindByIdAsync(Guid userId, CancellationToken cancellationToken)
+  {
+    var entity = await dbContext.Users.AsNoTracking()
+      .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+    return entity is null ? null : MapUser(entity);
+  }
+
+  /// <inheritdoc />
+  public async Task<AccountUser> CreateUserAsync(
+    string email,
+    string displayName,
+    string? passwordHash,
+    CancellationToken cancellationToken)
+  {
+    var id = Guid.NewGuid();
+    var entity = new UserEntity
+    {
+      Id = id,
+      Email = email,
+      DisplayName = displayName,
+      PasswordHash = passwordHash
+    };
+
+    dbContext.Users.Add(entity);
+    await EnsureSyncDocumentsAsync(id, cancellationToken);
+    await dbContext.SaveChangesAsync(cancellationToken);
+    return MapUser(entity);
+  }
+
+  /// <inheritdoc />
+  public async Task UpdateUserAsync(AccountUser user, CancellationToken cancellationToken)
+  {
+    var entity = await dbContext.Users.FirstAsync(u => u.Id == user.Id, cancellationToken);
+    entity.DisplayName = user.DisplayName;
+    entity.PasswordHash = user.PasswordHash;
+    await dbContext.SaveChangesAsync(cancellationToken);
+  }
+
+  /// <inheritdoc />
+  public async Task LinkExternalAsync(
+    Guid userId,
+    ExternalProvider provider,
+    string providerSubject,
+    CancellationToken cancellationToken)
+  {
+    var exists = await dbContext.ExternalLogins
+      .AnyAsync(
+        e => e.Provider == (int)provider && e.ProviderSubject == providerSubject,
+        cancellationToken);
+    if (exists)
+    {
+      return;
+    }
+
+    dbContext.ExternalLogins.Add(new ExternalLoginEntity
+    {
+      UserId = userId,
+      Provider = (int)provider,
+      ProviderSubject = providerSubject
+    });
+    await dbContext.SaveChangesAsync(cancellationToken);
+  }
+
+  /// <inheritdoc />
+  public async Task<AccountUser?> FindByExternalAsync(
+    ExternalProvider provider,
+    string providerSubject,
+    CancellationToken cancellationToken)
+  {
+    var login = await dbContext.ExternalLogins.AsNoTracking()
+      .FirstOrDefaultAsync(
+        e => e.Provider == (int)provider && e.ProviderSubject == providerSubject,
+        cancellationToken);
+    if (login is null)
+    {
+      return null;
+    }
+
+    return await FindByIdAsync(login.UserId, cancellationToken);
+  }
+
+  /// <inheritdoc />
+  public async Task StoreRefreshTokenAsync(
+    Guid userId,
+    string tokenHash,
+    DateTimeOffset expiresAt,
+    CancellationToken cancellationToken)
+  {
+    dbContext.RefreshTokens.Add(new RefreshTokenEntity
+    {
+      Id = Guid.NewGuid(),
+      UserId = userId,
+      TokenHash = tokenHash,
+      ExpiresAt = expiresAt
+    });
+    await dbContext.SaveChangesAsync(cancellationToken);
+  }
+
+  /// <inheritdoc />
+  public async Task<bool> RevokeRefreshTokenAsync(string tokenHash, CancellationToken cancellationToken)
+  {
+    var entity = await dbContext.RefreshTokens
+      .FirstOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
+    if (entity is null)
+    {
+      return false;
+    }
+
+    dbContext.RefreshTokens.Remove(entity);
+    await dbContext.SaveChangesAsync(cancellationToken);
+    return true;
+  }
+
+  /// <inheritdoc />
+  public async Task<Guid?> FindUserIdByRefreshHashAsync(
+    string tokenHash,
+    DateTimeOffset now,
+    CancellationToken cancellationToken)
+  {
+    var entity = await dbContext.RefreshTokens.AsNoTracking()
+      .FirstOrDefaultAsync(t => t.TokenHash == tokenHash && t.ExpiresAt > now, cancellationToken);
+    return entity?.UserId;
+  }
+
+  /// <inheritdoc />
+  public async Task<FavoriteSnapshot> GetFavoritesAsync(Guid userId, CancellationToken cancellationToken)
+  {
+    var doc = await dbContext.FavoriteDocuments.AsNoTracking()
+      .FirstOrDefaultAsync(f => f.UserId == userId, cancellationToken);
+    if (doc is null)
+    {
+      await EnsureSyncDocumentsAsync(userId, cancellationToken);
+      doc = await dbContext.FavoriteDocuments.AsNoTracking()
+        .FirstAsync(f => f.UserId == userId, cancellationToken);
+    }
+
+    var ids = JsonSerializer.Deserialize<List<string>>(doc.PrayerIdsJson, JsonOptions) ?? [];
+    return new FavoriteSnapshot(doc.Version, ids);
+  }
+
+  /// <inheritdoc />
+  public async Task<FavoriteSnapshot> SaveFavoritesAsync(
+    Guid userId,
+    long newVersion,
+    IReadOnlyList<string> prayerIds,
+    CancellationToken cancellationToken)
+  {
+    var doc = await dbContext.FavoriteDocuments.FirstAsync(f => f.UserId == userId, cancellationToken);
+    doc.Version = newVersion;
+    doc.PrayerIdsJson = JsonSerializer.Serialize(prayerIds, JsonOptions);
+    await dbContext.SaveChangesAsync(cancellationToken);
+    return new FavoriteSnapshot(newVersion, prayerIds);
+  }
+
+  /// <inheritdoc />
+  public async Task<PreferenceSnapshot> GetPreferencesAsync(Guid userId, CancellationToken cancellationToken)
+  {
+    var doc = await dbContext.PreferenceDocuments.AsNoTracking()
+      .FirstOrDefaultAsync(p => p.UserId == userId, cancellationToken);
+    if (doc is null)
+    {
+      await EnsureSyncDocumentsAsync(userId, cancellationToken);
+      doc = await dbContext.PreferenceDocuments.AsNoTracking()
+        .FirstAsync(p => p.UserId == userId, cancellationToken);
+    }
+
+    return new PreferenceSnapshot(doc.Version, doc.Appearance, doc.ReadingScale);
+  }
+
+  /// <inheritdoc />
+  public async Task<PreferenceSnapshot> SavePreferencesAsync(
+    Guid userId,
+    long newVersion,
+    string appearance,
+    decimal readingScale,
+    CancellationToken cancellationToken)
+  {
+    var doc = await dbContext.PreferenceDocuments.FirstAsync(p => p.UserId == userId, cancellationToken);
+    doc.Version = newVersion;
+    doc.Appearance = appearance;
+    doc.ReadingScale = readingScale;
+    await dbContext.SaveChangesAsync(cancellationToken);
+    return new PreferenceSnapshot(newVersion, appearance, readingScale);
+  }
+
+  /// <inheritdoc />
+  public async Task<RosaryProgressSnapshot> GetRosaryProgressAsync(
+    Guid userId,
+    string rosaryKind,
+    string mysterySet,
+    CancellationToken cancellationToken)
+  {
+    var row = await dbContext.RosaryProgress.AsNoTracking()
+      .FirstOrDefaultAsync(
+        p => p.UserId == userId && p.RosaryKind == rosaryKind && p.MysterySet == mysterySet,
+        cancellationToken);
+    if (row is null)
+    {
+      row = new RosaryProgressEntity
+      {
+        UserId = userId,
+        RosaryKind = rosaryKind,
+        MysterySet = mysterySet,
+        Version = 0,
+        StepIndex = 0,
+        IsCompleted = false
+      };
+      dbContext.RosaryProgress.Add(row);
+      await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    return new RosaryProgressSnapshot(
+      row.Version,
+      row.RosaryKind,
+      row.MysterySet,
+      row.StepIndex,
+      row.IsCompleted);
+  }
+
+  /// <inheritdoc />
+  public async Task<RosaryProgressSnapshot> SaveRosaryProgressAsync(
+    Guid userId,
+    long newVersion,
+    string rosaryKind,
+    string mysterySet,
+    int stepIndex,
+    bool isCompleted,
+    CancellationToken cancellationToken)
+  {
+    var row = await dbContext.RosaryProgress
+      .FirstAsync(
+        p => p.UserId == userId && p.RosaryKind == rosaryKind && p.MysterySet == mysterySet,
+        cancellationToken);
+    row.Version = newVersion;
+    row.StepIndex = stepIndex;
+    row.IsCompleted = isCompleted;
+    await dbContext.SaveChangesAsync(cancellationToken);
+    return new RosaryProgressSnapshot(newVersion, rosaryKind, mysterySet, stepIndex, isCompleted);
+  }
+
+  /// <inheritdoc />
+  public async Task<RosaryCompletionLog> GetCompletionLogAsync(Guid userId, CancellationToken cancellationToken)
+  {
+    var doc = await dbContext.CompletionLogs.AsNoTracking()
+      .FirstOrDefaultAsync(c => c.UserId == userId, cancellationToken);
+    if (doc is null)
+    {
+      await EnsureSyncDocumentsAsync(userId, cancellationToken);
+      doc = await dbContext.CompletionLogs.AsNoTracking()
+        .FirstAsync(c => c.UserId == userId, cancellationToken);
+    }
+
+    var entries = JsonSerializer.Deserialize<List<RosaryCompletionEntry>>(doc.EntriesJson, JsonOptions) ?? [];
+    return new RosaryCompletionLog(doc.Version, entries);
+  }
+
+  /// <inheritdoc />
+  public async Task<RosaryCompletionLog> SaveCompletionLogAsync(
+    Guid userId,
+    long newVersion,
+    IReadOnlyList<RosaryCompletionEntry> entries,
+    CancellationToken cancellationToken)
+  {
+    var doc = await dbContext.CompletionLogs.FirstAsync(c => c.UserId == userId, cancellationToken);
+    doc.Version = newVersion;
+    doc.EntriesJson = JsonSerializer.Serialize(entries, JsonOptions);
+    await dbContext.SaveChangesAsync(cancellationToken);
+    return new RosaryCompletionLog(newVersion, entries);
+  }
+
+  private async Task EnsureSyncDocumentsAsync(Guid userId, CancellationToken cancellationToken)
+  {
+    var hasFavorites = await dbContext.FavoriteDocuments.AnyAsync(f => f.UserId == userId, cancellationToken);
+    if (!hasFavorites)
+    {
+      dbContext.FavoriteDocuments.Add(new FavoriteDocumentEntity
+      {
+        UserId = userId,
+        Version = 0,
+        PrayerIdsJson = "[]"
+      });
+    }
+
+    var hasPrefs = await dbContext.PreferenceDocuments.AnyAsync(p => p.UserId == userId, cancellationToken);
+    if (!hasPrefs)
+    {
+      dbContext.PreferenceDocuments.Add(new PreferenceDocumentEntity
+      {
+        UserId = userId,
+        Version = 0,
+        Appearance = "pergaminho",
+        ReadingScale = 1.0m
+      });
+    }
+
+    var hasCompletions = await dbContext.CompletionLogs.AnyAsync(c => c.UserId == userId, cancellationToken);
+    if (!hasCompletions)
+    {
+      dbContext.CompletionLogs.Add(new CompletionLogEntity
+      {
+        UserId = userId,
+        Version = 0,
+        EntriesJson = "[]"
+      });
+    }
+
+    await dbContext.SaveChangesAsync(cancellationToken);
+  }
+
+  private static AccountUser MapUser(UserEntity entity) =>
+    new(entity.Id, entity.Email, entity.DisplayName, entity.PasswordHash);
+}

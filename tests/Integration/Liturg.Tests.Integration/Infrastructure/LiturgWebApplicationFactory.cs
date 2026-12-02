@@ -29,6 +29,10 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
   {
     builder.UseEnvironment("IntegrationTesting");
     builder.UseSetting("ConnectionStrings:Liturg", _sql.ConnectionString);
+    builder.UseSetting("Account:Jwt:SigningKey", "liturg-integration-signing-key-32chars!");
+    builder.UseSetting("Account:External:Google:Enabled", "true");
+    builder.UseSetting("Account:External:Microsoft:Enabled", "true");
+    builder.UseSetting("Account:External:Apple:Enabled", "true");
 
     if (_permitLimitOverride is not null)
     {

@@ -27,6 +27,12 @@
     <Project Path="src/Modules/Prayers/Liturg.Modules.Prayers.Domain/Liturg.Modules.Prayers.Domain.csproj" />
     <Project Path="src/Modules/Prayers/Liturg.Modules.Prayers.Infrastructure/Liturg.Modules.Prayers.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Account/">
+    <Project Path="src/Modules/Account/Liturg.Modules.Account.Api/Liturg.Modules.Account.Api.csproj" />
+    <Project Path="src/Modules/Account/Liturg.Modules.Account.Application/Liturg.Modules.Account.Application.csproj" />
+    <Project Path="src/Modules/Account/Liturg.Modules.Account.Domain/Liturg.Modules.Account.Domain.csproj" />
+    <Project Path="src/Modules/Account/Liturg.Modules.Account.Infrastructure/Liturg.Modules.Account.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Rosary/">
     <Project Path="src/Modules/Rosary/Liturg.Modules.Rosary.Api/Liturg.Modules.Rosary.Api.csproj" />
     <Project Path="src/Modules/Rosary/Liturg.Modules.Rosary.Application/Liturg.Modules.Rosary.Application.csproj" />

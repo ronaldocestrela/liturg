@@ -57,6 +57,17 @@ public sealed class LiturgSqliteDatabase
         origin TEXT NOT NULL,
         json TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS favorite_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        version INTEGER NOT NULL,
+        prayer_ids_json TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS account_session (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        json TEXT NOT NULL
+      );
       """;
     command.ExecuteNonQuery();
     _initialized = true;

@@ -8,6 +8,16 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<IClock, SystemClock>();
+builder.Services.AddScoped(sp =>
+{
+  var config = sp.GetRequiredService<IConfiguration>();
+  var baseUrl = config["Api:BaseUrl"] ?? "http://localhost:5001";
+  return new HttpClient
+  {
+    BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"),
+    Timeout = TimeSpan.FromSeconds(6)
+  };
+});
 builder.Services.AddScoped<LiturgApiClient>();
 builder.Services.AddSingleton<ILiturgyDayCache, NullLiturgyDayCache>();
 builder.Services.AddScoped<LiturgContentService>();
@@ -16,6 +26,12 @@ builder.Services.AddScoped<IRosaryProgressStore, RosaryProgressStore>();
 builder.Services.AddScoped<IShareService, ShareService>();
 builder.Services.AddSingleton<IHapticFeedbackService, NullHapticFeedbackService>();
 builder.Services.AddScoped<SettingsPanelService>();
+builder.Services.AddScoped<IAccountSessionStore, WebAccountSessionStore>();
+builder.Services.AddScoped<IFavoritesStore, WebFavoritesStore>();
+builder.Services.AddSingleton<IAccountConflictState, AccountConflictState>();
+builder.Services.AddScoped<AccountApiClient>();
+builder.Services.AddScoped<AccountSyncService>();
+builder.Services.AddScoped<AccountSessionService>();
 
 builder.Services.AddRazorComponents()
     .AddInteractiveWebAssemblyComponents();

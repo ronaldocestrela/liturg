@@ -1,6 +1,6 @@
 # LITURG
 
-Aplicativo católico de **liturgia diária**, **terços guiados** e **orações tradicionais**, em .NET 10. A leitura básica funciona sem login; conta e sincronização estão previstas no fim do roteiro inicial.
+Aplicativo católico de **liturgia diária**, **terços guiados** e **orações tradicionais**, em .NET 10. A leitura básica funciona sem login; conta e sincronização estão entregues na Fase 9.
 
 **Fontes de verdade**
 
@@ -12,10 +12,10 @@ Aplicativo católico de **liturgia diária**, **terços guiados** e **orações 
 
 | Camada | Tecnologia |
 | --- | --- |
-| Backend | Monólito modular, Minimal APIs, C# / .NET 10 (`Liturg.slnx`) |
+| Backend | Monólito modular (Liturgy, Rosary, Prayers, **Account**), Minimal APIs, C# / .NET 10 (`Liturg.slnx`) |
 | Host | `Liturg.ApiHost` — OpenAPI nativo, **Scalar**, rate limit, CORS, health |
 | Frontend | `Liturg.UI.Razor`, `Liturg.Client.Shared`, host `Liturg.Web` + WASM `Liturg.Web.Client`, MAUI `Liturg.Mobile` + SQLite (`Liturg.Client.Device`) |
-| Persistência | SQL Server + EF Core, schemas `liturgy`, `rosary`, `prayers` |
+| Persistência | SQL Server + EF Core, schemas `liturgy`, `rosary`, `prayers`, `account` |
 | Testes | xUnit (unit, integração com Testcontainers), bUnit (biblioteca `Liturg.UI.Razor`) |
 
 Clientes falam com o backend **somente por HTTP**; projetos de UI não referenciam Infrastructure nem EF Core.
@@ -25,7 +25,7 @@ Clientes falam com o backend **somente por HTTP**; projetos de UI não referenci
 ```text
 src/
   BuildingBlocks/Liturg.SharedKernel/
-  Modules/{Liturgy,Rosary,Prayers}/   # Domain, Application, Infrastructure, Api
+  Modules/{Liturgy,Rosary,Prayers,Account}/   # Domain, Application, Infrastructure, Api
   Host/Liturg.ApiHost/
   Client/{Liturg.UI.Razor, Liturg.Client.Shared, Liturg.Client.Device, Liturg.Web, Liturg.Web.Client, Liturg.Mobile}/
 tests/
@@ -46,9 +46,9 @@ docs/adr/
 | 6 | Biblioteca visual (`Liturg.UI.Razor`) | **Concluída** |
 | 7 | Web/PWA (`Liturg.Web` + `Liturg.Web.Client`) | **Concluída** |
 | 8 | Mobile MAUI (`Liturg.Mobile`) | **Concluída** |
-| 9 | Conta e sincronização | Pendente |
+| 9 | Conta e sincronização | **Concluída** |
 
-As fases 0–8 foram entregues em TDD, com `Result<T>` para falhas previsíveis e ADRs antes das decisões relevantes.
+As fases 0–9 foram entregues em TDD, com `Result<T>` para falhas previsíveis e ADRs antes das decisões relevantes.
 
 ---
 
@@ -237,9 +237,36 @@ dotnet build -t:Run -f net10.0-android src/Client/Liturg.Mobile/Liturg.Mobile.cs
 
 **Emulador:** confirme liturgia online, modo avião (catalogo ou cache ao vivo conforme a data), progresso do terço após fechar o app, e que o binário **Release** não contém bypass de certificado. Este ambiente não executou o app no emulador na entrega automatizada.
 
-## O que ainda não existe na solution
+## Fase 9 — Conta e sincronização (feito)
 
-- Cadastro, autenticação e sincronização (Fase 9).
+Módulo **Account** (`src/Modules/Account/`) com schema SQL `account` (ADR-0017). Identidade própria (e-mail, senha, nome) e entrada social Google, Microsoft e Apple no mesmo usuário, com JWT de acesso e refresh emitidos pelo host (ADR-0018). Leitura pública permanece anônima.
+
+| Área | Detalhe |
+| --- | --- |
+| **Auth** | `POST /conta/cadastro`, `/conta/entrar`, `/conta/atualizar-token`, `/conta/entrar/{provedor}` (`google`, `microsoft`, `apple`); rate limit `credencial` (10/min por IP) |
+| **Sessão** | `POST /conta/sair`, `/conta/senha`; rotas autenticadas com policy `autenticado` (60/min por usuário) |
+| **Sincronização** | Favoritos, tema e escala, progresso por tipo/conjunto de terço, log append-only de conclusões; versão em cada `PUT`; conflito → **422** com extensões `servidor` e `cliente` (ADR-0019) |
+| **Local** | Sem sessão: liturgia, terço e orações como nas fases 7–8; háptica só no aparelho |
+| **Clientes** | `AccountSessionService`, `AccountSyncService`, favoritos em `localStorage` (Web) ou SQLite (Mobile); painel de conta e resolução de conflito nos ajustes |
+
+### Exemplos de conta
+
+```bash
+curl -s -X POST "http://localhost:5001/conta/cadastro" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"devota@exemplo.org","password":"senha1234","displayName":"Devota"}' | jq .
+```
+
+```bash
+TOKEN=$(curl -s -X POST "http://localhost:5001/conta/entrar" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"devota@exemplo.org","password":"senha1234"}' | jq -r .accessToken)
+curl -s "http://localhost:5001/conta/favoritos" -H "Authorization: Bearer $TOKEN" | jq .
+```
+
+ADRs: [0017](docs/adr/0017-modulo-account.md), [0018](docs/adr/0018-identidade-jwt-e-dado-pessoal.md), [0019](docs/adr/0019-sincronizacao-versionada.md).
+
+---
 
 ## ADRs registrados
 
@@ -261,6 +288,9 @@ dotnet build -t:Run -f net10.0-android src/Client/Liturg.Mobile/Liturg.Mobile.cs
 | [0014](docs/adr/0014-web-pwa-host-e-client-wasm.md) | Host Web + cliente WASM |
 | [0015](docs/adr/0015-web-client-referencia-domain-offline.md) | Catálogo offline no client via Domain |
 | [0016](docs/adr/0016-mobile-shared-client-sqlite.md) | Mobile: Shared, SQLite, cache ao vivo e TLS em Debug |
+| [0017](docs/adr/0017-modulo-account.md) | Quarto módulo Account |
+| [0018](docs/adr/0018-identidade-jwt-e-dado-pessoal.md) | JWT, provedores e dado pessoal |
+| [0019](docs/adr/0019-sincronizacao-versionada.md) | Sincronização com versão e 422 |
 
 ## Como compilar e testar
 
@@ -303,4 +333,4 @@ O build do projeto de testes unitários compila também `Liturg.Mobile` (Android
 
 ## Contribuir
 
-Siga `agents.md`: TDD, `Result<T>`, `<summary>` em português nos contratos públicos, e novo ADR antes de decisão arquitetural relevante. Próxima entrega natural do roteiro: **Fase 9** (conta e sincronização).
+Siga `agents.md`: TDD, `Result<T>`, `<summary>` em português nos contratos públicos, e novo ADR antes de decisão arquitetural relevante. O **roteiro inicial** (fases 0–9) está concluído na solution; itens fora dele continuam em [initial_roadmap.md](initial_roadmap.md) (lojas, publicação, etc.).

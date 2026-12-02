@@ -6,6 +6,7 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.0" />
     <PackageReference Include="Scalar.AspNetCore" Version="2.3.1" />
   </ItemGroup>
 
@@ -16,6 +17,8 @@
     <ProjectReference Include="..\..\Modules\Rosary\Liturg.Modules.Rosary.Infrastructure\Liturg.Modules.Rosary.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Prayers\Liturg.Modules.Prayers.Api\Liturg.Modules.Prayers.Api.csproj" />
     <ProjectReference Include="..\..\Modules\Prayers\Liturg.Modules.Prayers.Infrastructure\Liturg.Modules.Prayers.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Account\Liturg.Modules.Account.Api\Liturg.Modules.Account.Api.csproj" />
+    <ProjectReference Include="..\..\Modules\Account\Liturg.Modules.Account.Infrastructure\Liturg.Modules.Account.Infrastructure.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -1,0 +1,109 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Liturg.Tests.Integration.Infrastructure;
+using Xunit;
+
+namespace Liturg.Tests.Integration.Account;
+
+/// <summary>
+/// Contratos HTTP de conta e sincronização.
+/// </summary>
+[Collection(nameof(SqlIntegrationCollection))]
+public sealed class AccountEndpointTests(SqlServerFixture sql)
+{
+  /// <summary>
+  /// Dois clientes na mesma conta veem favoritos após sincronizar.
+  /// </summary>
+  [Fact]
+  public async Task Favoritos_convergem_para_mesma_conta()
+  {
+    await using var factory = new LiturgWebApplicationFactory(sql);
+    var clientA = factory.CreateClient();
+    var clientB = factory.CreateClient();
+
+    var register = await clientA.PostAsJsonAsync(
+      "/conta/cadastro",
+      new { Email = "sync@liturg.test", Password = "senha1234", DisplayName = "Sync" });
+    register.EnsureSuccessStatusCode();
+    var session = await register.Content.ReadFromJsonAsync<SessionDto>();
+    Assert.NotNull(session);
+
+    clientA.DefaultRequestHeaders.Authorization =
+      new AuthenticationHeaderValue("Bearer", session!.AccessToken);
+
+    var put = await clientA.PutAsJsonAsync(
+      "/conta/favoritos",
+      new { Version = 0L, PrayerIds = new[] { "pai_nosso" } });
+    put.EnsureSuccessStatusCode();
+    var favorites = await put.Content.ReadFromJsonAsync<FavoritesDto>();
+    Assert.NotNull(favorites);
+    Assert.Equal(1, favorites!.Version);
+
+    clientB.DefaultRequestHeaders.Authorization =
+      new AuthenticationHeaderValue("Bearer", session.AccessToken);
+
+    var getB = await clientB.GetAsync("/conta/favoritos");
+    getB.EnsureSuccessStatusCode();
+    var read = await getB.Content.ReadFromJsonAsync<FavoritesDto>();
+    Assert.Contains("pai_nosso", read!.PrayerIds);
+  }
+
+  /// <summary>
+  /// Versão antiga devolve 422 com servidor e cliente.
+  /// </summary>
+  [Fact]
+  public async Task Favoritos_conflito_quando_versao_atrasada()
+  {
+    await using var factory = new LiturgWebApplicationFactory(sql);
+    var client = factory.CreateClient();
+
+    var register = await client.PostAsJsonAsync(
+      "/conta/cadastro",
+      new { Email = "conflict@liturg.test", Password = "senha1234", DisplayName = "Conflito" });
+    register.EnsureSuccessStatusCode();
+    var session = await register.Content.ReadFromJsonAsync<SessionDto>();
+    client.DefaultRequestHeaders.Authorization =
+      new AuthenticationHeaderValue("Bearer", session!.AccessToken);
+
+    await client.PutAsJsonAsync("/conta/favoritos", new { Version = 0L, PrayerIds = new[] { "salve_rainha" } });
+
+    var conflict = await client.PutAsJsonAsync(
+      "/conta/favoritos",
+      new { Version = 0L, PrayerIds = new[] { "pai_nosso" } });
+    Assert.Equal(HttpStatusCode.UnprocessableEntity, conflict.StatusCode);
+    var body = await conflict.Content.ReadAsStringAsync();
+    Assert.Contains("servidor", body, StringComparison.OrdinalIgnoreCase);
+    Assert.Contains("cliente", body, StringComparison.OrdinalIgnoreCase);
+  }
+
+  /// <summary>
+  /// Entrada social de teste associa por e-mail.
+  /// </summary>
+  [Fact]
+  public async Task Entrada_social_vincula_email_existente()
+  {
+    await using var factory = new LiturgWebApplicationFactory(sql);
+    var client = factory.CreateClient();
+
+    await client.PostAsJsonAsync(
+      "/conta/cadastro",
+      new { Email = "social@liturg.test", Password = "senha1234", DisplayName = "Social" });
+
+    var social = await client.PostAsJsonAsync(
+      "/conta/entrar/google",
+      new { IdToken = "test:social@liturg.test|Social Google|google-subject-1" });
+    social.EnsureSuccessStatusCode();
+    var session = await social.Content.ReadFromJsonAsync<SessionDto>();
+    Assert.Equal("social@liturg.test", session!.Email);
+  }
+
+  private sealed record SessionDto(
+    string AccessToken,
+    string RefreshToken,
+    int ExpiresInSeconds,
+    string Email,
+    string DisplayName);
+
+  private sealed record FavoritesDto(long Version, string[] PrayerIds);
+}

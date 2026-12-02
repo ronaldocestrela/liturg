@@ -10,7 +10,7 @@ O LITURG agrupa liturgia diária, terços guiados e orações tradicionais. `age
 
 ## Decisão
 
-- A solution `Liturg.slnx` contém três módulos: **Liturgy**, **Rosary** e **Prayers**.
+- A solution `Liturg.slnx` contém inicialmente três módulos de catálogo: **Liturgy**, **Rosary** e **Prayers**. O quarto módulo **Account** (Fase 9) está descrito no [ADR-0017](0017-modulo-account.md).
 - Cada módulo possui quatro projetos: **Domain**, **Application**, **Infrastructure** e **Api**.
 - O banco SQL Server (quando introduzido na Fase 5) usará schemas separados: `liturgy`, `rosary`, `prayers`.
 - **Grafo de referências** (igual para os três módulos):

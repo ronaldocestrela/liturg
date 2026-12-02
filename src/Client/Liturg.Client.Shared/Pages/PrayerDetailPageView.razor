@@ -1,5 +1,7 @@
 @inject LiturgContentService Content
 @inject IShareService Share
+@inject IFavoritesStore Favorites
+@inject AccountSyncService AccountSync
 
 <PageTitle>@ProductMark.Name — @(_detail?.Title ?? "Oração")</PageTitle>
 
@@ -16,6 +18,9 @@ else
                         Subtitle="@_detail.Subtitle"
                         LatinTitle="@_detail.LatinTitle"
                         Text="@_detail.Text"
+                        ShowFavoriteToggle="true"
+                        IsFavorite="@_isFavorite"
+                        OnToggleFavorite="ToggleFavoriteAsync"
                         OnShare="ShareAsync" />
 }
 
@@ -24,10 +29,22 @@ else
   public string Id { get; set; } = string.Empty;
 
   private PrayerDetailModel? _detail;
+  private bool _isFavorite;
 
   /// <inheritdoc />
-  protected override async Task OnParametersSetAsync() =>
+  protected override async Task OnParametersSetAsync()
+  {
     _detail = await Content.GetPrayerAsync(Id, CancellationToken.None);
+    await Favorites.LoadAsync();
+    _isFavorite = Favorites.IsFavorite(Id);
+  }
+
+  private async Task ToggleFavoriteAsync()
+  {
+    await Favorites.ToggleAsync(Id);
+    _isFavorite = Favorites.IsFavorite(Id);
+    await AccountSync.TrySyncFavoritesAsync(CancellationToken.None);
+  }
 
   private async Task ShareAsync()
   {

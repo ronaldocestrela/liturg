@@ -1,0 +1,80 @@
+@namespace Liturg.UI.Razor.Components
+
+<section class="settings-panel account-panel" aria-label="Conta">
+    <h3 class="settings-title">Conta</h3>
+    @if (IsAuthenticated)
+    {
+        <p class="settings-label">@DisplayName</p>
+        <p class="settings-hint">@Email</p>
+        <button type="button" class="liturgy-date-btn" @onclick="OnSignOut">Sair</button>
+    }
+    else
+    {
+        <p class="settings-label">E-mail</p>
+        <input class="settings-input" type="email" @bind="_email" autocomplete="username" />
+        <p class="settings-label">Senha</p>
+        <input class="settings-input" type="password" @bind="_password" autocomplete="current-password" />
+        <p class="settings-label">Nome</p>
+        <input class="settings-input" type="text" @bind="_displayName" autocomplete="name" />
+        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+        {
+            <p class="settings-hint settings-error">@ErrorMessage</p>
+        }
+        <div class="settings-appearance-row">
+            <button type="button" class="settings-chip" @onclick="SignInAsync">Entrar</button>
+            <button type="button" class="settings-chip settings-chip-selected" @onclick="RegisterAsync">Criar conta</button>
+        </div>
+    }
+</section>
+
+@code {
+  private string _email = string.Empty;
+  private string _password = string.Empty;
+  private string _displayName = string.Empty;
+
+  /// <summary>
+  /// Indica sessão ativa.
+  /// </summary>
+  [Parameter]
+  public bool IsAuthenticated { get; set; }
+
+  /// <summary>
+  /// E-mail exibido.
+  /// </summary>
+  [Parameter]
+  public string? Email { get; set; }
+
+  /// <summary>
+  /// Nome exibido.
+  /// </summary>
+  [Parameter]
+  public string? DisplayName { get; set; }
+
+  /// <summary>
+  /// Mensagem de erro de entrada.
+  /// </summary>
+  [Parameter]
+  public string? ErrorMessage { get; set; }
+
+  /// <summary>
+  /// Entrada solicitada.
+  /// </summary>
+  [Parameter]
+  public EventCallback<(string Email, string Password)> OnSignIn { get; set; }
+
+  /// <summary>
+  /// Cadastro solicitado.
+  /// </summary>
+  [Parameter]
+  public EventCallback<(string Email, string Password, string DisplayName)> OnRegister { get; set; }
+
+  /// <summary>
+  /// Saída solicitada.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnSignOut { get; set; }
+
+  private Task SignInAsync() => OnSignIn.InvokeAsync((_email, _password));
+
+  private Task RegisterAsync() => OnRegister.InvokeAsync((_email, _password, _displayName));
+}

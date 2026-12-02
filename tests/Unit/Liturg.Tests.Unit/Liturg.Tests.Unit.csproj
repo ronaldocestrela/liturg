@@ -31,6 +31,9 @@
     <ProjectReference Include="..\..\..\src\Modules\Rosary\Liturg.Modules.Rosary.Infrastructure\Liturg.Modules.Rosary.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\src\Modules\Prayers\Liturg.Modules.Prayers.Domain\Liturg.Modules.Prayers.Domain.csproj" />
     <ProjectReference Include="..\..\..\src\Modules\Prayers\Liturg.Modules.Prayers.Infrastructure\Liturg.Modules.Prayers.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Account\Liturg.Modules.Account.Application\Liturg.Modules.Account.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Account\Liturg.Modules.Account.Domain\Liturg.Modules.Account.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Account\Liturg.Modules.Account.Infrastructure\Liturg.Modules.Account.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\src\Client\Liturg.UI.Razor\Liturg.UI.Razor.csproj" />
     <ProjectReference Include="..\..\..\src\Client\Liturg.Web\Liturg.Web.csproj" />
     <ProjectReference Include="..\..\..\src\Client\Liturg.Web.Client\Liturg.Web.Client.csproj" />

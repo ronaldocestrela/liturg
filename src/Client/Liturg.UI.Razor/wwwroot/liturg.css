@@ -423,6 +423,33 @@
   margin-top: 0;
 }
 
+.settings-label {
+  font-size: 13px;
+  margin: 12px 0 4px;
+  color: var(--liturg-text-secondary);
+}
+
+.settings-hint {
+  font-size: 13px;
+  margin: 0 0 8px;
+  color: var(--liturg-text-secondary);
+}
+
+.settings-error {
+  color: var(--liturg-primary);
+}
+
+.settings-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: var(--liturg-radius-md);
+  border: 1px solid var(--liturg-border);
+  background: var(--liturg-surface-mid);
+  color: var(--liturg-text-primary);
+  margin-bottom: 4px;
+}
+
 .settings-chip {
   display: inline-block;
   padding: 8px 12px;

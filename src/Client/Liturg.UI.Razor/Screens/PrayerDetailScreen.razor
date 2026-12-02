@@ -14,12 +14,18 @@
     }
     <SacredOrnamentDivider />
     <div class="reading-body prayer-detail-text">@Text</div>
-    @if (OnShare.HasDelegate)
-    {
-        <div class="screen-toolbar">
+    <div class="screen-toolbar">
+        @if (ShowFavoriteToggle)
+        {
+            <button type="button"
+                    class="liturgy-date-btn @(IsFavorite ? "settings-chip-selected" : "")"
+                    @onclick="OnToggleFavorite">@(IsFavorite ? "Favorita" : "Favoritar")</button>
+        }
+        @if (OnShare.HasDelegate)
+        {
             <button type="button" class="liturgy-date-btn" @onclick="OnShare">Compartilhar</button>
-        </div>
-    }
+        }
+    </div>
 </section>
 
 @code {
@@ -58,4 +64,22 @@
   /// </summary>
   [Parameter]
   public EventCallback OnShare { get; set; }
+
+  /// <summary>
+  /// Exibe controle de favorito.
+  /// </summary>
+  [Parameter]
+  public bool ShowFavoriteToggle { get; set; }
+
+  /// <summary>
+  /// Oração marcada como favorita.
+  /// </summary>
+  [Parameter]
+  public bool IsFavorite { get; set; }
+
+  /// <summary>
+  /// Alterna favorito.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnToggleFavorite { get; set; }
 }

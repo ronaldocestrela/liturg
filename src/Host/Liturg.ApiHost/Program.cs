@@ -2,6 +2,8 @@ using System.Threading.RateLimiting;
 using Liturg.ApiHost;
 using Liturg.Modules.Liturgy.Api;
 using Liturg.Modules.Liturgy.Infrastructure;
+using Liturg.Modules.Account.Api;
+using Liturg.Modules.Account.Infrastructure;
 using Liturg.Modules.Prayers.Api;
 using Liturg.Modules.Prayers.Infrastructure;
 using Liturg.Modules.Rosary.Api;
@@ -65,17 +67,58 @@ builder.Services.AddRateLimiter(options =>
           AutoReplenishment = true
         });
     });
+
+  options.AddPolicy(
+    "credencial",
+    httpContext =>
+    {
+      var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "desconhecido";
+      return RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey,
+        _ => new FixedWindowRateLimiterOptions
+        {
+          PermitLimit = 10,
+          Window = TimeSpan.FromMinutes(1),
+          QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+          QueueLimit = 0,
+          AutoReplenishment = true
+        });
+    });
+
+  options.AddPolicy(
+    "autenticado",
+    httpContext =>
+    {
+      var userId = httpContext.User.FindFirst("sub")?.Value
+        ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+        ?? httpContext.Connection.RemoteIpAddress?.ToString()
+        ?? "desconhecido";
+      return RateLimitPartition.GetFixedWindowLimiter(
+        userId,
+        _ => new FixedWindowRateLimiterOptions
+        {
+          PermitLimit = 60,
+          Window = TimeSpan.FromMinutes(1),
+          QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+          QueueLimit = 0,
+          AutoReplenishment = true
+        });
+    });
 });
 
+builder.Services.AddAccountAuthentication(builder.Configuration); // Liturg.ApiHost
 builder.Services.AddLiturgyInfrastructure(builder.Configuration);
 builder.Services.AddRosaryInfrastructure(builder.Configuration);
 builder.Services.AddPrayersInfrastructure(builder.Configuration);
+builder.Services.AddAccountInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
 await app.ApplyModuleMigrationsAsync();
 
 app.UseCors("LiturgWeb");
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapGet(
@@ -88,6 +131,7 @@ app.MapGet(
 app.MapLiturgyEndpoints();
 app.MapRosaryEndpoints();
 app.MapPrayersEndpoints();
+app.MapAccountEndpoints();
 
 app.MapOpenApi();
 app.MapScalarApiReference(options => options.WithTitle("LITURG API"));
