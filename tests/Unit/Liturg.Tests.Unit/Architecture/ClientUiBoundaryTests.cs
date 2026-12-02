@@ -14,6 +14,8 @@ public sealed class ClientUiBoundaryTests
     private static readonly (string Name, string CsprojRelativePath, string? AssemblyRelativePath)[] ClientProjects =
     [
         ("Liturg.UI.Razor", "src/Client/Liturg.UI.Razor/Liturg.UI.Razor.csproj", "src/Client/Liturg.UI.Razor/bin/Debug/net10.0/Liturg.UI.Razor.dll"),
+        ("Liturg.Client.Shared", "src/Client/Liturg.Client.Shared/Liturg.Client.Shared.csproj", "src/Client/Liturg.Client.Shared/bin/Debug/net10.0/Liturg.Client.Shared.dll"),
+        ("Liturg.Client.Device", "src/Client/Liturg.Client.Device/Liturg.Client.Device.csproj", "src/Client/Liturg.Client.Device/bin/Debug/net10.0/Liturg.Client.Device.dll"),
         ("Liturg.Web", "src/Client/Liturg.Web/Liturg.Web.csproj", "src/Client/Liturg.Web/bin/Debug/net10.0/Liturg.Web.dll"),
         ("Liturg.Web.Client", "src/Client/Liturg.Web.Client/Liturg.Web.Client.csproj", "src/Client/Liturg.Web.Client/bin/Debug/net10.0/Liturg.Web.Client.dll"),
         ("Liturg.Mobile", "src/Client/Liturg.Mobile/Liturg.Mobile.csproj", "src/Client/Liturg.Mobile/bin/Debug/net10.0-android/Liturg.Mobile.dll"),

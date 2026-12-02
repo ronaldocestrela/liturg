@@ -1,36 +1,5 @@
 @page "/tercos"
 @layout AppShellLayout
 @rendermode @(new InteractiveWebAssemblyRenderMode(prerender: false))
-@inject LiturgContentService Content
-@inject IClock Clock
-@inject NavigationManager Navigation
-@inject SettingsPanelService SettingsPanel
 
-<PageTitle>@ProductMark.Name — Terços</PageTitle>
-
-<LiturgNavigation Selected="NavigationDestination.Tercos" />
-
-@if (_hub is null)
-{
-    <p class="loading-note">Carregando terços…</p>
-}
-else
-{
-    <RosaryHubScreen Model="_hub"
-                     OnSelectType="SelectType"
-                     OnOpenSettings="OpenSettings" />
-}
-
-@code {
-  private RosaryHubScreenModel? _hub;
-
-  /// <inheritdoc />
-  protected override async Task OnInitializedAsync()
-  {
-    _hub = await Content.GetRosaryHubAsync(Clock.Today, CancellationToken.None);
-  }
-
-  private void SelectType(string tipo) => Navigation.NavigateTo($"/tercos/{tipo}");
-
-  private void OpenSettings() => SettingsPanel.Open();
-}
+<RosaryHubPageView />

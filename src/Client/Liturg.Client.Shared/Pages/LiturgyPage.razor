@@ -1,0 +1,11 @@
+@page "/"
+@page "/liturgia"
+@page "/liturgia/{Date}"
+@layout AppShellLayout
+
+<LiturgyPageView Date="@Date" />
+
+@code {
+  [Parameter]
+  public string? Date { get; set; }
+}

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Liturg.Client.Shared.Abstractions;
 using Liturg.SharedKernel;
 using Liturg.UI.Razor.Theme;
 using Microsoft.JSInterop;
@@ -8,23 +9,20 @@ namespace Liturg.Web.Client.Services;
 /// <summary>
 /// Preferências de tema e escala persistidas no <c>localStorage</c>.
 /// </summary>
-public sealed class UserPreferencesState(IJSRuntime js)
+public sealed class UserPreferencesState(IJSRuntime js) : IUserPreferencesStore
 {
   private const string StorageKey = "liturg.userPreferences";
 
-  /// <summary>
-  /// Escala de leitura ativa.
-  /// </summary>
+  /// <inheritdoc />
   public decimal ReadingScale { get; private set; } = 1.0m;
 
-  /// <summary>
-  /// Aparência ativa.
-  /// </summary>
+  /// <inheritdoc />
   public LiturgAppearance Appearance { get; private set; } = LiturgAppearance.Pergaminho;
 
-  /// <summary>
-  /// Carrega preferências salvas.
-  /// </summary>
+  /// <inheritdoc />
+  public bool HapticsEnabled { get; private set; }
+
+  /// <inheritdoc />
   public async Task LoadAsync()
   {
     try
@@ -54,10 +52,8 @@ public sealed class UserPreferencesState(IJSRuntime js)
     }
   }
 
-  /// <summary>
-  /// Persiste escala e aparência.
-  /// </summary>
-  public async Task SaveAsync(decimal scale, LiturgAppearance appearance)
+  /// <inheritdoc />
+  public async Task SaveAsync(decimal scale, LiturgAppearance appearance, bool hapticsEnabled)
   {
     if (!SharedKernel.ReadingScale.Create(scale).IsSuccess)
     {
@@ -66,6 +62,7 @@ public sealed class UserPreferencesState(IJSRuntime js)
 
     ReadingScale = scale;
     Appearance = appearance;
+    HapticsEnabled = false;
     var dto = new UserPreferencesDto(scale, AppearanceToken(appearance));
     var json = JsonSerializer.Serialize(dto);
     await js.InvokeVoidAsync("liturgStorage.setItem", StorageKey, json);

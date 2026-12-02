@@ -14,7 +14,7 @@ Aplicativo católico de **liturgia diária**, **terços guiados** e **orações 
 | --- | --- |
 | Backend | Monólito modular, Minimal APIs, C# / .NET 10 (`Liturg.slnx`) |
 | Host | `Liturg.ApiHost` — OpenAPI nativo, **Scalar**, rate limit, CORS, health |
-| Frontend | `Liturg.UI.Razor` (biblioteca visual), host `Liturg.Web` + cliente WASM `Liturg.Web.Client`, MAUI Blazor Hybrid (esqueleto) |
+| Frontend | `Liturg.UI.Razor`, `Liturg.Client.Shared`, host `Liturg.Web` + WASM `Liturg.Web.Client`, MAUI `Liturg.Mobile` + SQLite (`Liturg.Client.Device`) |
 | Persistência | SQL Server + EF Core, schemas `liturgy`, `rosary`, `prayers` |
 | Testes | xUnit (unit, integração com Testcontainers), bUnit (biblioteca `Liturg.UI.Razor`) |
 
@@ -27,7 +27,7 @@ src/
   BuildingBlocks/Liturg.SharedKernel/
   Modules/{Liturgy,Rosary,Prayers}/   # Domain, Application, Infrastructure, Api
   Host/Liturg.ApiHost/
-  Client/{Liturg.UI.Razor, Liturg.Web, Liturg.Web.Client, Liturg.Mobile}/
+  Client/{Liturg.UI.Razor, Liturg.Client.Shared, Liturg.Client.Device, Liturg.Web, Liturg.Web.Client, Liturg.Mobile}/
 tests/
   Unit/, Integration/, Ui/
 docs/adr/
@@ -45,9 +45,10 @@ docs/adr/
 | 5 | ApiHost (Scalar, rate limit, SQL) | **Concluída** |
 | 6 | Biblioteca visual (`Liturg.UI.Razor`) | **Concluída** |
 | 7 | Web/PWA (`Liturg.Web` + `Liturg.Web.Client`) | **Concluída** |
-| 8–9 | Mobile, conta | Pendente |
+| 8 | Mobile MAUI (`Liturg.Mobile`) | **Concluída** |
+| 9 | Conta e sincronização | Pendente |
 
-As fases 0–6 foram entregues em TDD, com `Result<T>` para falhas previsíveis e ADRs antes das decisões relevantes.
+As fases 0–8 foram entregues em TDD, com `Result<T>` para falhas previsíveis e ADRs antes das decisões relevantes.
 
 ---
 
@@ -206,9 +207,38 @@ dotnet run --project src/Client/Liturg.Web/Liturg.Web.csproj
 
 3. **Modo offline:** pare o `Liturg.ApiHost` e recarregue a página; a liturgia do dia abre pelo catálogo embutido com selo offline.
 
+## Fase 8 — Mobile MAUI (feito)
+
+[`Liturg.Mobile`](src/Client/Liturg.Mobile/Liturg.Mobile.csproj) em .NET MAUI Blazor Hybrid, compartilhando telas com o Web via [`Liturg.Client.Shared`](src/Client/Liturg.Client.Shared/Liturg.Client.Shared.csproj) (ADR-0016). Persistência local em [`Liturg.Client.Device`](src/Client/Liturg.Client.Device/Liturg.Client.Device.csproj) (`Microsoft.Data.Sqlite`, sem EF).
+
+| Área | Detalhe |
+| --- | --- |
+| **Rotas** | Mesmas do Web: liturgia, terços, orações (`SharedAssemblyMarker`) |
+| **SQLite** | `FileSystem.AppDataDirectory/liturg.db` — preferências (tema, escala, háptica), progresso do terço, cache da liturgia **ao vivo** por data |
+| **Liturgia offline** | Sem API: catálogo embutido → **Modo offline**; se a data já foi exibida ao vivo, o cache mantém **CNBB • Atualizado** |
+| **Web** | `NullLiturgyDayCache` — sem persistência de liturgia no navegador |
+| **Háptica** | Pulso ao avançar no terço (padrão ligada; desligável nos ajustes) |
+| **Compartilhar** | Folha nativa com assinatura `— Compartilhado via LITURG` |
+| **Identificador** | `app.liturg`, título **LITURG** |
+| **Debug** | Android: API em `http://10.0.2.2:5001`; iOS simulador: `http://127.0.0.1:5001`; bypass TLS só em `#if DEBUG` |
+| **Release** | Validação TLS normal; sem HTTP local embutido |
+
+### Desenvolvimento Android
+
+Pré-requisitos: workload MAUI/Android (e SDK apontados em `Directory.Build.props` se necessário).
+
+1. Suba o `Liturg.ApiHost` (porta `5001`).
+2. Emulador ou aparelho:
+
+```bash
+dotnet build src/Client/Liturg.Mobile/Liturg.Mobile.csproj -f net10.0-android
+dotnet build -t:Run -f net10.0-android src/Client/Liturg.Mobile/Liturg.Mobile.csproj
+```
+
+**Emulador:** confirme liturgia online, modo avião (catalogo ou cache ao vivo conforme a data), progresso do terço após fechar o app, e que o binário **Release** não contém bypass de certificado. Este ambiente não executou o app no emulador na entrega automatizada.
+
 ## O que ainda não existe na solution
 
-- MAUI Blazor Hybrid com SQLite local e háptica (Fase 8).
 - Cadastro, autenticação e sincronização (Fase 9).
 
 ## ADRs registrados
@@ -230,6 +260,7 @@ dotnet run --project src/Client/Liturg.Web/Liturg.Web.csproj
 | [0013](docs/adr/0013-biblioteca-visual-sem-modulos.md) | UI Razor sem módulos; pré-visualização sem HTTP |
 | [0014](docs/adr/0014-web-pwa-host-e-client-wasm.md) | Host Web + cliente WASM |
 | [0015](docs/adr/0015-web-client-referencia-domain-offline.md) | Catálogo offline no client via Domain |
+| [0016](docs/adr/0016-mobile-shared-client-sqlite.md) | Mobile: Shared, SQLite, cache ao vivo e TLS em Debug |
 
 ## Como compilar e testar
 
@@ -266,10 +297,10 @@ curl -s "http://localhost:5001/oracoes?busca=Salve" | jq '.items[].id'
 curl -s "http://localhost:5001/oracoes/pai_nosso" | jq .title
 ```
 
-A suíte inclui testes de domínio, casos de uso e integração HTTP (gateways externos substituídos; sem chamadas reais à API CNBB no CI para liturgia). Há teste de arquitetura que impede bypass de certificado TLS no código de `src/`.
+A suíte inclui testes de domínio, casos de uso e integração HTTP (gateways externos substituídos; sem chamadas reais à API CNBB no CI para liturgia). Há testes de arquitetura de fronteira de UI e de TLS (bypass de certificado permitido apenas após `#if DEBUG`).
 
 O build do projeto de testes unitários compila também `Liturg.Mobile` (Android) por causa do teste de fronteira de UI; em ambiente sem Android SDK isso pode exigir o SDK MAUI/Android configurado em `Directory.Build.props`.
 
 ## Contribuir
 
-Siga `agents.md`: TDD, `Result<T>`, `<summary>` em português nos contratos públicos, e novo ADR antes de decisão arquitetural relevante. Próxima entrega natural do roteiro: **Fase 8** (MAUI Blazor Hybrid com SQLite e háptica).
+Siga `agents.md`: TDD, `Result<T>`, `<summary>` em português nos contratos públicos, e novo ADR antes de decisão arquitetural relevante. Próxima entrega natural do roteiro: **Fase 9** (conta e sincronização).

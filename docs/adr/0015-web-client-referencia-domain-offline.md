@@ -25,4 +25,4 @@ Os textos de fallback já existem nos projetos **Domain** (`FallbackLiturgyCatal
 
 - O payload WASM inclui os assemblies Domain (conteúdo embutido); o service worker pré-cacheia a casca, não respostas da API como fonte ao vivo.
 - Testes unitários no client verificam política online/offline e filtro de orações sem `WebApplicationFactory` do host da API.
-- Mobile (Fase 8) pode adotar a mesma referência Domain ou SQLite; a decisão ficará no ADR da Fase 8 se divergir.
+- Mobile (Fase 8) adota a mesma referência Domain na biblioteca compartilhada e SQLite em projeto separado (ADR-0016).

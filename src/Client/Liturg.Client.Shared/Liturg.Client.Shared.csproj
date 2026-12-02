@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Liturg.Client.Shared</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Liturg.UI.Razor\Liturg.UI.Razor.csproj" />
+    <ProjectReference Include="..\..\Modules\Liturgy\Liturg.Modules.Liturgy.Domain\Liturg.Modules.Liturgy.Domain.csproj" />
+    <ProjectReference Include="..\..\Modules\Rosary\Liturg.Modules.Rosary.Domain\Liturg.Modules.Rosary.Domain.csproj" />
+    <ProjectReference Include="..\..\Modules\Prayers\Liturg.Modules.Prayers.Domain\Liturg.Modules.Prayers.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

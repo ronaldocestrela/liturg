@@ -365,9 +365,10 @@ Objetivo: o mesmo produto em Android e iOS, reutilizando `Liturg.UI.Razor`.
 
 ### 8.2 Dados no aparelho
 
-- SQLite para preferências, progresso do terço e cache local da liturgia já exibida.
+- SQLite para preferências, progresso do terço e cache local da liturgia já exibida (com a origem gravada: ao vivo ou catálogo).
 - Catálogo embutido no pacote, independente do SQLite, para a primeira abertura sem rede.
 - A UI depende de uma porta de leitura (“fonte ao vivo ou catálogo”), não de HTTP espalhado pelos componentes.
+- Em falha de rede, se o SQLite tiver a data com origem ao vivo, o selo permanece **CNBB • Atualizado**; sem registro ao vivo, o catálogo embutido e o selo **Modo offline**.
 
 ### 8.3 Rede e certificado
 
@@ -382,7 +383,7 @@ Objetivo: o mesmo produto em Android e iOS, reutilizando `Liturg.UI.Razor`.
 
 ### 8.5 Pronto quando
 
-Em um emulador ou aparelho, liturgia, terço e orações completam o fluxo online. Em modo avião, a liturgia abre com “Modo offline”, o progresso do terço sobrevive a fechar o app, e o binário de Release não contém bypass de certificado.
+Em um emulador ou aparelho, liturgia, terço e orações completam o fluxo online. Em modo avião, a liturgia abre: com **Modo offline** se a data ainda não foi exibida da fonte ao vivo; com **CNBB • Atualizado** se já estava gravada no cache. O progresso do terço sobrevive a fechar o app, e o binário de Release não contém bypass de certificado.
 
 ---
 

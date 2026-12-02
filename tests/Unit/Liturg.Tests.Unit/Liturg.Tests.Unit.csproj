@@ -34,6 +34,8 @@
     <ProjectReference Include="..\..\..\src\Client\Liturg.UI.Razor\Liturg.UI.Razor.csproj" />
     <ProjectReference Include="..\..\..\src\Client\Liturg.Web\Liturg.Web.csproj" />
     <ProjectReference Include="..\..\..\src\Client\Liturg.Web.Client\Liturg.Web.Client.csproj" />
+    <ProjectReference Include="..\..\..\src\Client\Liturg.Client.Shared\Liturg.Client.Shared.csproj" />
+    <ProjectReference Include="..\..\..\src\Client\Liturg.Client.Device\Liturg.Client.Device.csproj" />
   </ItemGroup>
 
   <Target Name="BuildMobileForArchitectureTests" BeforeTargets="PrepareForBuild">

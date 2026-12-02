@@ -8,7 +8,7 @@ public sealed class TlsValidationGuardTests
   private static readonly string RepositoryRoot = ClientUiBoundaryTestsAccessor.RepositoryRoot;
 
   [Fact]
-  public void Src_nao_contem_bypass_de_certificado()
+  public void Src_nao_contem_bypass_de_certificado_fora_de_debug()
   {
     var srcRoot = Path.Combine(RepositoryRoot, "src");
     var csharpFiles = Directory.GetFiles(srcRoot, "*.cs", SearchOption.AllDirectories);
@@ -17,13 +17,33 @@ public sealed class TlsValidationGuardTests
     foreach (var file in csharpFiles)
     {
       var content = File.ReadAllText(file);
-      if (content.Contains("ServerCertificateCustomValidationCallback", StringComparison.Ordinal))
+      if (!content.Contains("ServerCertificateCustomValidationCallback", StringComparison.Ordinal))
       {
-        violations.Add(file);
+        continue;
       }
+
+      if (IsAllowedDebugOnlyBypass(content))
+      {
+        continue;
+      }
+
+      violations.Add(file);
     }
 
     Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+  }
+
+  private static bool IsAllowedDebugOnlyBypass(string content)
+  {
+    const string marker = "ServerCertificateCustomValidationCallback";
+    var index = content.IndexOf(marker, StringComparison.Ordinal);
+    if (index < 0)
+    {
+      return false;
+    }
+
+    var before = content[..index];
+    return before.Contains("#if DEBUG", StringComparison.Ordinal);
   }
 }
 

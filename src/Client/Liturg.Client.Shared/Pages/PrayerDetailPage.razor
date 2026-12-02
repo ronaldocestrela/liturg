@@ -1,0 +1,9 @@
+@page "/oracoes/{Id}"
+@layout AppShellLayout
+
+<PrayerDetailPageView Id="@Id" />
+
+@code {
+  [Parameter]
+  public string Id { get; set; } = string.Empty;
+}

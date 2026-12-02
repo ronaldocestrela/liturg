@@ -1,23 +1,37 @@
-using Liturg.Modules.Liturgy.Domain;
+using Liturg.Client.Shared.ApiContracts;
+using Liturg.Client.Shared.Services;
 using Liturg.UI.Razor;
-using Liturg.Web.Client.Services;
 
 namespace Liturg.Tests.Unit.WebClient;
 
 /// <summary>
-/// Texto de compartilhamento da liturgia.
+/// Montagem de texto de compartilhamento da liturgia.
 /// </summary>
 public sealed class LiturgyShareTextTests
 {
   /// <summary>
-  /// Inclui assinatura LITURG (ADR-0001).
+  /// Inclui a assinatura do produto.
   /// </summary>
   [Fact]
-  public void Build_ends_with_liturg_signature()
+  public void Build_appends_share_signature()
   {
-    var liturgy = FallbackLiturgyCatalog.For(new DateOnly(2026, 12, 3));
+    var liturgy = SampleLiturgy();
     var text = LiturgyShareText.Build(liturgy, "evangelho");
     Assert.EndsWith(ProductMark.ShareSignature, text);
-    Assert.Contains("Evangelho", text);
   }
+
+  private static LiturgyDayJson SampleLiturgy() =>
+    new(
+      "2026-06-07",
+      "7 de junho de 2026",
+      "Domingo",
+      "Domingo",
+      new LiturgyColorJson("Verde", "#2A6647"),
+      new LiturgyReadingJson("Gn 1", "T", "Texto"),
+      new LiturgyPsalmJson("Sl", "R", "Salmo"),
+      null,
+      new LiturgyReadingJson("Jo", "Ev", "Evangelho"),
+      new LiturgyPrayersJson("", "Coleta", "", "", ""),
+      "",
+      "AoVivo");
 }

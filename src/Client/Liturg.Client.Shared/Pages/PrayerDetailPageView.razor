@@ -1,0 +1,41 @@
+@inject LiturgContentService Content
+@inject IShareService Share
+
+<PageTitle>@ProductMark.Name — @(_detail?.Title ?? "Oração")</PageTitle>
+
+<LiturgNavigation Selected="NavigationDestination.Oracoes" />
+
+@if (_detail is null)
+{
+    <EmptyState />
+}
+else
+{
+    <PrayerDetailScreen Kicker="@_detail.CategoryLabel"
+                        Title="@_detail.Title"
+                        Subtitle="@_detail.Subtitle"
+                        LatinTitle="@_detail.LatinTitle"
+                        Text="@_detail.Text"
+                        OnShare="ShareAsync" />
+}
+
+@code {
+  [Parameter]
+  public string Id { get; set; } = string.Empty;
+
+  private PrayerDetailModel? _detail;
+
+  /// <inheritdoc />
+  protected override async Task OnParametersSetAsync() =>
+    _detail = await Content.GetPrayerAsync(Id, CancellationToken.None);
+
+  private async Task ShareAsync()
+  {
+    if (_detail is null)
+    {
+      return;
+    }
+
+    await Share.SharePrayerAsync(_detail.Title, _detail.Text);
+  }
+}

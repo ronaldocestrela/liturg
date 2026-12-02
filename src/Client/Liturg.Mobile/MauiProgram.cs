@@ -1,26 +1,75 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using Liturg.Client.Device.Storage;
+using Liturg.Client.Shared;
+using Liturg.Client.Shared.Abstractions;
+using Liturg.Client.Shared.Services;
+using Liturg.Mobile.Services;
+using Liturg.SharedKernel;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace Liturg.Mobile;
 
+/// <summary>
+/// Ponto de entrada do host MAUI Blazor Hybrid.
+/// </summary>
 public static class MauiProgram
 {
-	public static MauiApp CreateMauiApp()
-	{
-		var builder = MauiApp.CreateBuilder();
-		builder
-			.UseMauiApp<App>()
-			.ConfigureFonts(fonts =>
-			{
-				fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
-			});
+  /// <summary>
+  /// Configura e constrói o aplicativo MAUI.
+  /// </summary>
+  public static MauiApp CreateMauiApp()
+  {
+    var builder = MauiApp.CreateBuilder();
+    builder
+      .UseMauiApp<App>()
+      .ConfigureFonts(fonts =>
+      {
+        fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
+      });
 
-		builder.Services.AddMauiBlazorWebView();
+    builder.Services.AddMauiBlazorWebView();
+
+    var dbPath = Path.Combine(FileSystem.AppDataDirectory, "liturg.db");
+    builder.Services.AddSingleton(new LiturgSqliteDatabase(dbPath));
+    builder.Services.AddSingleton<ILiturgyDayCache, SqliteLiturgyDayCache>();
+    builder.Services.AddSingleton<IUserPreferencesStore, SqliteUserPreferencesStore>();
+    builder.Services.AddSingleton<IRosaryProgressStore, SqliteRosaryProgressStore>();
+
+    builder.Services.AddSingleton<IClock, SystemClock>();
+    builder.Services.AddSingleton<SettingsPanelService>();
+    builder.Services.AddSingleton<IShareService, MauiShareService>();
+    builder.Services.AddSingleton<IHapticFeedbackService, MauiHapticFeedbackService>();
 
 #if DEBUG
-		builder.Services.AddBlazorWebViewDeveloperTools();
-		builder.Logging.AddDebug();
+    var apiBaseUrl = DeviceInfo.Platform == DevicePlatform.Android
+      ? "http://10.0.2.2:5001"
+      : "http://127.0.0.1:5001";
+#else
+    const string apiBaseUrl = "https://localhost:7134";
 #endif
 
-		return builder.Build();
-	}
+    IConfiguration configuration = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Api:BaseUrl"] = apiBaseUrl })
+      .Build();
+    builder.Services.AddSingleton(configuration);
+
+    builder.Services.AddSingleton(_ =>
+    {
+      var handler = new HttpClientHandler();
+#if DEBUG
+      handler.ServerCertificateCustomValidationCallback = static (_, _, _, _) => true;
+#endif
+      return new HttpClient(handler);
+    });
+
+    builder.Services.AddSingleton<LiturgApiClient>();
+    builder.Services.AddSingleton<LiturgContentService>();
+
+#if DEBUG
+    builder.Services.AddBlazorWebViewDeveloperTools();
+    builder.Logging.AddDebug();
+#endif
+
+    return builder.Build();
+  }
 }

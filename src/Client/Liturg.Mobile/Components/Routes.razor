@@ -1,6 +1,10 @@
-﻿<Router AppAssembly="typeof(MauiProgram).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+﻿@using Liturg.Client.Shared
+@using Liturg.Client.Shared.Layout
+@using Liturg.Client.Shared.Pages
+
+<Router AppAssembly="typeof(SharedAssemblyMarker).Assembly" NotFoundPage="typeof(NotFoundPage)">
     <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+        <RouteView RouteData="routeData" DefaultLayout="typeof(AppShellLayout)" />
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
 </Router>

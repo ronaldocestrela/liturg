@@ -1,0 +1,9 @@
+@page "/tercos/{Tipo}"
+@layout AppShellLayout
+
+<RosaryPlayerPageView Tipo="@Tipo" />
+
+@code {
+  [Parameter]
+  public string Tipo { get; set; } = string.Empty;
+}

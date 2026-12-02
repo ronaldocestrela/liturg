@@ -1,0 +1,35 @@
+# SQL Server de desenvolvimento.
+# Alinhado a ConnectionStrings:Liturg em
+# src/Host/Liturg.ApiHost/appsettings.Development.json
+# (Server=localhost,1433; Database=Liturg; User Id=sa).
+#
+# Subir:  docker compose up -d
+# Parar:  docker compose down
+# O host cria o banco e aplica as migrações na primeira execução.
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: liturg-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: Liturg_dev_only_change_me
+    ports:
+      - "1433:1433"
+    volumes:
+      - liturg-sqlserver-data:/var/opt/mssql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+volumes:
+  liturg-sqlserver-data:

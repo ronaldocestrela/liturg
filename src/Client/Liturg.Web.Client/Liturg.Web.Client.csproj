@@ -11,10 +11,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Liturg.UI.Razor\Liturg.UI.Razor.csproj" />
-    <ProjectReference Include="..\..\Modules\Liturgy\Liturg.Modules.Liturgy.Domain\Liturg.Modules.Liturgy.Domain.csproj" />
-    <ProjectReference Include="..\..\Modules\Rosary\Liturg.Modules.Rosary.Domain\Liturg.Modules.Rosary.Domain.csproj" />
-    <ProjectReference Include="..\..\Modules\Prayers\Liturg.Modules.Prayers.Domain\Liturg.Modules.Prayers.Domain.csproj" />
+    <ProjectReference Include="..\Liturg.Client.Shared\Liturg.Client.Shared.csproj" />
   </ItemGroup>
 
 </Project>

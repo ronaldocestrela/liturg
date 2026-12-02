@@ -1,92 +1,10 @@
 @page "/tercos/{Tipo}"
 @layout AppShellLayout
 @rendermode @(new InteractiveWebAssemblyRenderMode(prerender: false))
-@inject LiturgContentService Content
-@inject IClock Clock
-@inject RosaryProgressStore ProgressStore
-@inject SettingsPanelService SettingsPanel
 
-<PageTitle>@ProductMark.Name — Terço</PageTitle>
-
-<LiturgNavigation Selected="NavigationDestination.Tercos" />
-
-@if (_screen is null || _script is null || _progress is null)
-{
-    <p class="loading-note">Carregando roteiro…</p>
-}
-else
-{
-    <RosaryPlayerScreen Model="_screen"
-                        IsCompleted="_progress.IsCompleted"
-                        OnBack="BackAsync"
-                        OnForward="ForwardAsync"
-                        OnRestart="RestartAsync" />
-}
+<RosaryPlayerPageView Tipo="@Tipo" />
 
 @code {
   [Parameter]
   public string Tipo { get; set; } = string.Empty;
-
-  private RosaryScriptLoadResult? _script;
-  private RosaryProgress? _progress;
-  private RosaryPlayerScreenModel? _screen;
-
-  /// <inheritdoc />
-  protected override async Task OnParametersSetAsync()
-  {
-    _script = await Content.GetRosaryScriptAsync(Tipo, Clock.Today, CancellationToken.None);
-    if (_script is null)
-    {
-      return;
-    }
-
-    var kind = RosaryPlayerUi.ParseKind(Tipo);
-    if (kind is null)
-    {
-      return;
-    }
-
-    var mysterySet = RosaryPlayerUi.ResolveMysterySet(_script, Clock.Today);
-    _progress = await ProgressStore.LoadAsync(kind.Value, mysterySet);
-    _screen = RosaryPlayerUi.ToScreenModel(_script, _progress);
-  }
-
-  private async Task ForwardAsync()
-  {
-    if (_script is null || _progress is null)
-    {
-      return;
-    }
-
-    _progress = _progress.Advance(_script.Steps.Count);
-    await ProgressStore.SaveAsync(_progress);
-    _screen = RosaryPlayerUi.ToScreenModel(_script, _progress);
-  }
-
-  private async Task BackAsync()
-  {
-    if (_script is null || _progress is null)
-    {
-      return;
-    }
-
-    _progress = _progress.Retreat(_script.Steps.Count);
-    await ProgressStore.SaveAsync(_progress);
-    _screen = RosaryPlayerUi.ToScreenModel(_script, _progress);
-  }
-
-  private async Task RestartAsync()
-  {
-    if (_script is null || _progress is null)
-    {
-      return;
-    }
-
-    var kind = _progress.RosaryKind;
-    var mysterySet = _progress.MysterySet;
-    await ProgressStore.ClearAsync(kind);
-    _progress = RosaryProgress.Start(kind, mysterySet);
-    await ProgressStore.SaveAsync(_progress);
-    _screen = RosaryPlayerUi.ToScreenModel(_script, _progress);
-  }
 }

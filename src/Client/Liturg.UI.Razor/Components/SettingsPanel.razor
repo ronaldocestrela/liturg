@@ -27,6 +27,14 @@
                     @onclick="() => OnAppearanceSelected.InvokeAsync(mode)">@AppearanceLabel(mode)</button>
         }
     </div>
+    @if (ShowHapticsToggle)
+    {
+        <p class="settings-label">Vibração ao avançar</p>
+        <button type="button"
+                class="settings-chip @(HapticsEnabled ? "settings-chip-selected" : "")"
+                data-selected="@(HapticsEnabled ? "true" : "false")"
+                @onclick="ToggleHapticsAsync">@(HapticsEnabled ? "Ligada" : "Desligada")</button>
+    }
 </section>
 
 @code {
@@ -62,6 +70,26 @@
   /// </summary>
   [Parameter]
   public EventCallback<LiturgAppearance> OnAppearanceSelected { get; set; }
+
+  /// <summary>
+  /// Exibe o interruptor de háptica (mobile).
+  /// </summary>
+  [Parameter]
+  public bool ShowHapticsToggle { get; set; }
+
+  /// <summary>
+  /// Háptica ligada.
+  /// </summary>
+  [Parameter]
+  public bool HapticsEnabled { get; set; }
+
+  /// <summary>
+  /// Quando o usuário alterna a háptica.
+  /// </summary>
+  [Parameter]
+  public EventCallback<bool> OnHapticsToggled { get; set; }
+
+  private Task ToggleHapticsAsync() => OnHapticsToggled.InvokeAsync(!HapticsEnabled);
 
   private static string ScaleLabel(decimal scale) => scale switch
   {

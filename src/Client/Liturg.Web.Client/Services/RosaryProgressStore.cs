@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Liturg.Client.Shared.Abstractions;
 using Liturg.Modules.Rosary.Domain;
 using Microsoft.JSInterop;
 
@@ -7,13 +8,11 @@ namespace Liturg.Web.Client.Services;
 /// <summary>
 /// Persiste o progresso do terço no <c>localStorage</c>.
 /// </summary>
-public sealed class RosaryProgressStore(IJSRuntime js)
+public sealed class RosaryProgressStore(IJSRuntime js) : IRosaryProgressStore
 {
   private const string KeyPrefix = "liturg.rosaryProgress.";
 
-  /// <summary>
-  /// Carrega progresso salvo ou inicia no começo.
-  /// </summary>
+  /// <inheritdoc />
   public async Task<RosaryProgress> LoadAsync(RosaryKind kind, MysterySetId mysterySet)
   {
     try
@@ -38,9 +37,7 @@ public sealed class RosaryProgressStore(IJSRuntime js)
     }
   }
 
-  /// <summary>
-  /// Grava progresso.
-  /// </summary>
+  /// <inheritdoc />
   public async Task SaveAsync(RosaryProgress progress)
   {
     var dto = new RosaryProgressDto(progress.RosaryKind, progress.MysterySet, progress.StepIndex, progress.IsCompleted);
@@ -48,9 +45,7 @@ public sealed class RosaryProgressStore(IJSRuntime js)
     await js.InvokeVoidAsync("liturgStorage.setItem", KeyPrefix + progress.RosaryKind, json);
   }
 
-  /// <summary>
-  /// Limpa progresso (reiniciar).
-  /// </summary>
+  /// <inheritdoc />
   public async Task ClearAsync(RosaryKind kind)
   {
     await js.InvokeVoidAsync("liturgStorage.removeItem", KeyPrefix + kind);

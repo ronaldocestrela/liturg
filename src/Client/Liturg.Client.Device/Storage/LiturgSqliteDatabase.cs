@@ -1,0 +1,64 @@
+using Microsoft.Data.Sqlite;
+
+namespace Liturg.Client.Device.Storage;
+
+/// <summary>
+/// Abre o banco SQLite do aplicativo e garante o esquema.
+/// </summary>
+public sealed class LiturgSqliteDatabase
+{
+  private readonly string _path;
+  private bool _initialized;
+
+  /// <summary>
+  /// Cria o accessor com caminho do arquivo.
+  /// </summary>
+  public LiturgSqliteDatabase(string databasePath)
+  {
+    _path = databasePath;
+  }
+
+  /// <summary>
+  /// Abre conexão com o esquema aplicado.
+  /// </summary>
+  public SqliteConnection OpenConnection()
+  {
+    var connection = new SqliteConnection($"Data Source={_path}");
+    connection.Open();
+    EnsureSchema(connection);
+    return connection;
+  }
+
+  private void EnsureSchema(SqliteConnection connection)
+  {
+    if (_initialized)
+    {
+      return;
+    }
+
+    using var command = connection.CreateCommand();
+    command.CommandText = """
+      CREATE TABLE IF NOT EXISTS user_preferences (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        reading_scale REAL NOT NULL,
+        appearance TEXT NOT NULL,
+        haptics_enabled INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS rosary_progress (
+        rosary_kind TEXT PRIMARY KEY,
+        mystery_set TEXT NOT NULL,
+        step_index INTEGER NOT NULL,
+        is_completed INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS liturgy_day_cache (
+        date_key TEXT PRIMARY KEY,
+        origin TEXT NOT NULL,
+        json TEXT NOT NULL
+      );
+      """;
+    command.ExecuteNonQuery();
+    _initialized = true;
+  }
+}

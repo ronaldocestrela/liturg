@@ -1,0 +1,58 @@
+@inherits LayoutComponentBase
+@inject IUserPreferencesStore Preferences
+@inject SettingsPanelService SettingsPanel
+@inject IHapticFeedbackService Haptics
+@implements IDisposable
+
+<LiturgTheme Appearance="@Preferences.Appearance" ReadingScaleFactor="@Preferences.ReadingScale">
+    <div class="app-shell">
+        @Body
+        @if (SettingsPanel.IsOpen)
+        {
+            <div class="settings-overlay" @onclick="SettingsPanel.Close">
+                <div class="settings-sheet" @onclick:stopPropagation="true">
+                    <SettingsPanel SelectedScale="@Preferences.ReadingScale"
+                                   SelectedAppearance="@Preferences.Appearance"
+                                   ShowHapticsToggle="Haptics.IsSupported"
+                                   HapticsEnabled="@Preferences.HapticsEnabled"
+                                   OnScaleSelected="OnScaleSelected"
+                                   OnAppearanceSelected="OnAppearanceSelected"
+                                   OnHapticsToggled="OnHapticsToggled" />
+                    <button type="button" class="liturgy-date-btn" @onclick="SettingsPanel.Close">Fechar</button>
+                </div>
+            </div>
+        }
+    </div>
+</LiturgTheme>
+
+@code {
+  /// <inheritdoc />
+  protected override async Task OnInitializedAsync()
+  {
+    await Preferences.LoadAsync();
+    SettingsPanel.Changed += OnSettingsChanged;
+  }
+
+  private void OnSettingsChanged() => InvokeAsync(StateHasChanged);
+
+  private async Task OnScaleSelected(decimal scale)
+  {
+    await Preferences.SaveAsync(scale, Preferences.Appearance, Preferences.HapticsEnabled);
+    StateHasChanged();
+  }
+
+  private async Task OnAppearanceSelected(LiturgAppearance appearance)
+  {
+    await Preferences.SaveAsync(Preferences.ReadingScale, appearance, Preferences.HapticsEnabled);
+    StateHasChanged();
+  }
+
+  private async Task OnHapticsToggled(bool enabled)
+  {
+    await Preferences.SaveAsync(Preferences.ReadingScale, Preferences.Appearance, enabled);
+    StateHasChanged();
+  }
+
+  /// <inheritdoc />
+  public void Dispose() => SettingsPanel.Changed -= OnSettingsChanged;
+}
