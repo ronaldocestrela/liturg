@@ -1,4 +1,5 @@
 using Liturg.Modules.Liturgy.Domain;
+using Liturg.Modules.Rosary.Domain;
 using Liturg.SharedKernel;
 using Liturg.UI.Razor.Models;
 using Liturg.Client.Shared.ApiContracts;
@@ -10,42 +11,67 @@ namespace Liturg.Client.Shared.Services;
 /// </summary>
 public static class LiturgyUiMapper
 {
+  private static readonly DateOnly ClockFallbackToday = DateOnly.FromDateTime(DateTime.UtcNow);
   /// <summary>
   /// Projeta a liturgia de domínio para a tela, com aba selecionada.
   /// </summary>
-  public static LiturgyScreenModel FromDomain(DailyLiturgy liturgy, string selectedTabId) =>
-    Build(
-      $"{liturgy.FormattedDate} • {liturgy.DayOfWeekLabel}",
+  public static LiturgyScreenModel FromDomain(
+    DailyLiturgy liturgy,
+    DateOnly date,
+    string selectedTabId,
+    bool isSelectedDateToday)
+  {
+    var todayRosaryTitle = RosaryDefinitions.ForSet(MysterySetForDate.Resolve(date)).Title;
+    return Build(
+      $"{liturgy.DayOfWeekLabel} • {liturgy.FormattedDate}",
       liturgy.CelebrationTitle,
       ToOrigin(liturgy.Origin),
       liturgy.LiturgicalColor,
+      liturgy.Meditation,
+      todayRosaryTitle,
+      isSelectedDateToday,
       liturgy,
       selectedTabId);
+  }
 
   /// <summary>
   /// Projeta JSON da API para a tela.
   /// </summary>
-  public static LiturgyScreenModel FromJson(LiturgyDayJson json, string selectedTabId)
+  public static LiturgyScreenModel FromJson(
+    LiturgyDayJson json,
+    string selectedTabId,
+    bool isSelectedDateToday)
   {
     var color = LiturgicalColor.FromRaw(json.LiturgicalColor.DisplayName);
     var origin = string.Equals(json.Origin, "AoVivo", StringComparison.OrdinalIgnoreCase)
       ? ContentOriginKind.AoVivo
       : ContentOriginKind.CatalogoOffline;
 
+    var date = DateOnly.TryParse(json.DateKey, out var parsedKey)
+      ? parsedKey
+      : ClockFallbackToday;
+    var todayRosaryTitle = RosaryDefinitions.ForSet(MysterySetForDate.Resolve(date)).Title;
+
     return Build(
-      $"{json.FormattedDate} • {json.DayOfWeekLabel}",
+      $"{json.DayOfWeekLabel} • {json.FormattedDate}",
       json.CelebrationTitle,
       origin,
       color,
+      json.Meditation,
+      todayRosaryTitle,
+      isSelectedDateToday,
       json,
       selectedTabId);
   }
 
   private static LiturgyScreenModel Build(
-    string dateLabel,
+    string dateKicker,
     string celebrationTitle,
     ContentOriginKind origin,
     LiturgicalColor color,
+    string meditation,
+    string todayRosaryTitle,
+    bool isSelectedDateToday,
     object source,
     string selectedTabId)
   {
@@ -53,13 +79,16 @@ public static class LiturgyUiMapper
     var (reading, acclamation) = BuildReading(source, selectedTabId);
 
     return new LiturgyScreenModel(
-      dateLabel,
+      dateKicker,
       celebrationTitle,
       origin,
       color,
       tabs,
       reading,
-      acclamation);
+      acclamation,
+      meditation,
+      todayRosaryTitle,
+      isSelectedDateToday);
   }
 
   private static IReadOnlyList<LiturgyTabModel> BuildTabs(object source, string selectedTabId)
@@ -98,7 +127,9 @@ public static class LiturgyUiMapper
         new ReadingBlockModel(
           "SALMO RESPONSORIAL",
           GetPsalmRefrain(source),
-          GetPsalmText(source)),
+          GetPsalmText(source),
+          PsalmRefrain: GetPsalmRefrain(source),
+          UseCapitular: false),
         null),
       "segunda" => (
         new ReadingBlockModel(
@@ -110,13 +141,15 @@ public static class LiturgyUiMapper
         new ReadingBlockModel(
           $"EVANGELHO • {GetGospelRef(source)}",
           GetGospelTitle(source),
-          GetGospelText(source)),
+          GetGospelText(source),
+          ShowGospelHonorific: true),
         new AcclamationModel("Palavra do Senhor.", "Graças a Deus.")),
       "oracoes" => (
         new ReadingBlockModel(
           "ORAÇÃO DO DIA",
           "Coleta",
-          GetCollect(source)),
+          GetCollect(source),
+          UseCapitular: false),
         null),
       _ => (
         new ReadingBlockModel(

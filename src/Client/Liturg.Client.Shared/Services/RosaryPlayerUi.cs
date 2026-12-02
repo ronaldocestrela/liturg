@@ -21,14 +21,24 @@ public static class RosaryPlayerUi
 
     var beadIndex = MapBeadIndex(step);
     var completed = progress.IsCompleted ? total : progress.StepIndex;
+    var headerTitle = script.Title;
+
+    RosaryMysteryPillModel? mystery = step.Mystery is { } m
+      ? new RosaryMysteryPillModel(m.Number, m.ScriptureRef, m.Title, m.Fruit)
+      : null;
 
     return new RosaryPlayerScreenModel(
+      headerTitle,
+      progress.IsCompleted ? total : progress.StepIndex + 1,
+      total,
       step.SectionLabel,
+      step.PrayerTitle,
       step.PrayerText,
+      mystery,
       beadIndex,
       Math.Max(step.DecadeNumber, 1),
-      total,
-      completed);
+      completed,
+      progress.StepIndex > 0 || progress.IsCompleted);
   }
 
   /// <summary>

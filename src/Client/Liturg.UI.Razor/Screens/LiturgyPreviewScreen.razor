@@ -1,37 +1,9 @@
 @namespace Liturg.UI.Razor.Screens
-@using Liturg.UI.Razor.Components
 @using Liturg.UI.Razor.Models
 
-<section class="screen screen-liturgy liturg-read-width">
-    <HeroBanner Variant="liturgia"
-                AriaLabel="Vitral e altar"
-                Kicker="@Model.DateLabel"
-                Title="@Model.CelebrationTitle">
-        <div class="hero-badge-row">
-            <OriginBadge Origin="@Model.Origin" />
-            <LiturgicalColorBadge Color="@Model.LiturgicalColor" />
-        </div>
-    </HeroBanner>
-    <div class="liturgy-tabs" role="tablist">
-        @foreach (var tab in Model.Tabs)
-        {
-            <span class="liturgy-tab @(tab.IsSelected ? "liturgy-tab-selected" : "")"
-                  role="tab"
-                  aria-selected="@tab.IsSelected"
-                  data-tab-id="@tab.Id">@tab.Label</span>
-        }
-    </div>
-    <ReadingCard Block="@Model.Reading" />
-    @if (Model.Acclamation is { } acclamation)
-    {
-        <AcclamationBlock Model="@acclamation" />
-    }
-</section>
+<LiturgyScreen Model="@Model" />
 
 @code {
-  /// <summary>
-  /// Estado da tela de liturgia.
-  /// </summary>
   [Parameter, EditorRequired]
   public LiturgyScreenModel Model { get; set; } = default!;
 }

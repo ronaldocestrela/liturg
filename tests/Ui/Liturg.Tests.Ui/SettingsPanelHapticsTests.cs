@@ -38,6 +38,6 @@ public sealed class SettingsPanelHapticsTests
       .Add(p => p.SelectedAppearance, LiturgAppearance.Pergaminho));
 
     Assert.Contains("Vibração ao avançar", cut.Markup);
-    Assert.Contains("Ligada", cut.Markup);
+    cut.Find(".settings-switch[role=\"switch\"]");
   }
 }

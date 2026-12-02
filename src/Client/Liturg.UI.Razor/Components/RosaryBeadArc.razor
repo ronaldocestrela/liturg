@@ -12,31 +12,68 @@
                   data-state="@state"></span>
         }
     </div>
-    <div class="rosary-bead-row" role="presentation">
-        @for (var bead = 0; bead < BeadCount; bead++)
-        {
-            var state = bead < CurrentBeadIndex ? "prayed"
-                : bead == CurrentBeadIndex ? "current"
-                : "pending";
-            <span class="rosary-bead rosary-bead-@state"
-                  data-bead-index="@bead"
-                  data-state="@state"></span>
-        }
-    </div>
+    <button type="button" class="rosary-arc-svg-btn" aria-label="Avançar conta" disabled="@(!Interactive)" @onclick="OnAdvance">
+        <svg class="rosary-arc-svg" viewBox="0 0 320 92" role="presentation">
+            <path class="rosary-chain" d="@ChainPath" />
+            @for (var bead = 0; bead < BeadCount; bead++)
+            {
+                var (cx, cy, r) = BeadGeometry(bead);
+                var state = bead < CurrentBeadIndex ? "prayed"
+                    : bead == CurrentBeadIndex ? "current"
+                    : "pending";
+                <circle class="rosary-bead-svg rosary-bead-svg-@state"
+                        cx="@cx.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                        cy="@cy.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                        r="@r.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                        data-bead-index="@bead"
+                        data-state="@state" />
+            }
+        </svg>
+    </button>
+    <p class="rosary-arc-legend">Toque no arco para avançar</p>
 </div>
 
 @code {
   private const int BeadCount = 11;
 
-  /// <summary>
-  /// Índice da conta atual no arco (0 a 10).
-  /// </summary>
   [Parameter]
   public int CurrentBeadIndex { get; set; }
 
-  /// <summary>
-  /// Dezena atual (1 a 5).
-  /// </summary>
   [Parameter]
   public int CurrentDecade { get; set; } = 1;
+
+  [Parameter]
+  public bool Interactive { get; set; } = true;
+
+  [Parameter]
+  public EventCallback OnAdvance { get; set; }
+
+  private string ChainPath
+  {
+    get
+    {
+      var segments = new List<string>();
+      for (var bead = 0; bead < BeadCount; bead++)
+      {
+        var (cx, cy, _) = BeadGeometry(bead);
+        var x = cx.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var y = cy.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        segments.Add(bead == 0 ? $"M{x},{y}" : $"L{x},{y}");
+      }
+
+      return string.Join(' ', segments);
+    }
+  }
+
+  private (double Cx, double Cy, double R) BeadGeometry(int bead)
+  {
+    const double width = 320;
+    const double height = 92;
+    const double amplitude = 22;
+    var t = bead / (double)(BeadCount - 1);
+    var cx = 26 + t * (width - 52);
+    var cy = height / 2 + Math.Sin(t * Math.PI) * amplitude;
+    var r = bead == 0 ? 10 : bead == CurrentBeadIndex ? 9.5 : 6.8;
+    return (cx, cy, r);
+  }
 }

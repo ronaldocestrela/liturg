@@ -2,38 +2,44 @@
 @using Liturg.UI.Razor.Theme
 
 <section class="settings-panel" aria-label="Ajustes">
-    <h3 class="settings-title">Ajustes</h3>
+    <h3 class="settings-title headline-small">Ajustes</h3>
     <p class="settings-label">Tamanho do texto</p>
     <div class="settings-scale-row">
         @foreach (var scale in Scales)
         {
             var selected = scale == SelectedScale;
             <button type="button"
-                    class="settings-chip @(selected ? "settings-chip-selected" : "")"
+                    class="settings-chip settings-chip-flex @(selected ? "settings-chip-selected" : "")"
                     data-scale="@scale.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                    data-selected="@(selected ? "true" : "false")"
                     @onclick="() => OnScaleSelected.InvokeAsync(scale)">@ScaleLabel(scale)</button>
         }
     </div>
     <p class="settings-label">Aparência</p>
-    <div class="settings-appearance-row">
+    <div class="settings-segmented" role="group" aria-label="Aparência">
         @foreach (var mode in Appearances)
         {
             var selected = mode == SelectedAppearance;
             <button type="button"
-                    class="settings-chip @(selected ? "settings-chip-selected" : "")"
+                    class="settings-segment @(selected ? "settings-segment-selected" : "")"
                     data-appearance="@AppearanceToken(mode)"
-                    data-selected="@(selected ? "true" : "false")"
                     @onclick="() => OnAppearanceSelected.InvokeAsync(mode)">@AppearanceLabel(mode)</button>
         }
     </div>
     @if (ShowHapticsToggle)
     {
-        <p class="settings-label">Vibração ao avançar</p>
-        <button type="button"
-                class="settings-chip @(HapticsEnabled ? "settings-chip-selected" : "")"
-                data-selected="@(HapticsEnabled ? "true" : "false")"
-                @onclick="ToggleHapticsAsync">@(HapticsEnabled ? "Ligada" : "Desligada")</button>
+        <div class="settings-toggle-row">
+            <div>
+                <p class="settings-label settings-label-tight">Vibração ao avançar</p>
+                <p class="settings-hint">Resposta tátil em cada conta do terço</p>
+            </div>
+            <button type="button"
+                    class="settings-switch @(HapticsEnabled ? "settings-switch-on" : "")"
+                    role="switch"
+                    aria-checked="@HapticsEnabled"
+                    @onclick="ToggleHapticsAsync">
+                <span class="settings-switch-thumb"></span>
+            </button>
+        </div>
     }
 </section>
 
@@ -47,45 +53,24 @@
     LiturgAppearance.Vigilia
   ];
 
-  /// <summary>
-  /// Escala de leitura selecionada.
-  /// </summary>
   [Parameter]
   public decimal SelectedScale { get; set; } = 1.0m;
 
-  /// <summary>
-  /// Aparência selecionada.
-  /// </summary>
   [Parameter]
   public LiturgAppearance SelectedAppearance { get; set; } = LiturgAppearance.Pergaminho;
 
-  /// <summary>
-  /// Quando o usuário escolhe escala.
-  /// </summary>
   [Parameter]
   public EventCallback<decimal> OnScaleSelected { get; set; }
 
-  /// <summary>
-  /// Quando o usuário escolhe aparência.
-  /// </summary>
   [Parameter]
   public EventCallback<LiturgAppearance> OnAppearanceSelected { get; set; }
 
-  /// <summary>
-  /// Exibe o interruptor de háptica (mobile).
-  /// </summary>
   [Parameter]
   public bool ShowHapticsToggle { get; set; }
 
-  /// <summary>
-  /// Háptica ligada.
-  /// </summary>
   [Parameter]
   public bool HapticsEnabled { get; set; }
 
-  /// <summary>
-  /// Quando o usuário alterna a háptica.
-  /// </summary>
   [Parameter]
   public EventCallback<bool> OnHapticsToggled { get; set; }
 
@@ -93,10 +78,10 @@
 
   private static string ScaleLabel(decimal scale) => scale switch
   {
-    0.92m => "Pequeno",
-    1.0m => "Normal",
-    1.15m => "Grande",
-    1.3m => "Extra",
+    0.92m => "0,92",
+    1.0m => "1,0",
+    1.15m => "1,15",
+    1.3m => "1,3",
     _ => scale.ToString(System.Globalization.CultureInfo.InvariantCulture)
   };
 

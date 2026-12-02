@@ -6,29 +6,24 @@
 
 <PageTitle>@ProductMark.Name — Liturgia</PageTitle>
 
-<LiturgNavigation Selected="NavigationDestination.Liturgia" />
-
 @if (_screen is null)
 {
-    <p class="loading-note">Carregando liturgia…</p>
+    <p class="loading-note">Preparando a Liturgia do Dia…</p>
 }
 else
 {
     <LiturgyScreen Model="_screen"
-                   ShowDateToolbar="true"
                    OnTabSelected="SelectTabAsync"
                    OnYesterday="() => NavigateDayAsync(-1)"
                    OnToday="GoTodayAsync"
                    OnTomorrow="() => NavigateDayAsync(1)"
                    OnRefresh="RefreshAsync"
                    OnShare="ShareAsync"
-                   OnOpenSettings="OpenSettings" />
+                   OnOpenSettings="OpenSettings"
+                   OnQuickStartRosary="QuickStartRosary" />
 }
 
 @code {
-  /// <summary>
-  /// Data opcional na rota.
-  /// </summary>
   [Parameter]
   public string? Date { get; set; }
 
@@ -37,7 +32,6 @@ else
   private string _tabId = "primeira";
   private DateOnly _date;
 
-  /// <inheritdoc />
   protected override async Task OnParametersSetAsync()
   {
     _date = ParseDateOrToday(Date);
@@ -49,7 +43,8 @@ else
 
   private async Task LoadAsync(bool refresh)
   {
-    var result = await Content.GetLiturgyAsync(_date, refresh, _tabId, CancellationToken.None);
+    var isToday = _date == Clock.Today;
+    var result = await Content.GetLiturgyAsync(_date, refresh, _tabId, isToday, CancellationToken.None);
     _source = result.Source;
     _screen = result.Screen;
   }
@@ -64,7 +59,7 @@ else
   {
     _date = _date.AddDays(offset);
     _tabId = "primeira";
-    Navigation.NavigateTo($"/liturgia/{_date:yyyy-MM-dd}");
+    Navigation.NavigateTo(_date == Clock.Today ? "/liturgia" : $"/liturgia/{_date:yyyy-MM-dd}");
     await LoadAsync(refresh: false);
   }
 
@@ -90,4 +85,6 @@ else
   }
 
   private void OpenSettings() => SettingsPanel.Open();
+
+  private void QuickStartRosary() => Navigation.NavigateTo("/tercos/SANTO_TERCO");
 }

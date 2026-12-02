@@ -3,61 +3,122 @@
 @using Liturg.UI.Razor.Models
 
 <section class="screen screen-rosary-player liturg-player-width">
-    <p class="player-section-label">@Model.SectionLabel</p>
-    <RosaryBeadArc CurrentBeadIndex="@Model.CurrentBeadIndex" CurrentDecade="@Model.CurrentDecade" />
-    <p class="player-step-text reading-body">@Model.StepText</p>
     @if (IsCompleted)
     {
-        <p class="player-complete-message" role="status">Terço concluído.</p>
+        <div class="player-complete-view">
+            <div class="player-complete-icon" aria-hidden="true">
+                <LiturgIcon Name="LiturgIconKind.CheckCircle" Size="48" />
+            </div>
+            <h1 class="display-small player-complete-title">Terço concluído</h1>
+            <p class="player-complete-subtitle">@Model.HeaderTitle</p>
+            <p class="player-complete-body">Que a paz de Cristo permaneça em seu coração.</p>
+            <div class="player-complete-actions">
+                <button type="button" class="player-btn player-btn-outline" @onclick="OnRestart">Recomeçar</button>
+                <button type="button" class="player-btn player-btn-primary" @onclick="OnExit">Voltar aos terços</button>
+            </div>
+        </div>
     }
-    <div class="player-progress" role="progressbar"
-         aria-valuenow="@Model.CompletedSteps"
-         aria-valuemax="@Model.TotalSteps">
-        <div class="player-progress-fill" style="width: @(ProgressPercent)%"></div>
-    </div>
-    <div class="player-actions">
-        <button type="button" class="player-btn player-btn-outline" disabled="@(!Interactive)" @onclick="OnBack">Voltar</button>
-        <button type="button" class="player-btn player-btn-outline" disabled="@(!Interactive)" @onclick="OnRestart">Reiniciar</button>
-        <button type="button" class="player-btn player-btn-primary" disabled="@(!Interactive)" @onclick="OnForward">Avançar</button>
-    </div>
+    else
+    {
+        <div class="player-top-bar">
+            <button type="button" class="icon-btn-surface" aria-label="Voltar" @onclick="OnExit">
+                <LiturgIcon Name="LiturgIconKind.ArrowBack" Size="22" />
+            </button>
+            <div class="player-top-center">
+                <h1 class="title-large">@Model.HeaderTitle</h1>
+                <p class="player-step-counter">Passo @Model.CurrentStepNumber de @Model.TotalSteps</p>
+            </div>
+            <div class="player-top-actions">
+                @if (OnToggleHaptics.HasDelegate)
+                {
+                    <button type="button" class="icon-btn-surface @(HapticsEnabled ? "icon-btn-primary" : "")" aria-label="Alternar vibração" @onclick="OnToggleHaptics">
+                        <LiturgIcon Name="@(HapticsEnabled ? LiturgIconKind.Vibration : LiturgIconKind.VibrationOutlined)" Size="22" />
+                    </button>
+                }
+                <button type="button" class="icon-btn-surface" aria-label="Reiniciar" @onclick="OnRestart">
+                    <LiturgIcon Name="LiturgIconKind.Refresh" Size="22" />
+                </button>
+            </div>
+        </div>
+
+        <div class="player-progress" role="progressbar"
+             aria-valuenow="@Model.CompletedSteps"
+             aria-valuemax="@Model.TotalSteps">
+            <div class="player-progress-fill" style="width: @(ProgressPercent)%"></div>
+        </div>
+
+        <RosaryBeadArc CurrentBeadIndex="@Model.CurrentBeadIndex"
+                       CurrentDecade="@Model.CurrentDecade"
+                       Interactive="@Interactive"
+                       OnAdvance="OnForward" />
+
+        <div class="player-scroll">
+            @if (Model.Mystery is { } mystery)
+            {
+                <div class="mystery-pill">
+                    <p class="mystery-pill-kicker">@($"{mystery.Number}º MISTÉRIO • {mystery.ScriptureRef}")</p>
+                    <p class="mystery-pill-title">@mystery.Title</p>
+                    @if (!string.IsNullOrWhiteSpace(mystery.Fruit))
+                    {
+                        <p class="mystery-pill-fruit">Fruto: @mystery.Fruit</p>
+                    }
+                </div>
+            }
+
+            <article class="reading-card player-prayer-card">
+                <p class="player-section-label">@Model.SectionLabel</p>
+                <h2 class="headline-medium player-prayer-title">@Model.PrayerTitle</h2>
+                <SacredOrnamentDivider />
+                <p class="reading-body player-step-text">@Model.StepText</p>
+            </article>
+        </div>
+
+        <div class="player-bottom-bar">
+            <button type="button"
+                    class="player-btn-round player-btn-outline"
+                    disabled="@(!Interactive || !Model.CanGoBack)"
+                    aria-label="Conta anterior"
+                    @onclick="OnPreviousStep">
+                <LiturgIcon Name="LiturgIconKind.ArrowBack" Size="20" />
+            </button>
+            <button type="button"
+                    class="player-btn player-btn-primary player-btn-next"
+                    disabled="@(!Interactive)"
+                    @onclick="OnForward">
+                <span>@(Model.CurrentStepNumber >= Model.TotalSteps ? "Concluir Terço" : "Próxima conta")</span>
+                <LiturgIcon Name="LiturgIconKind.ArrowForward" Size="20" />
+            </button>
+        </div>
+    }
 </section>
 
 @code {
-  /// <summary>
-  /// Estado do player de terço.
-  /// </summary>
   [Parameter, EditorRequired]
   public RosaryPlayerScreenModel Model { get; set; } = default!;
 
-  /// <summary>
-  /// Indica conclusão do roteiro.
-  /// </summary>
   [Parameter]
   public bool IsCompleted { get; set; }
 
-  /// <summary>
-  /// Habilita os controles.
-  /// </summary>
   [Parameter]
   public bool Interactive { get; set; } = true;
 
-  /// <summary>
-  /// Volta uma conta.
-  /// </summary>
   [Parameter]
-  public EventCallback OnBack { get; set; }
+  public bool HapticsEnabled { get; set; }
 
-  /// <summary>
-  /// Avança uma conta.
-  /// </summary>
+  [Parameter]
+  public EventCallback OnExit { get; set; }
+
+  [Parameter]
+  public EventCallback OnPreviousStep { get; set; }
+
   [Parameter]
   public EventCallback OnForward { get; set; }
 
-  /// <summary>
-  /// Reinicia o terço.
-  /// </summary>
   [Parameter]
   public EventCallback OnRestart { get; set; }
+
+  [Parameter]
+  public EventCallback OnToggleHaptics { get; set; }
 
   private int ProgressPercent => Model.TotalSteps == 0
     ? 0

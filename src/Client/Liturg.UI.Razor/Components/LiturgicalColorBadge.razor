@@ -1,7 +1,7 @@
 @namespace Liturg.UI.Razor.Components
 @using Liturg.SharedKernel
 
-<div class="liturgical-color-badge">
+<div class="liturgical-color-badge @(OnDarkImage ? "liturgical-color-badge-on-hero" : "")">
     <span class="liturgical-color-dot" style="background-color: @Color.BadgeHex" data-badge-hex="@Color.BadgeHex"></span>
     <span class="liturgical-color-label">Cor Litúrgica: @Color.DisplayName</span>
 </div>
@@ -12,4 +12,10 @@
   /// </summary>
   [Parameter, EditorRequired]
   public LiturgicalColor Color { get; set; } = LiturgicalColor.Verde;
+
+  /// <summary>
+  /// Estilo sobre imagem do herói (fundo escuro translúcido).
+  /// </summary>
+  [Parameter]
+  public bool OnDarkImage { get; set; }
 }

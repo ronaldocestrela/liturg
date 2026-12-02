@@ -23,7 +23,7 @@ public sealed class PrayerDetailFavoriteTests
       .Add(p => p.ShowFavoriteToggle, true)
       .Add(p => p.IsFavorite, true));
 
-    var button = cut.Find("button");
+    var button = cut.Find(".prayer-detail-actions button");
     Assert.Contains("Favorita", button.TextContent);
     Assert.Contains("settings-chip-selected", button.ClassList);
   }

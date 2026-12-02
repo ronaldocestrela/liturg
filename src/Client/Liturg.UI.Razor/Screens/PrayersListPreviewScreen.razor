@@ -1,35 +1,9 @@
 @namespace Liturg.UI.Razor.Screens
-@using Liturg.UI.Razor.Components
 @using Liturg.UI.Razor.Models
 
-<section class="screen screen-prayers liturg-read-width">
-    <HeroBanner Variant="oracoes"
-                AriaLabel="Capela e vela"
-                Title="Orações" />
-    <SearchField Value="@Model.SearchQuery" />
-    <FilterChipBar CategoryIds="@Model.CategoryIds" SelectedCategoryId="@Model.SelectedCategoryId" />
-    @if (Model.Items.Count == 0)
-    {
-        <EmptyState />
-    }
-    else
-    {
-        <div class="prayer-list">
-            @foreach (var item in Model.Items)
-            {
-                <article class="list-card">
-                    <p class="list-card-kicker">@item.Kicker</p>
-                    <h2 class="list-card-title">@item.Title</h2>
-                </article>
-            }
-        </div>
-    }
-</section>
+<PrayersListScreen Model="@Model" Interactive="false" />
 
 @code {
-  /// <summary>
-  /// Estado da lista de orações.
-  /// </summary>
   [Parameter, EditorRequired]
   public PrayersListScreenModel Model { get; set; } = default!;
 }

@@ -1,3 +1,4 @@
+@using Liturg.Modules.Rosary.Domain
 @inject LiturgContentService Content
 @inject IClock Clock
 @inject IRosaryProgressStore ProgressStore
@@ -5,10 +6,9 @@
 @inject IHapticFeedbackService Haptics
 @inject SettingsPanelService SettingsPanel
 @inject AccountSyncService AccountSync
+@inject NavigationManager Navigation
 
 <PageTitle>@ProductMark.Name — Terço</PageTitle>
-
-<LiturgNavigation Selected="NavigationDestination.Tercos" />
 
 @if (_screen is null || _script is null || _progress is null)
 {
@@ -18,23 +18,28 @@ else
 {
     <RosaryPlayerScreen Model="_screen"
                         IsCompleted="_progress.IsCompleted"
-                        OnBack="BackAsync"
+                        HapticsEnabled="@Preferences.HapticsEnabled"
+                        OnExit="ExitToHub"
+                        OnPreviousStep="BackAsync"
                         OnForward="ForwardAsync"
-                        OnRestart="RestartAsync" />
+                        OnRestart="RestartAsync"
+                        OnToggleHaptics="ToggleHapticsAsync" />
 }
 
 @code {
   [Parameter]
   public string Tipo { get; set; } = string.Empty;
 
+  [SupplyParameterFromQuery(Name = "conjunto")]
+  public string? Conjunto { get; set; }
+
   private RosaryScriptLoadResult? _script;
   private RosaryProgress? _progress;
   private RosaryPlayerScreenModel? _screen;
 
-  /// <inheritdoc />
   protected override async Task OnParametersSetAsync()
   {
-    _script = await Content.GetRosaryScriptAsync(Tipo, Clock.Today, CancellationToken.None);
+    _script = await Content.GetRosaryScriptAsync(Tipo, Clock.Today, Conjunto, CancellationToken.None);
     if (_script is null)
     {
       return;
@@ -84,16 +89,31 @@ else
 
   private async Task RestartAsync()
   {
-    if (_script is null || _progress is null)
+    if (_script is null)
     {
       return;
     }
 
-    var kind = _progress.RosaryKind;
-    var mysterySet = _progress.MysterySet;
-    await ProgressStore.ClearAsync(kind);
-    _progress = RosaryProgress.Start(kind, mysterySet);
-    await ProgressStore.SaveAsync(_progress);
+    var kind = RosaryPlayerUi.ParseKind(Tipo);
+    if (kind is null)
+    {
+      return;
+    }
+
+    var mysterySet = RosaryPlayerUi.ResolveMysterySet(_script, Clock.Today);
+    await ProgressStore.ClearAsync(kind.Value);
+    _progress = RosaryProgress.Start(kind.Value, mysterySet);
     _screen = RosaryPlayerUi.ToScreenModel(_script, _progress);
   }
+
+  private async Task ToggleHapticsAsync()
+  {
+    await Preferences.SaveAsync(
+      Preferences.ReadingScale,
+      Preferences.Appearance,
+      !Preferences.HapticsEnabled);
+    StateHasChanged();
+  }
+
+  private void ExitToHub() => Navigation.NavigateTo("/tercos");
 }

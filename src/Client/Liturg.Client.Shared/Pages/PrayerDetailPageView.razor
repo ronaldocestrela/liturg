@@ -2,10 +2,10 @@
 @inject IShareService Share
 @inject IFavoritesStore Favorites
 @inject AccountSyncService AccountSync
+@inject NavigationManager Navigation
+@inject SettingsPanelService SettingsPanel
 
 <PageTitle>@ProductMark.Name — @(_detail?.Title ?? "Oração")</PageTitle>
-
-<LiturgNavigation Selected="NavigationDestination.Oracoes" />
 
 @if (_detail is null)
 {
@@ -21,7 +21,9 @@ else
                         ShowFavoriteToggle="true"
                         IsFavorite="@_isFavorite"
                         OnToggleFavorite="ToggleFavoriteAsync"
-                        OnShare="ShareAsync" />
+                        OnShare="ShareAsync"
+                        OnBack="BackToList"
+                        OnOpenSettings="OpenSettings" />
 }
 
 @code {
@@ -31,7 +33,6 @@ else
   private PrayerDetailModel? _detail;
   private bool _isFavorite;
 
-  /// <inheritdoc />
   protected override async Task OnParametersSetAsync()
   {
     _detail = await Content.GetPrayerAsync(Id, CancellationToken.None);
@@ -55,4 +56,8 @@ else
 
     await Share.SharePrayerAsync(_detail.Title, _detail.Text);
   }
+
+  private void BackToList() => Navigation.NavigateTo("/oracoes");
+
+  private void OpenSettings() => SettingsPanel.Open();
 }

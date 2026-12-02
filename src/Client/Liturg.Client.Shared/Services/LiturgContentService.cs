@@ -20,6 +20,7 @@ public sealed class LiturgContentService(LiturgApiClient api, ILiturgyDayCache c
     DateOnly date,
     bool refresh,
     string selectedTabId,
+    bool isSelectedDateToday,
     CancellationToken cancellationToken)
   {
     var json = await api.TryGetLiturgyAsync(date, refresh, cancellationToken);
@@ -28,7 +29,7 @@ public sealed class LiturgContentService(LiturgApiClient api, ILiturgyDayCache c
       await cache.SaveLiveAsync(json, cancellationToken);
       return new LiturgyLoadResult(
         Source: json,
-        Screen: LiturgyUiMapper.FromJson(json, selectedTabId),
+        Screen: LiturgyUiMapper.FromJson(json, selectedTabId, isSelectedDateToday),
         FromApi: true);
     }
 
@@ -37,14 +38,14 @@ public sealed class LiturgContentService(LiturgApiClient api, ILiturgyDayCache c
     {
       return new LiturgyLoadResult(
         Source: cached,
-        Screen: LiturgyUiMapper.FromJson(cached, selectedTabId),
+        Screen: LiturgyUiMapper.FromJson(cached, selectedTabId, isSelectedDateToday),
         FromApi: false);
     }
 
     var offline = FallbackLiturgyCatalog.For(date);
     return new LiturgyLoadResult(
       Source: offline,
-      Screen: LiturgyUiMapper.FromDomain(offline, selectedTabId),
+      Screen: LiturgyUiMapper.FromDomain(offline, date, selectedTabId, isSelectedDateToday),
       FromApi: false);
   }
 
@@ -54,28 +55,11 @@ public sealed class LiturgContentService(LiturgApiClient api, ILiturgyDayCache c
   public async Task<RosaryHubScreenModel> GetRosaryHubAsync(DateOnly date, CancellationToken cancellationToken)
   {
     var mysteries = await api.TryGetMysteriesAsync(date, cancellationToken);
-    if (mysteries is not null)
-    {
-      return new RosaryHubScreenModel(
-        $"TERÇO DE HOJE • {mysteries.MysterySet.DaysLabel.ToUpperInvariant()}",
-        mysteries.MysterySet.Title,
-        RosaryDefinitions.AllRosaries.Select(r =>
-          new RosaryTypeCardModel(
-            r.Kind == RosaryKind.SantoTerco ? "MARIANO" : "DEVOCIONAL",
-            r.Title,
-            r.Subtitle)).ToList());
-    }
+    var setId = mysteries is not null
+      ? ParseMysterySetId(mysteries.MysterySet.Id) ?? MysterySetForDate.Resolve(date)
+      : MysterySetForDate.Resolve(date);
 
-    var setId = MysterySetForDate.Resolve(date);
-    var setDef = RosaryDefinitions.ForSet(setId);
-    return new RosaryHubScreenModel(
-      $"TERÇO DE HOJE • {setDef.DaysLabel.ToUpperInvariant()}",
-      setDef.Title,
-      RosaryDefinitions.AllRosaries.Select(r =>
-        new RosaryTypeCardModel(
-          r.Kind == RosaryKind.SantoTerco ? "MARIANO" : "DEVOCIONAL",
-          r.Title,
-          r.Subtitle)).ToList());
+    return RosaryHubUi.Build(date, setId);
   }
 
   /// <summary>
@@ -84,9 +68,10 @@ public sealed class LiturgContentService(LiturgApiClient api, ILiturgyDayCache c
   public async Task<RosaryScriptLoadResult?> GetRosaryScriptAsync(
     string tipo,
     DateOnly date,
+    string? mysterySetPublicId,
     CancellationToken cancellationToken)
   {
-    var json = await api.TryGetScriptAsync(tipo, date, cancellationToken);
+    var json = await api.TryGetScriptAsync(tipo, date, mysterySetPublicId, cancellationToken);
     if (json is not null)
     {
       return RosaryScriptLoadResult.FromApi(json);
@@ -98,10 +83,7 @@ public sealed class LiturgContentService(LiturgApiClient api, ILiturgyDayCache c
       return null;
     }
 
-    var setId = definition.Kind == RosaryKind.SantoTerco
-      ? MysterySetForDate.Resolve(date)
-      : MysterySetId.Gozosos;
-
+    var setId = ResolveMysterySet(definition.Kind, date, mysterySetPublicId);
     var steps = RosaryScript.Build(definition.Kind, setId);
     return RosaryScriptLoadResult.FromDomain(definition, setId, steps);
   }
@@ -121,14 +103,15 @@ public sealed class LiturgContentService(LiturgApiClient api, ILiturgyDayCache c
     if (json is not null)
     {
       return json.Items.Select(p =>
-        new PrayerListItemModel(p.Id, p.CategoryLabel.ToUpperInvariant(), p.Title)).ToList();
+        new PrayerListItemModel(p.Id, p.CategoryLabel.ToUpperInvariant(), p.Title, p.LatinTitle)).ToList();
     }
 
     return OfflinePrayerFilter.Execute(category, search)
       .Select(p => new PrayerListItemModel(
         p.Id,
         p.Category.GetDisplayLabel().ToUpperInvariant(),
-        p.Title))
+        p.Title,
+        p.LatinTitle))
       .ToList();
   }
 
@@ -147,6 +130,28 @@ public sealed class LiturgContentService(LiturgApiClient api, ILiturgyDayCache c
       string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase));
 
     return prayer is null ? null : PrayerDetailModel.FromDomain(prayer);
+  }
+
+  private static MysterySetId? ParseMysterySetId(string? id) =>
+    RosaryDefinitions.FindMysterySetByPublicId(id ?? string.Empty)?.Set;
+
+  private static MysterySetId ResolveMysterySet(RosaryKind kind, DateOnly date, string? mysterySetPublicId)
+  {
+    if (kind is not RosaryKind.SantoTerco)
+    {
+      return MysterySetId.Gozosos;
+    }
+
+    if (!string.IsNullOrWhiteSpace(mysterySetPublicId))
+    {
+      var explicitSet = RosaryDefinitions.FindMysterySetByPublicId(mysterySetPublicId);
+      if (explicitSet is not null)
+      {
+        return explicitSet.Set;
+      }
+    }
+
+    return MysterySetForDate.Resolve(date);
   }
 }
 

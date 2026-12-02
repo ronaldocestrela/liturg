@@ -1,10 +1,9 @@
 @inject LiturgContentService Content
 @inject NavigationManager Navigation
 @inject SettingsPanelService SettingsPanel
+@using Liturg.UI.Razor.Models
 
 <PageTitle>@ProductMark.Name — Orações</PageTitle>
-
-<LiturgNavigation Selected="NavigationDestination.Oracoes" />
 
 <PrayersListScreen Model="_model"
                    OnSearchChanged="OnSearchAsync"
@@ -16,10 +15,14 @@
   private PrayersListScreenModel _model = new(
     string.Empty,
     OfflinePrayerFilter.CategoryIds.Todas,
-    OfflinePrayerFilter.AllChipIds(),
+    BuildChips(),
     []);
 
-  /// <inheritdoc />
+  private static IReadOnlyList<CategoryChipModel> BuildChips() =>
+    PrayerCategoryLabels.AllChips()
+      .Select(c => new CategoryChipModel(c.Id, c.Label))
+      .ToList();
+
   protected override async Task OnInitializedAsync() => await ReloadAsync();
 
   private async Task OnSearchAsync(string query)

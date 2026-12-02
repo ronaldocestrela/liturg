@@ -40,7 +40,7 @@ public sealed class LiturgyContentServiceFallbackTests
     var service = CreateService(new AlwaysFailHandler(), new NullLiturgyDayCache());
     var date = new DateOnly(2026, 6, 7);
 
-    var result = await service.GetLiturgyAsync(date, refresh: false, "primeira", CancellationToken.None);
+    var result = await service.GetLiturgyAsync(date, refresh: false, "primeira", isSelectedDateToday: true, CancellationToken.None);
 
     Assert.False(result.FromApi);
     Assert.Equal(ContentOriginKind.CatalogoOffline, result.Screen.Origin);
@@ -58,10 +58,10 @@ public sealed class LiturgyContentServiceFallbackTests
       Config());
     var content = new LiturgContentService(api, cache);
     var date = new DateOnly(2026, 6, 7);
-    await content.GetLiturgyAsync(date, refresh: false, "primeira", CancellationToken.None);
+    await content.GetLiturgyAsync(date, refresh: false, "primeira", isSelectedDateToday: true, CancellationToken.None);
 
     var service = CreateService(new AlwaysFailHandler(), cache);
-    var result = await service.GetLiturgyAsync(date, refresh: false, "primeira", CancellationToken.None);
+    var result = await service.GetLiturgyAsync(date, refresh: false, "primeira", isSelectedDateToday: true, CancellationToken.None);
 
     Assert.False(result.FromApi);
     Assert.Equal(ContentOriginKind.AoVivo, result.Screen.Origin);
@@ -80,6 +80,7 @@ public sealed class LiturgyContentServiceFallbackTests
       new DateOnly(2026, 6, 7),
       refresh: false,
       "primeira",
+      isSelectedDateToday: true,
       CancellationToken.None);
 
     Assert.True(result.FromApi);

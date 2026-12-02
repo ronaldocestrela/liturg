@@ -2,14 +2,39 @@
 @using Liturg.UI.Razor.Models
 
 <article class="reading-card">
-    <p class="reading-kicker">@Block.Kicker</p>
-    <h2 class="reading-title">@Block.Title</h2>
+    <div class="reading-card-header">
+        <div>
+            <p class="reading-kicker">@Block.Kicker</p>
+            <h2 class="reading-title headline-medium">@Block.Title</h2>
+        </div>
+        @if (OnShare.HasDelegate)
+        {
+            <button type="button" class="icon-btn-share" aria-label="Compartilhar seção" @onclick="OnShare">
+                <LiturgIcon Name="LiturgIconKind.Share" Size="22" />
+            </button>
+        }
+    </div>
+    @if (Block.ShowGospelHonorific)
+    {
+        <p class="gospel-honorific">— Glória a vós, Senhor.</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(Block.PsalmRefrain))
+    {
+        <div class="psalm-refrain-block">
+            <p class="psalm-refrain-label">REFRÃO</p>
+            <p class="psalm-refrain-text">@Block.PsalmRefrain</p>
+        </div>
+    }
     <SacredOrnamentDivider />
     <p class="reading-body">
-        @if (!string.IsNullOrEmpty(Block.Body))
+        @if (Block.UseCapitular && !string.IsNullOrEmpty(Block.Body))
         {
             <span class="reading-capitular" aria-hidden="true">@Block.Body[0]</span>
             <span>@Block.Body[1..]</span>
+        }
+        else
+        {
+            @Block.Body
         }
     </p>
 </article>
@@ -20,4 +45,10 @@
   /// </summary>
   [Parameter, EditorRequired]
   public ReadingBlockModel Block { get; set; } = default!;
+
+  /// <summary>
+  /// Compartilha o conteúdo da leitura.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnShare { get; set; }
 }

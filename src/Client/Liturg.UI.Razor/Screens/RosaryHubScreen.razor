@@ -3,50 +3,105 @@
 @using Liturg.UI.Razor.Models
 
 <section class="screen screen-rosary-hub liturg-read-width">
-    <HeroBanner Variant="tercos"
-                AriaLabel="Terço e vela"
-                Kicker="@Model.TodayMysteryKicker"
-                Title="@Model.TodayMysteryTitle" />
-    @if (OnOpenSettings.HasDelegate)
+    <div class="hero-banner hero-banner-tercos hero-banner-bleed">
+        <div class="hero-veil" aria-hidden="true"></div>
+        <div class="hero-stack">
+            <div class="hero-stack-top">
+                <span class="rosary-today-badge">MISTÉRIOS DE HOJE</span>
+                @if (OnOpenSettings.HasDelegate)
+                {
+                    <button type="button" class="icon-btn-hero" aria-label="Ajustes" @onclick="OnOpenSettings">
+                        <LiturgIcon Name="LiturgIconKind.Tune" Size="22" />
+                    </button>
+                }
+            </div>
+            <div class="hero-stack-bottom">
+                <p class="hero-kicker">@Model.TodayDaysLabel</p>
+                <h1 class="hero-title display-small">@Model.TodayTitle</h1>
+                <p class="hero-subtitle">@Model.TodayDescription</p>
+                <button type="button" class="hero-gold-btn" @onclick="() => OnStartToday.InvokeAsync()">
+                    <LiturgIcon Name="LiturgIconKind.PlayArrow" Size="20" />
+                    <span>Rezar @Model.TodayTitle</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @if (Model.Resume is { } resume)
     {
-        <div class="screen-toolbar">
-            <button type="button" class="liturgy-date-btn" @onclick="OnOpenSettings">Ajustes</button>
+        <div class="rosary-resume-card">
+            <div>
+                <p class="rosary-resume-kicker">RETOMAR</p>
+                <p class="rosary-resume-title">@resume.Title</p>
+            </div>
+            <button type="button" class="rosary-resume-btn" @onclick="() => OnResume.InvokeAsync(resume)">
+                <LiturgIcon Name="LiturgIconKind.Restore" Size="18" />
+                Retomar
+            </button>
         </div>
     }
-    <div class="rosary-type-list">
-        @foreach (var (card, index) in Model.Types.Select((c, i) => (c, i)))
+
+    <header class="section-header">
+        <h2 class="headline-small">Outros mistérios</h2>
+        <p class="section-subtitle">Escolha qualquer mistério para meditar com guia conta a conta</p>
+    </header>
+
+    <div class="mystery-set-list">
+        @foreach (var mystery in Model.MysterySets)
         {
-            var tipo = index switch
-            {
-                0 => "SANTO_TERCO",
-                1 => "DIVINA_MISERICORDIA",
-                _ => "SAO_JOSE"
-            };
-            <button type="button" class="list-card list-card-button" @onclick="() => OnSelectType.InvokeAsync(tipo)">
-                <p class="list-card-kicker">@card.Kicker</p>
-                <h2 class="list-card-title">@card.Title</h2>
-                <p class="list-card-subtitle">@card.Subtitle</p>
+            <button type="button"
+                    class="list-card list-card-button mystery-set-card @(mystery.IsToday ? "mystery-set-card-today" : "")"
+                    @onclick="() => OnSelectMystery.InvokeAsync(mystery.PublicId)">
+                @if (mystery.IsToday)
+                {
+                    <span class="mystery-today-chip">HOJE</span>
+                }
+                <p class="list-card-kicker">@mystery.DaysLabel</p>
+                <h2 class="list-card-title">@mystery.Title</h2>
+            </button>
+        }
+    </div>
+
+    <SacredOrnamentDivider />
+
+    <h2 class="headline-small section-header-inline">Terços devocionais</h2>
+
+    <div class="devotional-list">
+        @foreach (var card in Model.Devotionals)
+        {
+            <button type="button"
+                    class="list-card list-card-button devotional-card"
+                    data-accent="@card.Accent.ToString().ToLowerInvariant()"
+                    @onclick="() => OnSelectDevotional.InvokeAsync(card.PublicId)">
+                <span class="devotional-icon" aria-hidden="true">
+                    <LiturgIcon Name="@(card.Accent == DevotionalAccent.Primary ? LiturgIconKind.Favorite : LiturgIconKind.Shield)" Size="28" />
+                </span>
+                <span class="devotional-copy">
+                    <h2 class="list-card-title">@card.Title</h2>
+                    <p class="list-card-subtitle">@card.Subtitle</p>
+                </span>
+                <LiturgIcon Name="LiturgIconKind.KeyboardArrowRight" Size="22" CssClass="devotional-chevron" />
             </button>
         }
     </div>
 </section>
 
 @code {
-  /// <summary>
-  /// Estado do hub de terços.
-  /// </summary>
   [Parameter, EditorRequired]
   public RosaryHubScreenModel Model { get; set; } = default!;
 
-  /// <summary>
-  /// Seleção de tipo de terço.
-  /// </summary>
   [Parameter]
-  public EventCallback<string> OnSelectType { get; set; }
+  public EventCallback OnStartToday { get; set; }
 
-  /// <summary>
-  /// Abre ajustes.
-  /// </summary>
+  [Parameter]
+  public EventCallback<string> OnSelectMystery { get; set; }
+
+  [Parameter]
+  public EventCallback<string> OnSelectDevotional { get; set; }
+
+  [Parameter]
+  public EventCallback<RosaryResumeCardModel> OnResume { get; set; }
+
   [Parameter]
   public EventCallback OnOpenSettings { get; set; }
 }

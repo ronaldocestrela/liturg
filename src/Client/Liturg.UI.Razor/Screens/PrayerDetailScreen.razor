@@ -2,84 +2,82 @@
 @using Liturg.UI.Razor.Components
 
 <section class="screen screen-prayer-detail liturg-player-width">
-    <p class="list-card-kicker">@Kicker</p>
-    <h1 class="prayer-detail-title">@Title</h1>
-    @if (!string.IsNullOrWhiteSpace(LatinTitle))
-    {
-        <p class="prayer-detail-latin">@LatinTitle</p>
-    }
-    @if (!string.IsNullOrWhiteSpace(Subtitle))
-    {
-        <p class="prayer-detail-subtitle">@Subtitle</p>
-    }
-    <SacredOrnamentDivider />
-    <div class="reading-body prayer-detail-text">@Text</div>
-    <div class="screen-toolbar">
-        @if (ShowFavoriteToggle)
-        {
-            <button type="button"
-                    class="liturgy-date-btn @(IsFavorite ? "settings-chip-selected" : "")"
-                    @onclick="OnToggleFavorite">@(IsFavorite ? "Favorita" : "Favoritar")</button>
-        }
-        @if (OnShare.HasDelegate)
-        {
-            <button type="button" class="liturgy-date-btn" @onclick="OnShare">Compartilhar</button>
-        }
+    <div class="prayer-detail-top">
+        <button type="button" class="icon-btn-surface" aria-label="Voltar" @onclick="OnBack">
+            <LiturgIcon Name="LiturgIconKind.ArrowBack" Size="22" />
+        </button>
+        <p class="prayer-detail-kicker">@Kicker</p>
+        <div class="prayer-detail-top-actions">
+            @if (OnShare.HasDelegate)
+            {
+                <button type="button" class="icon-btn-primary" aria-label="Compartilhar" @onclick="OnShare">
+                    <LiturgIcon Name="LiturgIconKind.Share" Size="22" />
+                </button>
+            }
+            @if (OnOpenSettings.HasDelegate)
+            {
+                <button type="button" class="icon-btn-surface" aria-label="Ajustes" @onclick="OnOpenSettings">
+                    <LiturgIcon Name="LiturgIconKind.Tune" Size="22" />
+                </button>
+            }
+        </div>
     </div>
+
+    <article class="reading-card prayer-detail-card">
+        <h1 class="prayer-detail-title display-small">@Title</h1>
+        @if (!string.IsNullOrWhiteSpace(LatinTitle))
+        {
+            <p class="prayer-detail-latin">@LatinTitle</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(Subtitle))
+        {
+            <p class="prayer-detail-subtitle">@Subtitle</p>
+        }
+        <SacredOrnamentDivider />
+        <div class="reading-body prayer-detail-text">@Text</div>
+    </article>
+
+    @if (ShowFavoriteToggle)
+    {
+        <div class="prayer-detail-actions">
+            <button type="button"
+                    class="player-btn player-btn-outline @(IsFavorite ? "settings-chip-selected" : "")"
+                    @onclick="OnToggleFavorite">@(IsFavorite ? "Favorita" : "Favoritar")</button>
+        </div>
+    }
 </section>
 
 @code {
-  /// <summary>
-  /// Kicker de categoria.
-  /// </summary>
   [Parameter, EditorRequired]
   public string Kicker { get; set; } = default!;
 
-  /// <summary>
-  /// Título da oração.
-  /// </summary>
   [Parameter, EditorRequired]
   public string Title { get; set; } = default!;
 
-  /// <summary>
-  /// Subtítulo devocional.
-  /// </summary>
   [Parameter]
   public string Subtitle { get; set; } = string.Empty;
 
-  /// <summary>
-  /// Título latino opcional.
-  /// </summary>
   [Parameter]
   public string? LatinTitle { get; set; }
 
-  /// <summary>
-  /// Texto completo.
-  /// </summary>
   [Parameter, EditorRequired]
   public string Text { get; set; } = default!;
 
-  /// <summary>
-  /// Compartilhar oração.
-  /// </summary>
   [Parameter]
   public EventCallback OnShare { get; set; }
 
-  /// <summary>
-  /// Exibe controle de favorito.
-  /// </summary>
+  [Parameter]
+  public EventCallback OnBack { get; set; }
+
+  [Parameter]
+  public EventCallback OnOpenSettings { get; set; }
+
   [Parameter]
   public bool ShowFavoriteToggle { get; set; }
 
-  /// <summary>
-  /// Oração marcada como favorita.
-  /// </summary>
   [Parameter]
   public bool IsFavorite { get; set; }
 
-  /// <summary>
-  /// Alterna favorito.
-  /// </summary>
   [Parameter]
   public EventCallback OnToggleFavorite { get; set; }
 }

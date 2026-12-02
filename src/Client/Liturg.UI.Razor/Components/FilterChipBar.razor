@@ -1,36 +1,28 @@
 @namespace Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
 
 <div class="filter-chip-bar" role="list">
-    @foreach (var categoryId in CategoryIds)
+    @foreach (var chip in CategoryChips)
     {
-        var selected = string.Equals(categoryId, SelectedCategoryId, StringComparison.Ordinal);
+        var selected = string.Equals(chip.Id, SelectedCategoryId, StringComparison.Ordinal);
         <button type="button"
                 class="filter-chip @(selected ? "filter-chip-selected" : "")"
                 role="listitem"
-                data-category="@categoryId"
+                data-category="@chip.Id"
                 data-selected="@(selected ? "true" : "false")"
-                @onclick="() => OnCategorySelected.InvokeAsync(categoryId)">
-            @categoryId
+                @onclick="() => OnCategorySelected.InvokeAsync(chip.Id)">
+            @chip.Label
         </button>
     }
 </div>
 
 @code {
-  /// <summary>
-  /// Identificadores de categoria exibidos como chips.
-  /// </summary>
   [Parameter]
-  public IReadOnlyList<string> CategoryIds { get; set; } = Array.Empty<string>();
+  public IReadOnlyList<CategoryChipModel> CategoryChips { get; set; } = Array.Empty<CategoryChipModel>();
 
-  /// <summary>
-  /// Categoria marcada como selecionada.
-  /// </summary>
   [Parameter]
   public string SelectedCategoryId { get; set; } = string.Empty;
 
-  /// <summary>
-  /// Seleção de categoria.
-  /// </summary>
   [Parameter]
   public EventCallback<string> OnCategorySelected { get; set; }
 }

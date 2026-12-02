@@ -15,7 +15,7 @@ public sealed class PrayersListScreenTests
     var model = new PrayersListScreenModel(
       SearchQuery: "xyz",
       SelectedCategoryId: "TODAS",
-      CategoryIds: ["TODAS"],
+      CategoryChips: [new CategoryChipModel("TODAS", "Todas")],
       Items: []);
 
     using var ctx = new BunitContext();

@@ -3,17 +3,27 @@
 @using Liturg.UI.Razor.Models
 
 <section class="screen screen-prayers liturg-read-width">
-    <HeroBanner Variant="oracoes"
-                AriaLabel="Capela e vela"
-                Title="Orações" />
-    @if (OnOpenSettings.HasDelegate)
-    {
-        <div class="screen-toolbar">
-            <button type="button" class="liturgy-date-btn" @onclick="OnOpenSettings">Ajustes</button>
+    <div class="hero-banner hero-banner-oracoes hero-banner-bleed">
+        <div class="hero-veil" aria-hidden="true"></div>
+        <div class="hero-stack">
+            <div class="hero-stack-top">
+                <span class="prayers-hero-badge">DEVOCIONÁRIO CATÓLICO</span>
+                @if (OnOpenSettings.HasDelegate)
+                {
+                    <button type="button" class="icon-btn-hero" aria-label="Ajustes" @onclick="OnOpenSettings">
+                        <LiturgIcon Name="LiturgIconKind.Tune" Size="22" />
+                    </button>
+                }
+            </div>
+            <div class="hero-stack-bottom">
+                <h1 class="hero-title display-small">Orações</h1>
+                <p class="hero-subtitle">Tesouro de orações tradicionais da Igreja para cada momento do dia</p>
+            </div>
         </div>
-    }
+    </div>
+
     <SearchField Value="@Model.SearchQuery" ValueChanged="OnSearchChanged" ReadOnly="@(!Interactive)" />
-    <FilterChipBar CategoryIds="@Model.CategoryIds"
+    <FilterChipBar CategoryChips="@Model.CategoryChips"
                    SelectedCategoryId="@Model.SelectedCategoryId"
                    OnCategorySelected="OnCategoryChanged" />
     @if (Model.Items.Count == 0)
@@ -25,9 +35,16 @@
         <div class="prayer-list">
             @foreach (var item in Model.Items)
             {
-                <button type="button" class="list-card list-card-button" @onclick="() => OnSelectPrayer.InvokeAsync(item.Id)">
-                    <p class="list-card-kicker">@item.Kicker</p>
-                    <h2 class="list-card-title">@item.Title</h2>
+                <button type="button" class="list-card list-card-button prayer-list-card" @onclick="() => OnSelectPrayer.InvokeAsync(item.Id)">
+                    <span class="prayer-list-copy">
+                        <p class="list-card-kicker">@item.Kicker</p>
+                        <h2 class="list-card-title">@item.Title</h2>
+                        @if (!string.IsNullOrWhiteSpace(item.LatinTitle))
+                        {
+                            <p class="prayer-list-latin">@item.LatinTitle</p>
+                        }
+                    </span>
+                    <LiturgIcon Name="LiturgIconKind.KeyboardArrowRight" Size="22" CssClass="prayer-list-chevron" />
                 </button>
             }
         </div>
@@ -35,39 +52,21 @@
 </section>
 
 @code {
-  /// <summary>
-  /// Estado da lista de orações.
-  /// </summary>
   [Parameter, EditorRequired]
   public PrayersListScreenModel Model { get; set; } = default!;
 
-  /// <summary>
-  /// Habilita busca e cliques.
-  /// </summary>
   [Parameter]
   public bool Interactive { get; set; } = true;
 
-  /// <summary>
-  /// Alteração da busca.
-  /// </summary>
   [Parameter]
   public EventCallback<string> OnSearchChanged { get; set; }
 
-  /// <summary>
-  /// Alteração de categoria.
-  /// </summary>
   [Parameter]
   public EventCallback<string> OnCategoryChanged { get; set; }
 
-  /// <summary>
-  /// Abre detalhe.
-  /// </summary>
   [Parameter]
   public EventCallback<string> OnSelectPrayer { get; set; }
 
-  /// <summary>
-  /// Abre ajustes.
-  /// </summary>
   [Parameter]
   public EventCallback OnOpenSettings { get; set; }
 }

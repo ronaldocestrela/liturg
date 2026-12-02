@@ -1,13 +1,18 @@
+using Liturg.SharedKernel;
+
 namespace Liturg.UI.Razor.Models;
 
 /// <summary>
-/// Estado apresentado na pré-visualização da liturgia.
+/// Estado apresentado na tela de liturgia.
 /// </summary>
 public sealed record LiturgyScreenModel(
-  string DateLabel,
+  string DateKicker,
   string CelebrationTitle,
   ContentOriginKind Origin,
-  Liturg.SharedKernel.LiturgicalColor LiturgicalColor,
+  LiturgicalColor LiturgicalColor,
   IReadOnlyList<LiturgyTabModel> Tabs,
   ReadingBlockModel Reading,
-  AcclamationModel? Acclamation);
+  AcclamationModel? Acclamation,
+  string? Meditation,
+  string TodayRosaryMysteryTitle,
+  bool IsSelectedDateToday);

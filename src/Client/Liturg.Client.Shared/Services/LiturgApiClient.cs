@@ -71,13 +71,18 @@ public sealed class LiturgApiClient
   public async Task<RosaryScriptJson?> TryGetScriptAsync(
     string tipo,
     DateOnly date,
+    string? mysterySetPublicId,
     CancellationToken cancellationToken)
   {
+    var query = $"tercos/{tipo}/roteiro?data={date:yyyy-MM-dd}";
+    if (!string.IsNullOrWhiteSpace(mysterySetPublicId))
+    {
+      query += $"&conjunto={Uri.EscapeDataString(mysterySetPublicId)}";
+    }
+
     try
     {
-      return await GetJsonAsync<RosaryScriptJson>(
-        $"tercos/{tipo}/roteiro?data={date:yyyy-MM-dd}",
-        cancellationToken);
+      return await GetJsonAsync<RosaryScriptJson>(query, cancellationToken);
     }
     catch
     {

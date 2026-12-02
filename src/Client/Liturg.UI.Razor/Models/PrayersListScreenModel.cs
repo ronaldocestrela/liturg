@@ -6,5 +6,5 @@ namespace Liturg.UI.Razor.Models;
 public sealed record PrayersListScreenModel(
   string SearchQuery,
   string SelectedCategoryId,
-  IReadOnlyList<string> CategoryIds,
+  IReadOnlyList<CategoryChipModel> CategoryChips,
   IReadOnlyList<PrayerListItemModel> Items);

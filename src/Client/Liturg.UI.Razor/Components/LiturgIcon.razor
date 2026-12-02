@@ -1,0 +1,27 @@
+@namespace Liturg.UI.Razor.Components
+
+<svg class="liturg-icon @CssClass" width="@Size" height="@Size" viewBox="0 0 24 24" aria-hidden="true">
+    <path fill="currentColor" d="@Path" />
+</svg>
+
+@code {
+  /// <summary>
+  /// Nome do ícone Material usado no protótipo.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public LiturgIconKind Name { get; set; }
+
+  /// <summary>
+  /// Tamanho em pixels.
+  /// </summary>
+  [Parameter]
+  public int Size { get; set; } = 24;
+
+  /// <summary>
+  /// Classe CSS adicional.
+  /// </summary>
+  [Parameter]
+  public string? CssClass { get; set; }
+
+  private string Path => LiturgIconPaths.Get(Name);
+}

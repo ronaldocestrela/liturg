@@ -1,30 +1,9 @@
 @namespace Liturg.UI.Razor.Screens
-@using Liturg.UI.Razor.Components
 @using Liturg.UI.Razor.Models
 
-<section class="screen screen-rosary-player liturg-player-width">
-    <p class="player-section-label">@Model.SectionLabel</p>
-    <RosaryBeadArc CurrentBeadIndex="@Model.CurrentBeadIndex" CurrentDecade="@Model.CurrentDecade" />
-  <p class="player-step-text reading-body">@Model.StepText</p>
-    <div class="player-progress" role="progressbar"
-         aria-valuenow="@Model.CompletedSteps"
-         aria-valuemax="@Model.TotalSteps">
-        <div class="player-progress-fill" style="width: @(ProgressPercent)%"></div>
-    </div>
-    <div class="player-actions">
-        <button type="button" class="player-btn player-btn-outline" disabled>Voltar</button>
-        <button type="button" class="player-btn player-btn-primary" disabled>Avançar</button>
-    </div>
-</section>
+<RosaryPlayerScreen Model="@Model" Interactive="false" />
 
 @code {
-  /// <summary>
-  /// Estado do player de terço.
-  /// </summary>
   [Parameter, EditorRequired]
   public RosaryPlayerScreenModel Model { get; set; } = default!;
-
-  private int ProgressPercent => Model.TotalSteps == 0
-    ? 0
-    : (int)Math.Round(100.0 * Model.CompletedSteps / Model.TotalSteps);
 }

@@ -10,15 +10,23 @@ namespace Liturg.Tests.Ui;
 /// </summary>
 public sealed class RosaryPlayerScreenTests
 {
-  /// <summary>
-  /// Avançar dispara evento.
-  /// </summary>
   [Fact]
   public void Forward_button_invokes_callback()
   {
     using var ctx = new BunitContext();
     var invoked = false;
-    var model = new RosaryPlayerScreenModel("Seção", "Texto", 0, 1, 10, 1);
+    var model = new RosaryPlayerScreenModel(
+      "Santo Terço",
+      2,
+      10,
+      "Intro",
+      "Pai Nosso",
+      "Pai Nosso...",
+      null,
+      0,
+      1,
+      1,
+      true);
 
     var cut = ctx.Render<RosaryPlayerScreen>(parameters =>
     {
@@ -26,7 +34,7 @@ public sealed class RosaryPlayerScreenTests
       parameters.Add(p => p.OnForward, EventCallback.Factory.Create(ctx.Renderer, () => invoked = true));
     });
 
-    cut.FindAll("button.player-btn-primary")[0].Click();
+    cut.Find("button.player-btn-next").Click();
     Assert.True(invoked);
   }
 }
