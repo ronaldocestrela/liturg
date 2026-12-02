@@ -1,7 +1,12 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Liturg.Modules.Rosary.Application\Liturg.Modules.Rosary.Application.csproj" />
+    <ProjectReference Include="..\Liturg.Modules.Rosary.Domain\Liturg.Modules.Rosary.Domain.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
