@@ -24,5 +24,7 @@ public enum LiturgIconKind
   CheckCircle,
   Vibration,
   VibrationOutlined,
-  KeyboardArrowRight
+  KeyboardArrowRight,
+  DarkMode,
+  LightMode
 }

@@ -15,6 +15,7 @@
                     <button type="button" class="icon-btn-hero" aria-label="Atualizar" @onclick="OnRefresh">
                         <LiturgIcon Name="LiturgIconKind.Refresh" Size="22" />
                     </button>
+                    <ThemeToggleButton />
                     @if (OnOpenSettings.HasDelegate)
                     {
                         <button type="button" class="icon-btn-hero" aria-label="Ajustes" @onclick="OnOpenSettings">

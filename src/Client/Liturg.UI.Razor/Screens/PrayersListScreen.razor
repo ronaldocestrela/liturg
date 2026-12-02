@@ -8,12 +8,15 @@
         <div class="hero-stack">
             <div class="hero-stack-top">
                 <span class="prayers-hero-badge">DEVOCIONÁRIO CATÓLICO</span>
-                @if (OnOpenSettings.HasDelegate)
-                {
-                    <button type="button" class="icon-btn-hero" aria-label="Ajustes" @onclick="OnOpenSettings">
-                        <LiturgIcon Name="LiturgIconKind.Tune" Size="22" />
-                    </button>
-                }
+                <div class="hero-icon-actions">
+                    <ThemeToggleButton />
+                    @if (OnOpenSettings.HasDelegate)
+                    {
+                        <button type="button" class="icon-btn-hero" aria-label="Ajustes" @onclick="OnOpenSettings">
+                            <LiturgIcon Name="LiturgIconKind.Tune" Size="22" />
+                        </button>
+                    }
+                </div>
             </div>
             <div class="hero-stack-bottom">
                 <h1 class="hero-title display-small">Orações</h1>

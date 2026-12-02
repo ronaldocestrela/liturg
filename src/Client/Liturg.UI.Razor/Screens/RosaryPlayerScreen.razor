@@ -29,6 +29,7 @@
                 <p class="player-step-counter">Passo @Model.CurrentStepNumber de @Model.TotalSteps</p>
             </div>
             <div class="player-top-actions">
+                <ThemeToggleButton Variant="surface" />
                 @if (OnToggleHaptics.HasDelegate)
                 {
                     <button type="button" class="icon-btn-surface @(HapticsEnabled ? "icon-btn-primary" : "")" aria-label="Alternar vibração" @onclick="OnToggleHaptics">

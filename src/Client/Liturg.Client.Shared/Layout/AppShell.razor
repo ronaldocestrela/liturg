@@ -1,0 +1,159 @@
+@using Liturg.Client.Shared.Layout
+@using Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+@using Liturg.UI.Razor.Theme
+@inject IUserPreferencesStore Preferences
+@inject SettingsPanelService SettingsPanel
+@inject IHapticFeedbackService Haptics
+@inject AccountSessionService AccountSession
+@inject AccountSyncService AccountSync
+@inject IAccountConflictState Conflict
+@inject NavigationManager Navigation
+@implements IDisposable
+
+<CascadingValue Value="@AppearanceContext" IsFixed="false">
+<LiturgTheme Appearance="@Preferences.Appearance" ReadingScaleFactor="@Preferences.ReadingScale">
+    <div class="app-shell @(ShowNav ? "app-shell-with-nav" : "")">
+        <div class="app-shell-body">
+            @ChildContent
+        </div>
+        @if (ShowNav)
+        {
+            <LiturgNavigation Selected="@SelectedDestination" />
+        }
+        @if (SettingsPanel.IsOpen)
+        {
+            <div class="settings-overlay" @onclick="SettingsPanel.Close">
+                <div class="settings-sheet" @onclick:stopPropagation="true">
+                    <SyncConflictPanel IsVisible="@Conflict.HasConflict"
+                                       DocumentTitle="@Conflict.DocumentTitle"
+                                       DeviceSummary="@Conflict.DeviceSummary"
+                                       AccountSummary="@Conflict.AccountSummary"
+                                       OnKeepDevice="KeepDeviceAsync"
+                                       OnKeepAccount="KeepAccountAsync" />
+                    <AccountSettingsSection IsAuthenticated="@AccountSession.IsAuthenticated"
+                                            Email="@AccountSession.Email"
+                                            DisplayName="@AccountSession.DisplayName"
+                                            ErrorMessage="@_accountError"
+                                            OnSignIn="SignInAsync"
+                                            OnRegister="RegisterAsync"
+                                            OnSignOut="SignOutAsync" />
+                    <SettingsPanel SelectedScale="@Preferences.ReadingScale"
+                                   SelectedAppearance="@Preferences.Appearance"
+                                   ShowHapticsToggle="Haptics.IsSupported"
+                                   HapticsEnabled="@Preferences.HapticsEnabled"
+                                   OnScaleSelected="OnScaleSelected"
+                                   OnAppearanceSelected="OnAppearanceSelected"
+                                   OnHapticsToggled="OnHapticsToggled" />
+                    <button type="button" class="settings-close-btn" @onclick="SettingsPanel.Close">Fechar</button>
+                </div>
+            </div>
+        }
+    </div>
+</LiturgTheme>
+</CascadingValue>
+
+@code {
+  private string? _accountError;
+
+  /// <summary>
+  /// Conteúdo da tela dentro do tema e da navegação.
+  /// </summary>
+  [Parameter]
+  public RenderFragment? ChildContent { get; set; }
+
+  private LiturgAppearanceContext AppearanceContext => new()
+  {
+    Appearance = Preferences.Appearance,
+    OnAppearanceSelected = EventCallback.Factory.Create<LiturgAppearance>(this, OnAppearanceSelected)
+  };
+
+  private bool ShowNav => AppShellNavigation.ShowPrimaryNav(Navigation.ToBaseRelativePath(Navigation.Uri));
+
+  private NavigationDestination SelectedDestination =>
+    AppShellNavigation.ResolveDestination(Navigation.ToBaseRelativePath(Navigation.Uri));
+
+  /// <inheritdoc />
+  protected override async Task OnInitializedAsync()
+  {
+    await Preferences.LoadAsync();
+    await AccountSession.InitializeAsync();
+    SettingsPanel.Changed += OnSettingsChanged;
+    AccountSession.Changed += OnAccountChanged;
+    Conflict.Changed += OnAccountChanged;
+    Navigation.LocationChanged += OnLocationChanged;
+  }
+
+  private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+
+  private void OnSettingsChanged() => InvokeAsync(StateHasChanged);
+
+  private void OnAccountChanged() => InvokeAsync(StateHasChanged);
+
+  private async Task OnScaleSelected(decimal scale)
+  {
+    await Preferences.SaveAsync(scale, Preferences.Appearance, Preferences.HapticsEnabled);
+    await AccountSync.TrySyncPreferencesAsync(CancellationToken.None);
+    StateHasChanged();
+  }
+
+  private async Task OnAppearanceSelected(LiturgAppearance appearance)
+  {
+    await Preferences.SaveAsync(Preferences.ReadingScale, appearance, Preferences.HapticsEnabled);
+    await AccountSync.TrySyncPreferencesAsync(CancellationToken.None);
+    StateHasChanged();
+  }
+
+  private async Task OnHapticsToggled(bool enabled)
+  {
+    await Preferences.SaveAsync(Preferences.ReadingScale, Preferences.Appearance, enabled);
+    StateHasChanged();
+  }
+
+  private async Task SignInAsync((string Email, string Password) credentials)
+  {
+    _accountError = null;
+    var ok = await AccountSession.SignInAsync(credentials.Email, credentials.Password, CancellationToken.None);
+    _accountError = ok ? null : "Não foi possível entrar. Verifique e-mail e senha.";
+    StateHasChanged();
+  }
+
+  private async Task RegisterAsync((string Email, string Password, string DisplayName) credentials)
+  {
+    _accountError = null;
+    var ok = await AccountSession.RegisterAsync(
+      credentials.Email,
+      credentials.Password,
+      credentials.DisplayName,
+      CancellationToken.None);
+    _accountError = ok ? null : "Não foi possível criar a conta.";
+    StateHasChanged();
+  }
+
+  private async Task SignOutAsync()
+  {
+    await AccountSession.SignOutAsync();
+    StateHasChanged();
+  }
+
+  private async Task KeepDeviceAsync()
+  {
+    await AccountSync.ResolveKeepDeviceAsync(CancellationToken.None);
+    StateHasChanged();
+  }
+
+  private async Task KeepAccountAsync()
+  {
+    await AccountSync.ResolveKeepAccountAsync(CancellationToken.None);
+    StateHasChanged();
+  }
+
+  /// <inheritdoc />
+  public void Dispose()
+  {
+    SettingsPanel.Changed -= OnSettingsChanged;
+    AccountSession.Changed -= OnAccountChanged;
+    Conflict.Changed -= OnAccountChanged;
+    Navigation.LocationChanged -= OnLocationChanged;
+  }
+}

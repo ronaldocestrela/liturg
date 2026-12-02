@@ -1,8 +1,9 @@
 @page "/tercos/{Tipo}"
-@layout AppShellLayout
 @rendermode @(new InteractiveWebAssemblyRenderMode(prerender: false))
 
-<RosaryPlayerPageView Tipo="@Tipo" />
+<AppShell>
+    <RosaryPlayerPageView Tipo="@Tipo" />
+</AppShell>
 
 @code {
   [Parameter]

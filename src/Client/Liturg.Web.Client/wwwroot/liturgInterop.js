@@ -4,6 +4,13 @@ window.liturgStorage = {
   removeItem: key => localStorage.removeItem(key)
 };
 
+window.liturgTheme = {
+  prefersDark: () =>
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches
+};
+
 window.liturgShare = {
   share: async (title, text) => {
     if (navigator.share) {

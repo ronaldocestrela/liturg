@@ -1,0 +1,89 @@
+@namespace Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Theme
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+
+@if (AppearanceContext?.IsAvailable == true)
+{
+    <button type="button"
+            class="@ButtonClass"
+            aria-label="@_ariaLabel"
+            @onclick="ToggleAsync">
+        <LiturgIcon Name="@_icon" Size="22" />
+    </button>
+}
+
+@code {
+  /// <summary>
+  /// Contexto de aparência fornecido pelo layout do app.
+  /// </summary>
+  [CascadingParameter]
+  public LiturgAppearanceContext? AppearanceContext { get; set; }
+
+  /// <summary>
+  /// Estilo do botão: <c>hero</c> sobre imagem ou <c>surface</c> na barra da tela.
+  /// </summary>
+  [Parameter]
+  public string Variant { get; set; } = "hero";
+
+  private bool _systemPrefersDark;
+
+  private LiturgIconKind _icon => AppearanceContext is null
+    ? LiturgIconKind.DarkMode
+    : AppearanceToggle.IsEffectivelyDark(AppearanceContext.Appearance, _systemPrefersDark)
+      ? LiturgIconKind.LightMode
+      : LiturgIconKind.DarkMode;
+
+  private string _ariaLabel => AppearanceContext is null
+    ? "Ativar modo escuro"
+    : AppearanceToggle.AriaLabel(AppearanceContext.Appearance, _systemPrefersDark);
+
+  private string ButtonClass => Variant.Equals("surface", StringComparison.OrdinalIgnoreCase)
+    ? "icon-btn-surface"
+    : "icon-btn-hero";
+
+  /// <inheritdoc />
+  protected override async Task OnInitializedAsync()
+  {
+    if (AppearanceContext?.Appearance == LiturgAppearance.Sistema)
+    {
+      _systemPrefersDark = await TryGetSystemPrefersDarkAsync();
+    }
+  }
+
+  /// <inheritdoc />
+  protected override async Task OnParametersSetAsync()
+  {
+    if (AppearanceContext?.Appearance == LiturgAppearance.Sistema)
+    {
+      _systemPrefersDark = await TryGetSystemPrefersDarkAsync();
+    }
+  }
+
+  private async Task ToggleAsync()
+  {
+    if (AppearanceContext is null)
+    {
+      return;
+    }
+
+    var systemDark = AppearanceContext.Appearance == LiturgAppearance.Sistema
+      ? await TryGetSystemPrefersDarkAsync()
+      : _systemPrefersDark;
+
+    var next = AppearanceToggle.Next(AppearanceContext.Appearance, systemDark);
+    await AppearanceContext.OnAppearanceSelected.InvokeAsync(next);
+  }
+
+  private async Task<bool> TryGetSystemPrefersDarkAsync()
+  {
+    try
+    {
+      return await JS.InvokeAsync<bool>("liturgTheme.prefersDark");
+    }
+    catch
+    {
+      return false;
+    }
+  }
+}

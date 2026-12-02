@@ -1,8 +1,9 @@
 @page "/oracoes/{Id}"
-@layout AppShellLayout
 @rendermode @(new InteractiveWebAssemblyRenderMode(prerender: false))
 
-<PrayerDetailPageView Id="@Id" />
+<AppShell>
+    <PrayerDetailPageView Id="@Id" />
+</AppShell>
 
 @code {
   [Parameter]
