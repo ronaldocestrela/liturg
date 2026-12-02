@@ -14,6 +14,28 @@
   font-display: swap;
 }
 
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+body:has(.liturg-aparencia-pergaminho),
+body:has(.liturg-aparencia-sistema) {
+  background: #FAF6EE;
+}
+
+body:has(.liturg-aparencia-vigilia) {
+  background: #14110F;
+}
+
+@media (prefers-color-scheme: dark) {
+  body:has(.liturg-aparencia-sistema) {
+    background: #14110F;
+  }
+}
+
 /* Tokens Pergaminho / Vigília alinhados ao protótipo Compose */
 .liturg-theme-root,
 .liturg-aparencia-sistema,
