@@ -37,4 +37,40 @@ public sealed class LiturgWebHostTests : IClassFixture<WebApplicationFactory<Lit
     var response = await _client.GetAsync("/service-worker.js");
     Assert.Equal(HttpStatusCode.OK, response.StatusCode);
   }
+
+  /// <summary>
+  /// Interop JavaScript do cliente WASM é servido na raiz estática.
+  /// </summary>
+  [Fact]
+  public async Task Liturg_interop_script_is_served()
+  {
+    var response = await _client.GetAsync("/liturgInterop.js");
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    var body = await response.Content.ReadAsStringAsync();
+    Assert.Contains("liturgStorage", body);
+  }
+
+  /// <summary>
+  /// Tela inicial responde com HTML do app Blazor.
+  /// </summary>
+  [Fact]
+  public async Task Home_page_returns_blazor_shell()
+  {
+    var response = await _client.GetAsync("/");
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    var body = await response.Content.ReadAsStringAsync();
+    Assert.Contains("blazor.web", body);
+  }
+
+  /// <summary>
+  /// Rota da liturgia responde com HTML do app Blazor.
+  /// </summary>
+  [Fact]
+  public async Task Liturgy_page_returns_blazor_shell()
+  {
+    var response = await _client.GetAsync("/liturgia");
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    var body = await response.Content.ReadAsStringAsync();
+    Assert.Contains("blazor.web", body);
+  }
 }

@@ -45,9 +45,20 @@ public sealed class WebAccountSessionStore(IJSRuntime js) : IAccountSessionStore
       DisplayName = dto.DisplayName;
       AccessToken = dto.AccessToken;
     }
-    catch
+    catch (InvalidOperationException)
     {
-      await ClearAsync();
+      // localStorage indisponível (prerender / renderização estática no servidor).
+    }
+    catch (Exception)
+    {
+      try
+      {
+        await ClearAsync();
+      }
+      catch (InvalidOperationException)
+      {
+        // Armazenamento indisponível; estado em memória já foi limpo em ClearAsync.
+      }
     }
   }
 
