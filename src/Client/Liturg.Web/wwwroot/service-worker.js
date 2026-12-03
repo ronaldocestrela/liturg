@@ -32,11 +32,14 @@ function shouldIntercept(url, request) {
 }
 
 function putInCache(request, response) {
-  if (!response.ok || response.type !== 'basic') {
+  if (!response.ok || response.type !== 'basic' || response.bodyUsed) {
     return;
   }
 
-  caches.open(CACHE).then(cache => cache.put(request, response.clone()));
+  // O corpo só pode ser lido uma vez. Clona agora: respondWith consome
+  // a resposta original enquanto caches.open ainda não resolveu.
+  const copy = response.clone();
+  caches.open(CACHE).then(cache => cache.put(request, copy)).catch(() => {});
 }
 
 self.addEventListener('fetch', event => {
