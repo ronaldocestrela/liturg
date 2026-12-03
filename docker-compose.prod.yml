@@ -1,0 +1,108 @@
+# Produção do LITURG: SQL Server, API e site.
+# Nenhum segredo fica neste arquivo. Copie .env.example para .env e preencha.
+#
+#   docker compose --env-file .env -f docker-compose.prod.yml up -d --build
+#
+# O SQL não publica porta. A API escuta em HTTP dentro da rede do Compose;
+# o TLS fica no proxy da frente. WEB_PUBLIC_URL e API_PUBLIC_BASE_URL são as
+# URLs que o navegador usa.
+
+name: liturg-prod
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: liturg-prod-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: ${MSSQL_PID:-Express}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Defina MSSQL_SA_PASSWORD no .env}
+    volumes:
+      - liturg-prod-sql-data:/var/opt/mssql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q \"SELECT 1\" || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    stop_grace_period: 60s
+    restart: unless-stopped
+    logging: *default-logging
+
+  api:
+    build:
+      context: .
+      dockerfile: src/Host/Liturg.ApiHost/Dockerfile
+    image: liturg-api:prod
+    container_name: liturg-prod-api
+    init: true
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      ConnectionStrings__Liturg: "Server=${MSSQL_SERVER:?Defina MSSQL_SERVER no .env},${MSSQL_PORT:?Defina MSSQL_PORT no .env};Database=${MSSQL_DATABASE:-Liturg};User Id=sa;Password=${MSSQL_SA_PASSWORD:?Defina MSSQL_SA_PASSWORD no .env};TrustServerCertificate=True;Encrypt=True"
+      Account__Jwt__SigningKey: ${JWT_SIGNING_KEY:?Defina JWT_SIGNING_KEY no .env}
+      Cors__AllowedOrigins__0: ${WEB_PUBLIC_URL:?Defina WEB_PUBLIC_URL no .env}
+      Account__External__Google__Enabled: ${GOOGLE_AUTH_ENABLED:-false}
+      Account__External__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Account__External__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Account__External__Microsoft__Enabled: ${MICROSOFT_AUTH_ENABLED:-false}
+      Account__External__Microsoft__ClientId: ${MICROSOFT_CLIENT_ID:-}
+      Account__External__Microsoft__ClientSecret: ${MICROSOFT_CLIENT_SECRET:-}
+      Account__External__Apple__Enabled: ${APPLE_AUTH_ENABLED:-false}
+      Account__External__Apple__ClientId: ${APPLE_CLIENT_ID:-}
+      Account__External__Apple__ClientSecret: ${APPLE_CLIENT_SECRET:-}
+    ports:
+      - "${API_BIND_ADDRESS:-0.0.0.0}:${API_HTTP_PORT:-8081}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 40s
+    restart: unless-stopped
+    logging: *default-logging
+
+  web:
+    build:
+      context: .
+      dockerfile: src/Client/Liturg.Web/Dockerfile
+      args:
+        API_PUBLIC_BASE_URL: ${API_PUBLIC_BASE_URL:?Defina API_PUBLIC_BASE_URL no .env}
+    image: liturg-web:prod
+    container_name: liturg-prod-web
+    init: true
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Api__BaseUrl: http://api:8080
+    ports:
+      - "${WEB_BIND_ADDRESS:-0.0.0.0}:${WEB_HTTP_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/appsettings.json"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+    restart: unless-stopped
+    logging: *default-logging
+
+volumes:
+  liturg-prod-sql-data:
