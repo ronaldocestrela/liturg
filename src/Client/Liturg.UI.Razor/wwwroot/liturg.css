@@ -355,21 +355,37 @@ body:has(.liturg-aparencia-vigilia) {
 
 .liturgy-tabs {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
   margin-bottom: 12px;
+  margin-inline: -16px;
+  padding-inline: 16px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.liturgy-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .liturgy-tab {
+  flex: 0 0 auto;
+  white-space: nowrap;
   padding: 8px 14px;
   border-radius: var(--liturg-radius-md);
   border: 1px solid var(--liturg-border);
   font-size: 14px;
+  cursor: pointer;
+  font: inherit;
+  background: var(--liturg-surface-low);
+  color: var(--liturg-text);
 }
 
-.liturgy-tab-selected {
+.liturgy-tab.liturgy-tab-selected {
   background: var(--liturg-primary);
-  border-color: var(--liturg-primary);
+  border: 1px solid var(--liturg-primary);
   color: var(--liturg-on-primary);
 }
 
@@ -416,22 +432,38 @@ body:has(.liturg-aparencia-vigilia) {
 
 .filter-chip-bar {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
   margin-bottom: 12px;
+  margin-inline: -16px;
+  padding-inline: 16px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.filter-chip-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .filter-chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
   padding: 8px 14px;
   border-radius: var(--liturg-radius-xl);
   border: 1px solid var(--liturg-border);
   font-size: 13px;
+  cursor: pointer;
+  font: inherit;
+  background: var(--liturg-surface-low);
+  color: var(--liturg-text);
 }
 
-.filter-chip-selected {
+.filter-chip.filter-chip-selected {
   background: var(--liturg-primary);
-  color: #FFFDF9;
-  border-color: var(--liturg-primary);
+  border: 1px solid var(--liturg-primary);
+  color: var(--liturg-on-primary);
 }
 
 .empty-state {
@@ -717,23 +749,9 @@ body:has(.liturg-aparencia-vigilia) {
   background: var(--liturg-surface-elevated);
 }
 
-.filter-chip {
-  cursor: pointer;
-  border: 1px solid var(--liturg-border);
-  background: transparent;
-  font: inherit;
-}
-
 .settings-chip {
   cursor: pointer;
   border: 1px solid var(--liturg-border);
-  background: transparent;
-  font: inherit;
-}
-
-.liturgy-tab {
-  cursor: pointer;
-  border: none;
   background: transparent;
   font: inherit;
 }
