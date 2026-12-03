@@ -9,6 +9,7 @@
 @inject AccountSyncService AccountSync
 @inject IAccountConflictState Conflict
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 @implements IDisposable
 
 <CascadingValue Value="@AppearanceContext" IsFixed="false">
@@ -42,9 +43,12 @@
                                    SelectedAppearance="@Preferences.Appearance"
                                    ShowHapticsToggle="Haptics.IsSupported"
                                    HapticsEnabled="@Preferences.HapticsEnabled"
+                                   ShowCookieSettings="@(_cookieChoice is not null)"
+                                   CookieSummary="@CookieSummary"
                                    OnScaleSelected="OnScaleSelected"
                                    OnAppearanceSelected="OnAppearanceSelected"
-                                   OnHapticsToggled="OnHapticsToggled" />
+                                   OnHapticsToggled="OnHapticsToggled"
+                                   OnCookieSettingsRequested="OpenCookieChoicesAsync" />
                     <button type="button" class="settings-close-btn" @onclick="SettingsPanel.Close">Fechar</button>
                 </div>
             </div>
@@ -55,6 +59,14 @@
 
 @code {
   private string? _accountError;
+  private string? _cookieChoice;
+
+  private string CookieSummary => _cookieChoice switch
+  {
+    "analytics" => "Análise permitida neste navegador.",
+    "necessary" => "Apenas os cookies necessários. A análise está desligada.",
+    _ => string.Empty
+  };
 
   /// <summary>
   /// Conteúdo da tela dentro do tema e da navegação.
@@ -84,9 +96,49 @@
     Navigation.LocationChanged += OnLocationChanged;
   }
 
+  /// <inheritdoc />
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender)
+      await RefreshCookieChoiceAsync();
+  }
+
   private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
 
-  private void OnSettingsChanged() => InvokeAsync(StateHasChanged);
+  private void OnSettingsChanged() => InvokeAsync(async () =>
+  {
+    if (SettingsPanel.IsOpen)
+      await RefreshCookieChoiceAsync();
+    StateHasChanged();
+  });
+
+  private async Task RefreshCookieChoiceAsync()
+  {
+    try
+    {
+      var choice = await JS.InvokeAsync<string>("liturgCookies.current");
+      _cookieChoice = choice is "necessary" or "analytics" ? choice : null;
+    }
+    catch (JSException)
+    {
+      _cookieChoice = null;
+    }
+  }
+
+  private async Task OpenCookieChoicesAsync()
+  {
+    try
+    {
+      await JS.InvokeVoidAsync("liturgCookies.open");
+    }
+    catch (JSException)
+    {
+      return;
+    }
+
+    _cookieChoice = null;
+    SettingsPanel.Close();
+  }
 
   private void OnAccountChanged() => InvokeAsync(StateHasChanged);
 

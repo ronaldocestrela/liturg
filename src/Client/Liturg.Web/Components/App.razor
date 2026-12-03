@@ -2,11 +2,25 @@
 <html lang="pt-BR">
 
 <head>
-    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-WQMGTBPX"></script>
     <script>
-        window.dataLayer = window.dataLayer || [];
-        function gtag(){dataLayer.push(arguments);}
-        gtag('js', new Date());
+        (function () {
+            var consent = "";
+            try { consent = localStorage.getItem("liturg.cookieConsent") || ""; } catch (e) {}
+            document.documentElement.dataset.cookieConsent = consent === "analytics" || consent === "necessary" ? consent : "pending";
+            window.liturgCookies = {
+                current: function () { return document.documentElement.dataset.cookieConsent || "pending"; },
+                open: function () { document.documentElement.dataset.cookieConsent = "pending"; }
+            };
+            if (consent !== "analytics" || window.__liturgAnalytics) return;
+            window.__liturgAnalytics = true;
+            window.dataLayer = window.dataLayer || [];
+            window.gtag = function () { dataLayer.push(arguments); };
+            gtag("js", new Date());
+            var script = document.createElement("script");
+            script.async = true;
+            script.src = "https://www.googletagmanager.com/gtm.js?id=GTM-WQMGTBPX";
+            document.head.appendChild(script);
+        })();
     </script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -22,10 +36,24 @@
 </head>
 
 <body>
+    <div id="cookie-notice" class="cookie-notice" role="dialog" aria-labelledby="cookie-notice-title">
+        <p id="cookie-notice-title" class="cookie-notice-title">Cookies neste navegador</p>
+        <p class="cookie-notice-text">
+            O Liturg salva aqui apenas o que é necessário para funcionar: aparência, tamanho do texto, favoritos, progresso do terço e a sessão da conta. Pela LGPD, esses cookies não pedem consentimento.
+        </p>
+        <p class="cookie-notice-text">
+            Cookies de análise (Google Analytics) só são gravados se você permitir. Sem eles, o site continua igual. Dá para mudar essa escolha em Ajustes.
+        </p>
+        <div class="cookie-notice-actions">
+            <button type="button" id="cookie-necessary" class="cookie-notice-btn cookie-notice-btn-quiet">Apenas os necessários</button>
+            <button type="button" id="cookie-analytics" class="cookie-notice-btn cookie-notice-btn-primary">Permitir análise</button>
+        </div>
+    </div>
     <Routes />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="@Assets["liturgInterop.js"]"></script>
     <script src="register-service-worker.js"></script>
+    <script src="cookie-notice.js"></script>
 </body>
 
 </html>

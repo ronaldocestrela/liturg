@@ -41,6 +41,12 @@
             </button>
         </div>
     }
+    @if (ShowCookieSettings)
+    {
+        <p class="settings-label">Cookies</p>
+        <p class="settings-hint">@CookieSummary</p>
+        <button type="button" class="settings-chip" @onclick="OnCookieSettingsRequested">Alterar escolha</button>
+    }
 </section>
 
 @code {
@@ -73,6 +79,24 @@
 
   [Parameter]
   public EventCallback<bool> OnHapticsToggled { get; set; }
+
+  /// <summary>
+  /// Exibe a escolha de cookies já salva no navegador.
+  /// </summary>
+  [Parameter]
+  public bool ShowCookieSettings { get; set; }
+
+  /// <summary>
+  /// Texto da escolha atual.
+  /// </summary>
+  [Parameter]
+  public string? CookieSummary { get; set; }
+
+  /// <summary>
+  /// Pedido para reabrir o aviso de cookies.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnCookieSettingsRequested { get; set; }
 
   private Task ToggleHapticsAsync() => OnHapticsToggled.InvokeAsync(!HapticsEnabled);
 
