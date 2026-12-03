@@ -18,8 +18,12 @@ public static class AccountEndpoints
   /// </summary>
   public static IEndpointRouteBuilder MapAccountEndpoints(this IEndpointRouteBuilder endpoints)
   {
-    endpoints.MapPost(
-        "/conta/cadastro",
+    var conta = endpoints
+      .MapGroup("/conta")
+      .AddEndpointFilter(AccountNoStoreEndpointFilter.InvokeAsync);
+
+    conta.MapPost(
+        "/cadastro",
         async (RegisterRequest body, RegisterAccount useCase, CancellationToken ct) =>
         {
           var result = await useCase.ExecuteAsync(body.Email, body.Password, body.DisplayName, ct);
@@ -34,8 +38,8 @@ public static class AccountEndpoints
       .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
       .RequireRateLimiting("credencial");
 
-    endpoints.MapPost(
-        "/conta/entrar",
+    conta.MapPost(
+        "/entrar",
         async (SignInRequest body, SignInWithPassword useCase, CancellationToken ct) =>
         {
           var result = await useCase.ExecuteAsync(body.Email, body.Password, ct);
@@ -47,8 +51,8 @@ public static class AccountEndpoints
       .ProducesProblem(StatusCodes.Status400BadRequest)
       .RequireRateLimiting("credencial");
 
-    endpoints.MapPost(
-        "/conta/atualizar-token",
+    conta.MapPost(
+        "/atualizar-token",
         async (RefreshRequest body, RefreshSession useCase, CancellationToken ct) =>
         {
           var result = await useCase.ExecuteAsync(body.RefreshToken, ct);
@@ -60,8 +64,8 @@ public static class AccountEndpoints
       .ProducesProblem(StatusCodes.Status400BadRequest)
       .RequireRateLimiting("credencial");
 
-    endpoints.MapPost(
-        "/conta/entrar/{provedor}",
+    conta.MapPost(
+        "/entrar/{provedor}",
         async (
           string provedor,
           ExternalSignInRequest body,
@@ -83,10 +87,10 @@ public static class AccountEndpoints
       .ProducesProblem(StatusCodes.Status400BadRequest)
       .RequireRateLimiting("credencial");
 
-    var auth = endpoints.MapGroup("").RequireAuthorization().RequireRateLimiting("autenticado");
+    var auth = conta.MapGroup("").RequireAuthorization().RequireRateLimiting("autenticado");
 
     auth.MapPost(
-        "/conta/sair",
+        "/sair",
         async (RefreshRequest body, SignOutAccount useCase, CancellationToken ct) =>
         {
           var result = await useCase.ExecuteAsync(body.RefreshToken, ct);
@@ -97,7 +101,7 @@ public static class AccountEndpoints
       .Produces(StatusCodes.Status204NoContent);
 
     auth.MapPost(
-        "/conta/senha",
+        "/senha",
         async (
           SetPasswordRequest body,
           HttpContext http,
@@ -119,7 +123,7 @@ public static class AccountEndpoints
       .ProducesProblem(StatusCodes.Status400BadRequest);
 
     auth.MapGet(
-        "/conta/favoritos",
+        "/favoritos",
         async (HttpContext http, GetFavorites useCase, CancellationToken ct) =>
         {
           var userId = RequireUser(http);
@@ -136,7 +140,7 @@ public static class AccountEndpoints
       .Produces<FavoritesResponse>(StatusCodes.Status200OK);
 
     auth.MapPut(
-        "/conta/favoritos",
+        "/favoritos",
         async (FavoritesPutRequest body, HttpContext http, PutFavorites useCase, CancellationToken ct) =>
         {
           var userId = RequireUser(http);
@@ -154,7 +158,7 @@ public static class AccountEndpoints
       .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
     auth.MapGet(
-        "/conta/preferencias",
+        "/preferencias",
         async (HttpContext http, GetPreferences useCase, CancellationToken ct) =>
         {
           var userId = RequireUser(http);
@@ -171,7 +175,7 @@ public static class AccountEndpoints
       .Produces<PreferencesResponse>(StatusCodes.Status200OK);
 
     auth.MapPut(
-        "/conta/preferencias",
+        "/preferencias",
         async (PreferencesPutRequest body, HttpContext http, PutPreferences useCase, CancellationToken ct) =>
         {
           var userId = RequireUser(http);
@@ -196,7 +200,7 @@ public static class AccountEndpoints
       .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
     auth.MapGet(
-        "/conta/terco/{tipo}/{conjunto}/progresso",
+        "/terco/{tipo}/{conjunto}/progresso",
         async (
           string tipo,
           string conjunto,
@@ -218,7 +222,7 @@ public static class AccountEndpoints
       .Produces<RosaryProgressResponse>(StatusCodes.Status200OK);
 
     auth.MapPut(
-        "/conta/terco/{tipo}/{conjunto}/progresso",
+        "/terco/{tipo}/{conjunto}/progresso",
         async (
           string tipo,
           string conjunto,
@@ -249,7 +253,7 @@ public static class AccountEndpoints
       .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
     auth.MapGet(
-        "/conta/terco/conclusoes",
+        "/terco/conclusoes",
         async (HttpContext http, GetCompletions useCase, CancellationToken ct) =>
         {
           var userId = RequireUser(http);
@@ -266,7 +270,7 @@ public static class AccountEndpoints
       .Produces<CompletionsResponse>(StatusCodes.Status200OK);
 
     auth.MapPost(
-        "/conta/terco/conclusoes",
+        "/terco/conclusoes",
         async (CompletionsPostRequest body, HttpContext http, AppendCompletions useCase, CancellationToken ct) =>
         {
           var userId = RequireUser(http);
