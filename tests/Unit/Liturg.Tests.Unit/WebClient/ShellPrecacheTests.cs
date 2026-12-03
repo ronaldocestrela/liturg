@@ -41,6 +41,11 @@ public sealed class ShellPrecacheTests
           "Route": "liturgia/data.json",
           "Selectors": [],
           "EndpointProperties": []
+        },
+        {
+          "Route": "_content/Liturg.UI.Razor/herois/liturgia.avif",
+          "Selectors": [],
+          "EndpointProperties": []
         }
       ]
     }
@@ -58,7 +63,8 @@ public sealed class ShellPrecacheTests
     Assert.Contains("/_content/Liturg.UI.Razor/fonts/plus_jakarta_sans.ttf", manifest.Urls);
     Assert.DoesNotContain(manifest.Urls, u => u.Contains(".gz", StringComparison.Ordinal));
     Assert.DoesNotContain(manifest.Urls, u => u.Contains(".wasm", StringComparison.Ordinal));
-    Assert.DoesNotContain(manifest.Urls, u => u.Contains("liturgia", StringComparison.Ordinal));
+    Assert.DoesNotContain(manifest.Urls, u => u.StartsWith("/liturgia", StringComparison.Ordinal));
+    Assert.Contains("/_content/Liturg.UI.Razor/herois/liturgia.avif", manifest.Urls);
     Assert.Contains("/", manifest.Urls);
   }
 
@@ -112,5 +118,6 @@ public sealed class ShellPrecacheTests
     Assert.Contains(manifest.Urls, u => u.Contains("blazor.web.", StringComparison.Ordinal) && u.EndsWith(".js", StringComparison.Ordinal));
     Assert.Contains(manifest.Urls, u => u.Contains("liturgInterop.", StringComparison.Ordinal) && u.EndsWith(".js", StringComparison.Ordinal));
     Assert.DoesNotContain(manifest.Urls, u => u.Equals("/service-worker.js", StringComparison.Ordinal));
+    Assert.Contains("/_content/Liturg.UI.Razor/herois/liturgia.avif", manifest.Urls);
   }
 }

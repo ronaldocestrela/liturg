@@ -34,7 +34,8 @@ public static class ShellPrecache
     "_content/Liturg.UI.Razor/fonts/plus_jakarta_sans.ttf",
     "_content/Liturg.UI.Razor/marca/icon-192.png",
     "_content/Liturg.UI.Razor/marca/icon-512.png",
-    "_content/Liturg.UI.Razor/marca/icon-maskable-512.png"
+    "_content/Liturg.UI.Razor/marca/icon-maskable-512.png",
+    "_content/Liturg.UI.Razor/herois/liturgia.avif"
   ];
 
   /// <summary>

@@ -152,4 +152,43 @@ public sealed class LiturgWebHostTests : IClassFixture<WebApplicationFactory<Lit
     var body = await response.Content.ReadAsStringAsync();
     Assert.Contains("blazor.web", body);
   }
+
+  /// <summary>
+  /// Primeira resposta HTML expõe shell estático antes do WASM (Fase 4), sem prerender.
+  /// </summary>
+  [Theory]
+  [InlineData("/")]
+  [InlineData("/liturgia")]
+  public async Task Navigation_serves_static_boot_shell_before_wasm(string path)
+  {
+    var response = await _client.GetAsync(path);
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    var body = await response.Content.ReadAsStringAsync();
+
+    Assert.Contains("id=\"liturg-boot\"", body, StringComparison.Ordinal);
+    Assert.Contains("Preparando a Liturgia do Dia", body, StringComparison.Ordinal);
+    Assert.Contains("#FAF6EE", body, StringComparison.Ordinal);
+    Assert.Contains("plus_jakarta_sans.ttf", body, StringComparison.Ordinal);
+    Assert.Contains("herois/liturgia.avif", body, StringComparison.Ordinal);
+    Assert.Contains("blazor.web", body, StringComparison.Ordinal);
+    Assert.DoesNotContain("screen-liturgy", body, StringComparison.Ordinal);
+    Assert.DoesNotContain("class=\"app-shell", body, StringComparison.Ordinal);
+
+    var manualPreloads = CountManualPreloadLinks(body);
+    Assert.Equal(2, manualPreloads);
+  }
+
+  private static int CountManualPreloadLinks(string html)
+  {
+    const string needle = "rel=\"preload\"";
+    var count = 0;
+    var index = 0;
+    while ((index = html.IndexOf(needle, index, StringComparison.Ordinal)) >= 0)
+    {
+      count++;
+      index += needle.Length;
+    }
+
+    return count;
+  }
 }
