@@ -252,9 +252,26 @@ body:has(.liturg-aparencia-vigilia) {
   min-height: 220px;
   border-radius: var(--liturg-radius-lg);
   overflow: hidden;
-  background-size: cover;
-  background-position: center;
   margin-bottom: 16px;
+}
+
+.hero-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  margin: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hero-cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
 }
 
 .screen-liturgy > .hero-banner,
@@ -266,23 +283,21 @@ body:has(.liturg-aparencia-vigilia) {
 }
 
 .hero-banner-liturgia {
-  background-image: url("herois/liturgia.jpg");
   min-height: 308px;
 }
 
 .hero-banner-tercos {
-  background-image: url("herois/tercos.jpg");
   min-height: 296px;
 }
 
 .hero-banner-oracoes {
-  background-image: url("herois/oracoes.jpg");
   min-height: 232px;
 }
 
 .hero-veil {
   position: absolute;
   inset: 0;
+  z-index: 1;
 }
 
 .hero-banner-liturgia .hero-veil {

@@ -1,0 +1,21 @@
+@namespace Liturg.UI.Razor.Components
+
+<picture class="hero-cover" aria-hidden="true">
+    <source type="image/avif" srcset="@($"{ContentBase}/herois/{Variant}.avif")" />
+    <source type="image/webp" srcset="@($"{ContentBase}/herois/{Variant}.webp")" />
+    <img src="@($"{ContentBase}/herois/{Variant}.webp")"
+         alt=""
+         width="800"
+         height="446"
+         decoding="async" />
+</picture>
+
+@code {
+  private const string ContentBase = "_content/Liturg.UI.Razor";
+
+  /// <summary>
+  /// Variante do herói (liturgia, tercos, oracoes).
+  /// </summary>
+  [Parameter, EditorRequired]
+  public string Variant { get; set; } = "liturgia";
+}

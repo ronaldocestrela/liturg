@@ -29,6 +29,26 @@ public sealed class LiturgWebHostTests : IClassFixture<WebApplicationFactory<Lit
   }
 
   /// <summary>
+  /// Ícones PWA em PNG leves (Fase 1), sem JPEG de logo grande.
+  /// </summary>
+  [Fact]
+  public async Task Manifest_declara_icones_png_192_512_e_maskable()
+  {
+    var response = await _client.GetAsync("/manifest.webmanifest");
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    var body = await response.Content.ReadAsStringAsync();
+
+    Assert.DoesNotContain("logo.jpg", body, StringComparison.Ordinal);
+    Assert.Contains("icon-192.png", body, StringComparison.Ordinal);
+    Assert.Contains("icon-512.png", body, StringComparison.Ordinal);
+    Assert.Contains("icon-maskable-512.png", body, StringComparison.Ordinal);
+    Assert.Contains("\"sizes\": \"192x192\"", body, StringComparison.Ordinal);
+    Assert.Contains("\"sizes\": \"512x512\"", body, StringComparison.Ordinal);
+    Assert.Contains("\"type\": \"image/png\"", body, StringComparison.Ordinal);
+    Assert.Contains("\"purpose\": \"maskable\"", body, StringComparison.Ordinal);
+  }
+
+  /// <summary>
   /// Service worker é servido.
   /// </summary>
   [Fact]
