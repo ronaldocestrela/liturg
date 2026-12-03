@@ -14,6 +14,27 @@ namespace Liturg.Client.Shared.Services;
 public sealed class LiturgContentService(LiturgApiClient api, ILiturgyDayCache cache)
 {
   /// <summary>
+  /// Lê o cache ao vivo sem chamar a API (para pintura imediata no cliente).
+  /// </summary>
+  public async Task<LiturgyLoadResult?> TryReadLiveAsync(
+    DateOnly date,
+    string selectedTabId,
+    bool isSelectedDateToday,
+    CancellationToken cancellationToken)
+  {
+    var cached = await cache.TryGetLiveAsync(date, cancellationToken);
+    if (cached is null)
+    {
+      return null;
+    }
+
+    return new LiturgyLoadResult(
+      Source: cached,
+      Screen: LiturgyUiMapper.FromJson(cached, selectedTabId, isSelectedDateToday),
+      FromApi: false);
+  }
+
+  /// <summary>
   /// Liturgia para uma data: API primeiro, cache ao vivo, depois catálogo.
   /// </summary>
   public async Task<LiturgyLoadResult> GetLiturgyAsync(
