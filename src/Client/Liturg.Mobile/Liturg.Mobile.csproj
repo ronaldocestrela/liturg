@@ -51,7 +51,7 @@
 
     <ItemGroup>
         <!-- App Icon -->
-        <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#5A1422" />
+        <MauiIcon Include="Resources\AppIcon\appicon.png" Color="#3F1018" />
 
         <!-- Splash Screen -->
         <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#5A1422" BaseSize="128,128" />

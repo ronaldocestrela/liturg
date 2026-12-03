@@ -88,51 +88,70 @@ def export_heroes(hero_dir: Path) -> None:
         print(f"Herói {name}: webp={webp_path.stat().st_size} avif={avif_path.stat().st_size}")
 
 
-def save_png_under_budget(img: Image.Image, path: Path) -> None:
-  # Paleta agressiva: ícone PWA precisa caber em ~50 KB, não fidelidade fotográfica.
-    for colors in (256, 128, 64, 32, 16, 8):
-        quantized = img.quantize(colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
-        quantized.save(path, "PNG", optimize=True, compress_level=9)
+def logo_source_path() -> Path:
+    branded = repo_root() / "tools/ExportPwaAssets/sources/logo.jpg"
+    if branded.is_file():
+        return branded
+    legacy = repo_root() / "first_version/app/src/main/res/drawable/ic_oremus_logo.jpg"
+    if legacy.is_file():
+        return legacy
+    raise FileNotFoundError(f"Fonte do logo ausente: {branded}")
+
+
+def load_logo() -> Image.Image:
+    return Image.open(logo_source_path()).convert("RGB")
+
+
+def save_brand_png(source: Image.Image, path: Path, size: int) -> None:
+    """PNG quadrado da marca. 192 cabe em RGB; 512 usa paleta para ficar sob 50 KB."""
+    square = source.resize((size, size), Image.Resampling.LANCZOS)
+    if size <= 192:
+        square.save(path, "PNG", optimize=True, compress_level=9)
         if path.stat().st_size <= MAX_ICON_BYTES:
             return
-    print(f"Aviso: {path} = {path.stat().st_size} bytes (meta {MAX_ICON_BYTES})")
-
-
-def save_square_png(source: Image.Image, path: Path, size: int) -> None:
-    sq = source.resize((size, size), Image.Resampling.LANCZOS)
-    save_png_under_budget(sq, path)
-
-
-def save_maskable_from_icon(icon: Image.Image, path: Path, size: int) -> None:
-    inset = int(round(size * 0.12))
-    art = size - inset * 2
-    scaled = icon.resize((art, art), Image.Resampling.LANCZOS)
-    canvas = Image.new("RGB", (size, size), (0x5A, 0x14, 0x22))
-    canvas.paste(scaled, (inset, inset))
-    # Fundo plano: paleta mínima costuma bastar.
-    quantized = canvas.quantize(colors=16, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    quantized = square.quantize(colors=128, method=Image.Quantize.MAXCOVERAGE, dither=Image.Dither.NONE)
     quantized.save(path, "PNG", optimize=True, compress_level=9)
     if path.stat().st_size > MAX_ICON_BYTES:
         print(f"Aviso: {path} = {path.stat().st_size} bytes (meta {MAX_ICON_BYTES})")
 
 
 def export_icons(marca_dir: Path) -> None:
-    logo_path = marca_dir / "logo.jpg"
-    if not logo_path.is_file():
-        logo_path = repo_root() / "first_version/app/src/main/res/drawable/ic_oremus_logo.jpg"
-    logo = Image.open(logo_path).convert("RGB")
-    path192 = marca_dir / "icon-192.png"
-    save_square_png(logo, path192, 192)
-    icon192 = Image.open(path192)
-    upscaled = icon192.resize((512, 512), Image.Resampling.LANCZOS)
-    save_png_under_budget(upscaled, marca_dir / "icon-512.png")
-    save_maskable_from_icon(icon192.resize((512, 512), Image.Resampling.LANCZOS), marca_dir / "icon-maskable-512.png", 512)
+    # A arte já tem margem bordô dentro da zona segura de ícone circular.
+    logo = load_logo()
+    save_brand_png(logo, marca_dir / "icon-192.png", 192)
+    save_brand_png(logo, marca_dir / "icon-512.png", 512)
+    save_brand_png(logo, marca_dir / "icon-maskable-512.png", 512)
+    for name in ("icon-192.png", "icon-512.png", "icon-maskable-512.png"):
+        path = marca_dir / name
+        print(f"Ícone {name}: {path.stat().st_size} bytes")
+
+
+def export_favicons(web_wwwroot: Path) -> None:
+    logo = load_logo()
+    ico_path = web_wwwroot / "favicon.ico"
+    logo.save(ico_path, format="ICO", sizes=[(16, 16), (32, 32), (48, 48)])
+    png_path = web_wwwroot / "favicon-32.png"
+    logo.resize((32, 32), Image.Resampling.LANCZOS).save(png_path, "PNG", optimize=True, compress_level=9)
+    print(f"Favicon ico={ico_path.stat().st_size} png={png_path.stat().st_size}")
+
+
+def export_maui_icon(icon_path: Path) -> None:
+    logo = load_logo()
+    icon_path.parent.mkdir(parents=True, exist_ok=True)
+    logo.save(icon_path, "PNG", optimize=True, compress_level=9)
+    if icon_path.stat().st_size > 400 * 1024:
+        quantized = logo.quantize(colors=128, method=Image.Quantize.MAXCOVERAGE, dither=Image.Dither.NONE)
+        quantized.save(icon_path, "PNG", optimize=True, compress_level=9)
+    print(f"Ícone MAUI: {icon_path.stat().st_size} bytes")
 
 
 def main() -> None:
-    wwwroot = repo_root() / "src/Client/Liturg.UI.Razor/wwwroot"
+    root = repo_root()
+    wwwroot = root / "src/Client/Liturg.UI.Razor/wwwroot"
     export_heroes(wwwroot / "herois")
     export_icons(wwwroot / "marca")
+    export_favicons(root / "src/Client/Liturg.Web/wwwroot")
+    export_maui_icon(root / "src/Client/Liturg.Mobile/Resources/AppIcon/appicon.png")
     print("Exportação concluída.")
 
 

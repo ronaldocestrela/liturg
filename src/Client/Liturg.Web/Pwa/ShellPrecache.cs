@@ -30,6 +30,7 @@ public static class ShellPrecache
   private static readonly string[] UnfingerprintedRoutes =
   [
     "manifest.webmanifest",
+    "favicon.ico",
     "cookie-notice.js",
     "register-service-worker.js",
     "_content/Liturg.UI.Razor/marca/icon-192.png",

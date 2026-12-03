@@ -49,6 +49,28 @@ public sealed class LiturgWebHostTests : IClassFixture<WebApplicationFactory<Lit
   }
 
   /// <summary>
+  /// Favicon da marca é servido na raiz e referenciado no HTML.
+  /// </summary>
+  [Fact]
+  public async Task Favicon_da_marca_e_servido()
+  {
+    var icon = await _client.GetAsync("/favicon.ico");
+    Assert.Equal(HttpStatusCode.OK, icon.StatusCode);
+    Assert.True(icon.Content.Headers.ContentLength > 0);
+    var mediaType = icon.Content.Headers.ContentType?.MediaType ?? string.Empty;
+    Assert.Contains("image", mediaType, StringComparison.OrdinalIgnoreCase);
+
+    var png = await _client.GetAsync("/favicon-32.png");
+    Assert.Equal(HttpStatusCode.OK, png.StatusCode);
+
+    var home = await _client.GetAsync("/");
+    var html = await home.Content.ReadAsStringAsync();
+    Assert.Contains("rel=\"icon\"", html, StringComparison.Ordinal);
+    Assert.Contains("favicon.ico", html, StringComparison.Ordinal);
+    Assert.Contains("marca/icon-512.png", html, StringComparison.Ordinal);
+  }
+
+  /// <summary>
   /// Service worker é servido.
   /// </summary>
   [Fact]
