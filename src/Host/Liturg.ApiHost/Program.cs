@@ -1,5 +1,7 @@
+using System.IO.Compression;
 using System.Threading.RateLimiting;
 using Liturg.ApiHost;
+using Microsoft.AspNetCore.ResponseCompression;
 using Liturg.Modules.Liturgy.Api;
 using Liturg.Modules.Liturgy.Infrastructure;
 using Liturg.Modules.Account.Api;
@@ -106,6 +108,21 @@ builder.Services.AddRateLimiter(options =>
     });
 });
 
+builder.Services.AddResponseCompression(options =>
+{
+  options.EnableForHttps = true;
+  options.Providers.Add<BrotliCompressionProvider>();
+  options.Providers.Add<GzipCompressionProvider>();
+  options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(
+    ["application/json", "application/problem+json"]);
+});
+
+builder.Services.Configure<BrotliCompressionProviderOptions>(options =>
+  options.Level = CompressionLevel.Fastest);
+
+builder.Services.Configure<GzipCompressionProviderOptions>(options =>
+  options.Level = CompressionLevel.Fastest);
+
 builder.Services.AddAccountAuthentication(builder.Configuration); // Liturg.ApiHost
 builder.Services.AddLiturgyInfrastructure(builder.Configuration);
 builder.Services.AddRosaryInfrastructure(builder.Configuration);
@@ -116,6 +133,7 @@ var app = builder.Build();
 
 await app.ApplyModuleMigrationsAsync();
 
+app.UseResponseCompression();
 app.UseCors("LiturgWeb");
 app.UseAuthentication();
 app.UseAuthorization();

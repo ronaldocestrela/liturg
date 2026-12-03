@@ -19,7 +19,7 @@ builder.Services.AddScoped(sp =>
 
 builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddScoped<LiturgApiClient>();
-builder.Services.AddSingleton<ILiturgyDayCache, NullLiturgyDayCache>();
+builder.Services.AddSingleton<ILiturgyDayCache, LocalStorageLiturgyDayCache>();
 builder.Services.AddScoped<LiturgContentService>();
 builder.Services.AddScoped<IUserPreferencesStore, UserPreferencesState>();
 builder.Services.AddScoped<IRosaryProgressStore, RosaryProgressStore>();

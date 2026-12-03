@@ -26,10 +26,50 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
     <ResourcePreloader />
+    <link rel="preload" href="@Assets["_content/Liturg.UI.Razor/fonts/plus_jakarta_sans.woff2"]" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/_content/Liturg.UI.Razor/herois/liturgia.avif" as="image" type="image/avif" />
+    <style>
+        #liturg-boot {
+            position: fixed;
+            inset: 0;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            margin: 0;
+            padding: 24px;
+            background: #FAF6EE;
+            color: #1F1A17;
+            font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+            text-align: center;
+        }
+
+        #liturg-boot img {
+            display: block;
+            border-radius: 18px;
+        }
+
+        #liturg-boot p {
+            margin: 0;
+            font-size: 1rem;
+            line-height: 1.45;
+            font-weight: 500;
+        }
+
+        body:has(.app-shell) #liturg-boot,
+        body:has(.liturg-host-page) #liturg-boot {
+            display: none;
+        }
+    </style>
     <link rel="stylesheet" href="@Assets["_content/Liturg.UI.Razor/liturg.css"]" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["Liturg.Web.styles.css"]" />
     <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="_content/Liturg.UI.Razor/marca/icon-192.png" />
     <meta name="theme-color" content="#5A1422" />
     <ImportMap />
     <HeadOutlet />
@@ -48,6 +88,10 @@
             <button type="button" id="cookie-necessary" class="cookie-notice-btn cookie-notice-btn-quiet">Apenas os necessários</button>
             <button type="button" id="cookie-analytics" class="cookie-notice-btn cookie-notice-btn-primary">Permitir análise</button>
         </div>
+    </div>
+    <div id="liturg-boot" role="status" aria-live="polite">
+        <img src="_content/Liturg.UI.Razor/marca/icon-512.png" alt="@ProductMark.Name" width="200" height="200" />
+        <p>Preparando a Liturgia do Dia…</p>
     </div>
     <Routes />
     <script src="@Assets["_framework/blazor.web.js"]"></script>

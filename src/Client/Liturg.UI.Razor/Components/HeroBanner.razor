@@ -1,6 +1,7 @@
 @namespace Liturg.UI.Razor.Components
 
 <div class="hero-banner hero-banner-@Variant" role="img" aria-label="@AriaLabel">
+    <HeroCover Variant="@Variant" />
     <div class="hero-veil" aria-hidden="true"></div>
     <div class="hero-copy">
         @if (!string.IsNullOrEmpty(Kicker))

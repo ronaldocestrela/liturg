@@ -23,6 +23,7 @@ public static class LiturgyEndpoints
           string data,
           string? atualizar,
           GetLiturgyByDate useCase,
+          HttpContext http,
           CancellationToken cancellationToken) =>
         {
           var dateResult = LiturgyDateParser.Parse(data);
@@ -42,13 +43,19 @@ public static class LiturgyEndpoints
             refreshResult.Value,
             cancellationToken);
 
+          http.Response.Headers.CacheControl = LiturgyHttpCache.ResolveCacheControl(
+            refreshResult.Value,
+            liturgy.Origin);
+
           return Results.Ok(LiturgyDayResponseMapping.FromDomain(liturgy));
         })
       .WithName("ObterLiturgiaPorData")
       .WithSummary("Obtém a liturgia de uma data")
       .WithDescription(
         "Consulta a API CNBB com timeout curto e usa o catálogo embutido em falha. " +
-        "O campo origin indica AoVivo ou CatalogoOffline.")
+        "O campo origin indica AoVivo ou CatalogoOffline. " +
+        "Cache HTTP: public, max-age=300 quando origin é AoVivo e atualizar não é true; " +
+        "no-store quando atualizar=true ou origin é CatalogoOffline.")
       .Produces<LiturgyDayResponse>(StatusCodes.Status200OK)
       .ProducesProblem(StatusCodes.Status400BadRequest)
       .RequireRateLimiting("anonimo");

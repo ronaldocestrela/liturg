@@ -1,5 +1,6 @@
 using System.Net;
 using Liturg.Client.Shared.Abstractions;
+using Liturg.Client.Shared.ApiContracts;
 using Liturg.Client.Shared.Services;
 using Liturg.UI.Razor.Models;
 using Microsoft.Extensions.Configuration;
@@ -68,6 +69,46 @@ public sealed class LiturgyContentServiceFallbackTests
   }
 
   /// <summary>
+  /// Leitura antecipada do cache não usa HTTP.
+  /// </summary>
+  [Fact]
+  public async Task TryReadLiveAsync_returns_cached_without_http()
+  {
+    var cache = new InMemoryLiturgyDayCache();
+    var json = JsonSample();
+    await cache.SaveLiveAsync(json, CancellationToken.None);
+
+    var callCount = 0;
+    var handler = new CountingHandler(() => Interlocked.Increment(ref callCount));
+    var service = CreateService(handler, cache);
+    var date = new DateOnly(2026, 6, 7);
+
+    var result = await service.TryReadLiveAsync(date, "primeira", isSelectedDateToday: true, CancellationToken.None);
+
+    Assert.NotNull(result);
+    Assert.Equal(0, callCount);
+    Assert.Equal(ContentOriginKind.AoVivo, result!.Screen.Origin);
+    Assert.False(result.FromApi);
+  }
+
+  /// <summary>
+  /// Sem cache, leitura antecipada devolve nulo.
+  /// </summary>
+  [Fact]
+  public async Task TryReadLiveAsync_returns_null_when_empty()
+  {
+    var service = CreateService(new AlwaysFailHandler(), new NullLiturgyDayCache());
+
+    var result = await service.TryReadLiveAsync(
+      new DateOnly(2026, 6, 7),
+      "primeira",
+      isSelectedDateToday: true,
+      CancellationToken.None);
+
+    Assert.Null(result);
+  }
+
+  /// <summary>
   /// Resposta ao vivo mantém selo CNBB e grava cache.
   /// </summary>
   [Fact]
@@ -117,5 +158,31 @@ public sealed class LiturgyContentServiceFallbackTests
       {
         Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
       });
+  }
+
+  private static LiturgyDayJson JsonSample() =>
+    new(
+      "2026-06-07",
+      "7 de junho de 2026",
+      "Domingo",
+      "Domingo",
+      new LiturgyColorJson("Verde", "#2A6647"),
+      new LiturgyReadingJson("Gn 1", "Título", "Texto 1"),
+      new LiturgyPsalmJson("Sl 23", "R.", "Salmo"),
+      null,
+      new LiturgyReadingJson("Jo 3", "Ev", "Evangelho"),
+      new LiturgyPrayersJson("", "Coleta", "", "", ""),
+      "",
+      "AoVivo");
+
+  private sealed class CountingHandler(Action onSend) : HttpMessageHandler
+  {
+    protected override Task<HttpResponseMessage> SendAsync(
+      HttpRequestMessage request,
+      CancellationToken cancellationToken)
+    {
+      onSend();
+      return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+    }
   }
 }

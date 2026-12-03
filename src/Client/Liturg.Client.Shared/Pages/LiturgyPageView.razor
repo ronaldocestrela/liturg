@@ -3,6 +3,8 @@
 @inject NavigationManager Navigation
 @inject IShareService Share
 @inject SettingsPanelService SettingsPanel
+@using Liturg.Client.Shared.ApiContracts
+@using Liturg.Modules.Liturgy.Domain
 
 <PageTitle>@ProductMark.Name — Liturgia</PageTitle>
 
@@ -29,12 +31,20 @@ else
 
   private LiturgyScreenModel? _screen;
   private object? _source;
+  private LiturgyLoadResult? _loadResult;
   private string _tabId = "primeira";
   private DateOnly _date;
+  private int _loadGeneration;
 
   protected override async Task OnParametersSetAsync()
   {
-    _date = ParseDateOrToday(Date);
+    var newDate = ParseDateOrToday(Date);
+    if (newDate == _date && _loadResult is not null)
+    {
+      return;
+    }
+
+    _date = newDate;
     await LoadAsync(refresh: false);
   }
 
@@ -43,32 +53,65 @@ else
 
   private async Task LoadAsync(bool refresh)
   {
+    var generation = ++_loadGeneration;
     var isToday = _date == Clock.Today;
+
+    if (!refresh)
+    {
+      var cached = await Content.TryReadLiveAsync(_date, _tabId, isToday, CancellationToken.None);
+      if (cached is not null)
+      {
+        ApplyResult(cached);
+        StateHasChanged();
+      }
+    }
+
     var result = await Content.GetLiturgyAsync(_date, refresh, _tabId, isToday, CancellationToken.None);
-    _source = result.Source;
-    _screen = result.Screen;
+    if (generation != _loadGeneration)
+    {
+      return;
+    }
+
+    ApplyResult(result);
   }
 
-  private async Task SelectTabAsync(string tabId)
+  private void ApplyResult(LiturgyLoadResult result)
+  {
+    _loadResult = result;
+    _source = result.Source;
+    _screen = RemapScreen(result);
+  }
+
+  private LiturgyScreenModel RemapScreen(LiturgyLoadResult result) =>
+    result.Source switch
+    {
+      LiturgyDayJson j => LiturgyUiMapper.FromJson(j, _tabId, _date == Clock.Today),
+      DailyLiturgy d => LiturgyUiMapper.FromDomain(d, _date, _tabId, _date == Clock.Today),
+      _ => result.Screen
+    };
+
+  private Task SelectTabAsync(string tabId)
   {
     _tabId = tabId;
-    await LoadAsync(refresh: false);
+    if (_loadResult is not null)
+    {
+      _screen = RemapScreen(_loadResult);
+    }
+
+    return Task.CompletedTask;
   }
 
-  private async Task NavigateDayAsync(int offset)
+  private void NavigateDayAsync(int offset)
   {
-    _date = _date.AddDays(offset);
     _tabId = "primeira";
-    Navigation.NavigateTo(_date == Clock.Today ? "/liturgia" : $"/liturgia/{_date:yyyy-MM-dd}");
-    await LoadAsync(refresh: false);
+    var target = _date.AddDays(offset);
+    Navigation.NavigateTo(target == Clock.Today ? "/liturgia" : $"/liturgia/{target:yyyy-MM-dd}");
   }
 
-  private async Task GoTodayAsync()
+  private void GoTodayAsync()
   {
-    _date = Clock.Today;
     _tabId = "primeira";
     Navigation.NavigateTo("/liturgia");
-    await LoadAsync(refresh: false);
   }
 
   private async Task RefreshAsync() => await LoadAsync(refresh: true);
