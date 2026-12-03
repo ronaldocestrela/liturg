@@ -1,14 +1,14 @@
 @font-face {
   font-family: "Cormorant Garamond";
-  src: url("fonts/cormorant_garamond.ttf") format("truetype");
-  font-weight: 100 700;
+  src: url("fonts/cormorant_garamond.woff2") format("woff2");
+  font-weight: 400 700;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
   font-family: "Plus Jakarta Sans";
-  src: url("fonts/plus_jakarta_sans.ttf") format("truetype");
+  src: url("fonts/plus_jakarta_sans.woff2") format("woff2");
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;

@@ -28,9 +28,20 @@ public sealed class ShellPrecacheTests
           ]
         },
         {
-          "Route": "_content/Liturg.UI.Razor/fonts/plus_jakarta_sans.ttf",
+          "Route": "_content/Liturg.UI.Razor/fonts/plus_jakarta_sans.ff001122.woff2",
           "Selectors": [],
-          "EndpointProperties": []
+          "EndpointProperties": [
+            { "Name": "fingerprint", "Value": "ff001122" },
+            { "Name": "label", "Value": "_content/Liturg.UI.Razor/fonts/plus_jakarta_sans.woff2" }
+          ]
+        },
+        {
+          "Route": "_content/Liturg.UI.Razor/fonts/cormorant_garamond.aa998877.woff2",
+          "Selectors": [],
+          "EndpointProperties": [
+            { "Name": "fingerprint", "Value": "aa998877" },
+            { "Name": "label", "Value": "_content/Liturg.UI.Razor/fonts/cormorant_garamond.woff2" }
+          ]
         },
         {
           "Route": "_framework/dotnet.wasm",
@@ -52,15 +63,17 @@ public sealed class ShellPrecacheTests
     """;
 
   /// <summary>
-  /// Inclui CSS com fingerprint e fonte sem hash; exclui gzip, wasm e rotas de produto.
+  /// Inclui CSS e fontes WOFF2 com fingerprint; exclui gzip, wasm e rotas de produto.
   /// </summary>
   [Fact]
-  public void Build_from_sample_includes_fingerprinted_css_and_unfingerprinted_font()
+  public void Build_from_sample_includes_fingerprinted_css_and_fonts()
   {
     var manifest = ShellPrecache.BuildFromEndpointsJson(SampleEndpoints);
 
     Assert.Contains("/_content/Liturg.UI.Razor/liturg.abc12345.css", manifest.Urls);
-    Assert.Contains("/_content/Liturg.UI.Razor/fonts/plus_jakarta_sans.ttf", manifest.Urls);
+    Assert.Contains("/_content/Liturg.UI.Razor/fonts/plus_jakarta_sans.ff001122.woff2", manifest.Urls);
+    Assert.Contains("/_content/Liturg.UI.Razor/fonts/cormorant_garamond.aa998877.woff2", manifest.Urls);
+    Assert.DoesNotContain(manifest.Urls, u => u.Contains(".ttf", StringComparison.Ordinal));
     Assert.DoesNotContain(manifest.Urls, u => u.Contains(".gz", StringComparison.Ordinal));
     Assert.DoesNotContain(manifest.Urls, u => u.Contains(".wasm", StringComparison.Ordinal));
     Assert.DoesNotContain(manifest.Urls, u => u.StartsWith("/liturgia", StringComparison.Ordinal));
@@ -119,5 +132,7 @@ public sealed class ShellPrecacheTests
     Assert.Contains(manifest.Urls, u => u.Contains("liturgInterop.", StringComparison.Ordinal) && u.EndsWith(".js", StringComparison.Ordinal));
     Assert.DoesNotContain(manifest.Urls, u => u.Equals("/service-worker.js", StringComparison.Ordinal));
     Assert.Contains("/_content/Liturg.UI.Razor/herois/liturgia.avif", manifest.Urls);
+    Assert.Contains(manifest.Urls, u => u.Contains("plus_jakarta_sans", StringComparison.Ordinal) && u.EndsWith(".woff2", StringComparison.Ordinal));
+    Assert.DoesNotContain(manifest.Urls, u => u.Contains(".ttf", StringComparison.Ordinal));
   }
 }

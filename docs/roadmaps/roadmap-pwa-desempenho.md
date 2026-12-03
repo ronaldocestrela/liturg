@@ -10,8 +10,8 @@ Medição de partida (arquivos em `src/Client/Liturg.UI.Razor/wwwroot`):
 | `herois/tercos.jpg` | 827 KB | 1376×768 | banner do hub de terços |
 | `herois/oracoes.jpg` | 904 KB | 1376×768 | banner das orações |
 | `marca/logo.jpg` | 619 KB | 1024×1024 | ícone do `manifest.webmanifest` e `/preview` |
-| `fonts/cormorant_garamond.ttf` | 75 KB | — | títulos |
-| `fonts/plus_jakarta_sans.ttf` | 29 KB | — | texto |
+| `fonts/cormorant_garamond.woff2` | ~38 KB | — | títulos |
+| `fonts/plus_jakarta_sans.woff2` | ~27 KB | — | texto |
 
 As três fotos somam cerca de 2,8 MB. No telefone o banner cabe em ~400 px de largura.
 
@@ -161,6 +161,14 @@ Objetivo: a liturgia do dia trafega comprimida e o navegador pode reutilizar a r
 - A resposta da liturgia traz `content-encoding: br` e o header de cache só no GET sem `atualizar=true`.
 - O botão atualizar ainda busca de novo na API.
 
+### Medição (Development, local — ADR-0022)
+
+- **Testes de integração:** `LiturgyTransportTests` e `AccountTransportTests` — **8** cenários verdes (compressão Brotli, `max-age=300` / `no-store`, conta sem cache).
+- **`GET /liturgia/{data}`** com `Accept-Encoding: br`: `Content-Encoding: br`, `Cache-Control: public, max-age=300`.
+- **`GET ...?atualizar=true`:** `Cache-Control: no-store` (sem `max-age`).
+- **`POST /conta/cadastro`:** `Cache-Control: no-store`.
+- **PWA** (`/liturgia`): carregamento normal pede `?atualizar=false`; o botão **Atualizar** dispara outro GET com `?atualizar=true` (URL distinta da resposta cacheável).
+
 ---
 
 ## Fase 7 — Fontes
@@ -177,6 +185,13 @@ Objetivo: menos bytes no primeiro texto, sem trocar a família.
 
 - As duas famílias continuam as da identidade visual.
 - Soma dos WOFF2 menor que a soma atual dos TTF (~104 KB).
+
+### Medição (ADR-0023)
+
+- **TTF antes:** `plus_jakarta_sans.ttf` 29 468 B + `cormorant_garamond.ttf` 76 648 B = **106 116 B**.
+- **WOFF2 depois:** Jakarta **27 348 B** + Cormorant **37 640 B** = **64 988 B** (~39% menor).
+- **Testes:** `LiturgPwaFontAssetTests`, `ShellPrecacheTests`, `LiturgWebHostTests` (preload `font/woff2`, sem `.ttf` no HTML).
+- **PWA:** preload só da Jakarta com URL fingerprint; Cormorant na primeira pintura de título; pré-cache inclui ambos os `.woff2` com hash.
 
 ---
 

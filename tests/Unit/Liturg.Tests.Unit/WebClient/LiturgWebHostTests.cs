@@ -168,7 +168,10 @@ public sealed class LiturgWebHostTests : IClassFixture<WebApplicationFactory<Lit
     Assert.Contains("id=\"liturg-boot\"", body, StringComparison.Ordinal);
     Assert.Contains("Preparando a Liturgia do Dia", body, StringComparison.Ordinal);
     Assert.Contains("#FAF6EE", body, StringComparison.Ordinal);
-    Assert.Contains("plus_jakarta_sans.ttf", body, StringComparison.Ordinal);
+    Assert.Contains("plus_jakarta_sans", body, StringComparison.Ordinal);
+    Assert.Contains(".woff2", body, StringComparison.Ordinal);
+    Assert.Contains("font/woff2", body, StringComparison.Ordinal);
+    Assert.DoesNotContain(".ttf", body, StringComparison.Ordinal);
     Assert.Contains("herois/liturgia.avif", body, StringComparison.Ordinal);
     Assert.Contains("blazor.web", body, StringComparison.Ordinal);
     Assert.DoesNotContain("screen-liturgy", body, StringComparison.Ordinal);

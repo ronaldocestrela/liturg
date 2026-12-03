@@ -19,6 +19,8 @@ public static class ShellPrecache
   private static readonly string[] FingerprintedLabels =
   [
     "_content/Liturg.UI.Razor/liturg.css",
+    "_content/Liturg.UI.Razor/fonts/cormorant_garamond.woff2",
+    "_content/Liturg.UI.Razor/fonts/plus_jakarta_sans.woff2",
     "app.css",
     "Liturg.Web.styles.css",
     "_framework/blazor.web.js",
@@ -30,8 +32,6 @@ public static class ShellPrecache
     "manifest.webmanifest",
     "cookie-notice.js",
     "register-service-worker.js",
-    "_content/Liturg.UI.Razor/fonts/cormorant_garamond.ttf",
-    "_content/Liturg.UI.Razor/fonts/plus_jakarta_sans.ttf",
     "_content/Liturg.UI.Razor/marca/icon-192.png",
     "_content/Liturg.UI.Razor/marca/icon-512.png",
     "_content/Liturg.UI.Razor/marca/icon-maskable-512.png",
