@@ -3,6 +3,7 @@ using Liturg.Client.Shared.Services;
 using Liturg.SharedKernel;
 using Liturg.Web.Client.Services;
 using Liturg.Web.Components;
+using Liturg.Web.Pwa;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -48,6 +49,27 @@ app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages:
 app.UseHttpsRedirection();
 
 app.UseAntiforgery();
+
+app.Use(async (context, next) =>
+{
+  if (HttpMethods.IsGet(context.Request.Method)
+      && context.Request.Path.Equals("/service-worker.js", StringComparison.OrdinalIgnoreCase))
+  {
+    var webRoot = app.Environment.WebRootPath
+      ?? throw new InvalidOperationException("WebRootPath não configurado.");
+    var endpointsFile = Path.Combine(
+      Path.GetDirectoryName(typeof(Program).Assembly.Location)!,
+      "Liturg.Web.staticwebassets.endpoints.json");
+
+    var script = ServiceWorkerComposer.ComposeFromPublishedAssets(webRoot, endpointsFile);
+    context.Response.ContentType = "text/javascript";
+    context.Response.Headers.CacheControl = "no-cache";
+    await context.Response.WriteAsync(script);
+    return;
+  }
+
+  await next();
+});
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

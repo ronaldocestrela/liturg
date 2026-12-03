@@ -1,8 +1,5 @@
-const CACHE = 'liturg-shell-v2';
-const SHELL = [
-  '/manifest.webmanifest',
-  '/register-service-worker.js'
-];
+const CACHE = '__LITURG_SHELL_CACHE__';
+const SHELL = __LITURG_SHELL_URLS__;
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -18,23 +15,65 @@ self.addEventListener('activate', event => {
   );
 });
 
-self.addEventListener('fetch', event => {
-  const url = new URL(event.request.url);
-
+function shouldIntercept(url, request) {
   if (url.origin !== self.location.origin) {
+    return false;
+  }
+
+  if (request.method !== 'GET') {
+    return false;
+  }
+
+  if (url.pathname === '/service-worker.js' || url.pathname.endsWith('/service-worker.js')) {
+    return false;
+  }
+
+  return true;
+}
+
+function putInCache(request, response) {
+  if (!response.ok || response.type !== 'basic') {
     return;
   }
 
-  if (event.request.method !== 'GET') {
+  caches.open(CACHE).then(cache => cache.put(request, response.clone()));
+}
+
+self.addEventListener('fetch', event => {
+  const url = new URL(event.request.url);
+
+  if (!shouldIntercept(url, event.request)) {
     return;
   }
 
   if (event.request.mode === 'navigate') {
-    event.respondWith(fetch(event.request));
+    event.respondWith(
+      fetch(event.request)
+        .then(response => {
+          if (response.ok && url.pathname === '/') {
+            putInCache(new Request('/'), response.clone());
+          }
+
+          return response;
+        })
+        .catch(() => caches.match('/'))
+    );
     return;
   }
 
   event.respondWith(
-    caches.match(event.request).then(cached => cached || fetch(event.request))
+    caches.match(event.request).then(cached => {
+      const network = fetch(event.request).then(response => {
+        putInCache(event.request, response);
+        return response;
+      });
+
+      if (cached) {
+        network.catch(() => { /* rede indisponível; mantém cópia em cache */ });
+        return cached;
+      }
+
+      return network;
+    })
   );
 });
