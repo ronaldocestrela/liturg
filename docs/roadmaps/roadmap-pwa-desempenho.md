@@ -139,6 +139,11 @@ Objetivo: tirar dados de cultura que o app não usa. AOT fica de fora: aumenta o
 - O tamanho publicado do framework WASM cai em relação ao publish atual (anotar os dois números no PR).
 - Busca de orações e rótulos de data seguem iguais no navegador.
 
+### Medição (Release, local)
+
+- `_framework` **antes** (`InvariantGlobalization` desligado): **17 MB** (inclui `icudt_*.dat` e variantes `.br`/`.gz`).
+- `_framework` **depois** (ADR-0021): **10 MB**, **0** arquivos `icudt*`.
+
 ---
 
 ## Fase 6 — JSON da API mais leve na rede
