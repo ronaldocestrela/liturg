@@ -2,8 +2,8 @@
 @using Liturg.UI.Razor.Components
 @using Liturg.UI.Razor.Models
 
-<section class="screen screen-prayers liturg-read-width">
-    <div class="hero-banner hero-banner-oracoes hero-banner-bleed">
+<section class="screen screen-prayers">
+    <div class="hero-banner hero-banner-oracoes">
         <div class="hero-veil" aria-hidden="true"></div>
         <div class="hero-stack">
             <div class="hero-stack-top">
@@ -25,6 +25,7 @@
         </div>
     </div>
 
+    <div class="liturg-read-width">
     <SearchField Value="@Model.SearchQuery" ValueChanged="OnSearchChanged" ReadOnly="@(!Interactive)" />
     <FilterChipBar CategoryChips="@Model.CategoryChips"
                    SelectedCategoryId="@Model.SelectedCategoryId"
@@ -52,6 +53,7 @@
             }
         </div>
     }
+    </div>
 </section>
 
 @code {

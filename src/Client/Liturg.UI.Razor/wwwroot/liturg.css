@@ -125,6 +125,11 @@ body:has(.liturg-aparencia-vigilia) {
   padding-inline: 16px;
 }
 
+.app-shell-body .liturg-read-width,
+.app-shell-body .liturg-player-width {
+  margin-inline: 0;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -252,10 +257,11 @@ body:has(.liturg-aparencia-vigilia) {
   margin-bottom: 16px;
 }
 
-.hero-banner-bleed {
+.screen-liturgy > .hero-banner,
+.screen-rosary-hub > .hero-banner,
+.screen-prayers > .hero-banner {
   border-radius: 0;
-  margin-inline: -16px;
-  width: calc(100% + 32px);
+  width: 100%;
   margin-bottom: 0;
 }
 
@@ -792,9 +798,12 @@ body:has(.liturg-aparencia-vigilia) {
 }
 
 .app-shell-body {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 0 16px calc(88px + env(safe-area-inset-bottom, 0px));
+  padding: 0 0 calc(88px + env(safe-area-inset-bottom, 0px));
+}
+
+.screen-prayers .liturg-read-width,
+.screen-rosary-hub .liturg-read-width {
+  padding-top: 16px;
 }
 
 .screen-liturgy .liturgy-tabs,
@@ -812,7 +821,13 @@ body:has(.liturg-aparencia-vigilia) {
   flex-direction: column;
   justify-content: space-between;
   min-height: inherit;
+  max-width: 720px;
+  margin-inline: auto;
   padding: 12px 16px 16px;
+}
+
+.app-shell-body .hero-stack {
+  margin-inline: 0;
 }
 
 .hero-stack-top,

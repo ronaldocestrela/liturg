@@ -2,8 +2,8 @@
 @using Liturg.UI.Razor.Components
 @using Liturg.UI.Razor.Models
 
-<section class="screen screen-rosary-hub liturg-read-width">
-    <div class="hero-banner hero-banner-tercos hero-banner-bleed">
+<section class="screen screen-rosary-hub">
+    <div class="hero-banner hero-banner-tercos">
         <div class="hero-veil" aria-hidden="true"></div>
         <div class="hero-stack">
             <div class="hero-stack-top">
@@ -30,6 +30,7 @@
         </div>
     </div>
 
+    <div class="liturg-read-width">
     @if (Model.Resume is { } resume)
     {
         <div class="rosary-resume-card">
@@ -86,6 +87,7 @@
                 <LiturgIcon Name="LiturgIconKind.KeyboardArrowRight" Size="22" CssClass="devotional-chevron" />
             </button>
         }
+    </div>
     </div>
 </section>
 

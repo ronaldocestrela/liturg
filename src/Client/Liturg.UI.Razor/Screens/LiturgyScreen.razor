@@ -2,8 +2,8 @@
 @using Liturg.UI.Razor.Components
 @using Liturg.UI.Razor.Models
 
-<section class="screen screen-liturgy liturg-read-width">
-    <div class="hero-banner hero-banner-liturgia hero-banner-bleed">
+<section class="screen screen-liturgy">
+    <div class="hero-banner hero-banner-liturgia">
         <div class="hero-veil" aria-hidden="true"></div>
         <div class="hero-stack">
             <div class="hero-stack-top">
@@ -49,6 +49,7 @@
         </div>
     </div>
 
+    <div class="liturg-read-width">
     <button type="button" class="rosary-quick-card" @onclick="OnQuickStartRosary">
         <span class="rosary-quick-icon" aria-hidden="true">
             <LiturgIcon Name="LiturgIconKind.AutoAwesome" Size="22" />
@@ -84,6 +85,7 @@
             <p class="meditation-body">@Model.Meditation</p>
         </article>
     }
+    </div>
 </section>
 
 @code {
