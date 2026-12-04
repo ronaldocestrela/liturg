@@ -100,10 +100,57 @@
   protected override async Task OnAfterRenderAsync(bool firstRender)
   {
     if (firstRender)
+    {
       await RefreshCookieChoiceAsync();
+      await SyncPageMetadataAsync();
+    }
   }
 
-  private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+  private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(async () =>
+  {
+    await SyncPageMetadataAsync();
+    StateHasChanged();
+  });
+
+  private async Task SyncPageMetadataAsync()
+  {
+    try
+    {
+      var uri = new Uri(Navigation.Uri);
+      var conjunto = TryExtractQueryParam(uri.Query, "conjunto");
+      var meta = PageMetadataResolver.Resolve(uri.AbsolutePath, conjunto);
+      var canonical = PageMetadataResolver.BuildAbsoluteUrl(
+        null,
+        uri.Scheme,
+        uri.IsDefaultPort ? uri.Host : $"{uri.Host}:{uri.Port}",
+        meta.CanonicalPath);
+
+      await JS.InvokeVoidAsync("liturgMeta.update", meta.Title, meta.Description, canonical);
+    }
+    catch (Exception ex) when (ex is JSException or UriFormatException or InvalidOperationException)
+    {
+      // Em ambientes sem interop JS web (ex.: MAUI ou testes bUnit), a sincronização é ignorada.
+    }
+  }
+
+  private static string? TryExtractQueryParam(string query, string key)
+  {
+    if (string.IsNullOrWhiteSpace(query))
+    {
+      return null;
+    }
+
+    foreach (var pair in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+    {
+      var parts = pair.Split('=', 2);
+      if (parts.Length == 2 && parts[0].Equals(key, StringComparison.OrdinalIgnoreCase))
+      {
+        return Uri.UnescapeDataString(parts[1]);
+      }
+    }
+
+    return null;
+  }
 
   private void OnSettingsChanged() => InvokeAsync(async () =>
   {

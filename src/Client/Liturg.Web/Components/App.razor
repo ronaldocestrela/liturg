@@ -1,4 +1,6 @@
-﻿<!DOCTYPE html>
+@using Liturg.Client.Shared.Services
+@inject IConfiguration Configuration
+<!DOCTYPE html>
 <html lang="pt-BR">
 
 <head>
@@ -24,6 +26,34 @@
     </script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@_meta.Title</title>
+    <meta name="description" content="@_meta.Description" />
+    <meta name="robots" content="@_meta.Robots" />
+    <meta name="application-name" content="@ProductMark.Name" />
+    <meta name="author" content="@ProductMark.Name" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="@ProductMark.Name" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="canonical" href="@_canonicalUrl" />
+    <meta property="og:site_name" content="@ProductMark.Name" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:type" content="@_meta.OgType" />
+    <meta property="og:title" content="@_meta.Title" />
+    <meta property="og:description" content="@_meta.Description" />
+    <meta property="og:url" content="@_canonicalUrl" />
+    <meta property="og:image" content="@_imageUrl" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1376" />
+    <meta property="og:image:height" content="768" />
+    <meta property="og:image:alt" content="@_meta.ImageAlt" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="@_meta.Title" />
+    <meta name="twitter:description" content="@_meta.Description" />
+    <meta name="twitter:image" content="@_imageUrl" />
+    <meta name="twitter:image:alt" content="@_meta.ImageAlt" />
+    @((MarkupString)$"<script type=\"application/ld+json\">{_jsonLd}</script>")
     <base href="/" />
     <ResourcePreloader />
     <link rel="preload" href="@Assets["_content/Liturg.UI.Razor/fonts/plus_jakarta_sans.woff2"]" as="font" type="font/woff2" crossorigin />
@@ -101,3 +131,31 @@
 </body>
 
 </html>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private PageMetadata _meta = PageMetadataResolver.Resolve("/");
+    private string _canonicalUrl = "/";
+    private string _imageUrl = "/og-cover.jpg";
+    private string _jsonLd = "{}";
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        var path = HttpContext?.Request.Path.Value ?? "/";
+        var conjunto = HttpContext?.Request.Query["conjunto"].FirstOrDefault();
+        _meta = PageMetadataResolver.Resolve(path, conjunto);
+
+        var publicUrl = Configuration["Site:PublicUrl"];
+        var scheme = HttpContext?.Request.Scheme;
+        var host = HttpContext?.Request.Host.HasValue == true
+            ? HttpContext.Request.Host.Value
+            : null;
+
+        _canonicalUrl = PageMetadataResolver.BuildAbsoluteUrl(publicUrl, scheme, host, _meta.CanonicalPath);
+        _imageUrl = PageMetadataResolver.BuildAbsoluteUrl(publicUrl, scheme, host, _meta.ImagePath);
+        _jsonLd = PageMetadataResolver.BuildJsonLd(_meta, _canonicalUrl, _imageUrl);
+    }
+}

@@ -93,6 +93,7 @@ services:
       ASPNETCORE_HTTP_PORTS: "8080"
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       Api__BaseUrl: http://api:8080
+      Site__PublicUrl: ${WEB_PUBLIC_URL:?Defina WEB_PUBLIC_URL no .env}
     ports:
       - "${WEB_BIND_ADDRESS:-0.0.0.0}:${WEB_HTTP_PORT:-8080}:8080"
     healthcheck:

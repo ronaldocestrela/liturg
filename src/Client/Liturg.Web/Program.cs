@@ -71,6 +71,16 @@ app.Use(async (context, next) =>
   await next();
 });
 
+app.MapGet("/sitemap.xml", (HttpContext context, IConfiguration configuration) =>
+{
+  var xml = SitemapBuilder.BuildXml(
+    configuration["Site:PublicUrl"],
+    context.Request.Scheme,
+    context.Request.Host.HasValue ? context.Request.Host.Value : null);
+  context.Response.Headers.CacheControl = "public, max-age=3600";
+  return Results.Content(xml, "application/xml; charset=utf-8");
+});
+
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveWebAssemblyRenderMode()

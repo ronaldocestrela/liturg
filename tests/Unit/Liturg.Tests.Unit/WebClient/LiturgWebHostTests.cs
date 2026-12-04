@@ -203,12 +203,111 @@ public sealed class LiturgWebHostTests : IClassFixture<WebApplicationFactory<Lit
     Assert.Equal(2, manualPreloads);
   }
 
-  private static int CountManualPreloadLinks(string html)
+  /// <summary>
+  /// Primeira resposta HTML inclui meta tags SEO, Open Graph, Twitter Card, canonical e JSON-LD.
+  /// </summary>
+  [Theory]
+  [InlineData("/", "LITURG — Liturgia Diária, Terços e Orações", "website")]
+  [InlineData("/liturgia", "LITURG — Liturgia Diária", "website")]
+  [InlineData("/tercos", "LITURG — Terços Guiados", "website")]
+  [InlineData("/oracoes", "LITURG — Orações Tradicionais", "website")]
+  [InlineData("/oracoes/pai_nosso", "LITURG — Pai-Nosso", "article")]
+  public async Task Public_routes_render_ssr_meta_tags_and_social_cards(
+    string path,
+    string expectedTitle,
+    string expectedOgType)
   {
-    const string needle = "rel=\"preload\"";
+    var response = await _client.GetAsync(path);
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    var html = await response.Content.ReadAsStringAsync();
+    var decoded = WebUtility.HtmlDecode(html);
+
+    Assert.Equal(1, CountOccurrences(html, "<title>"));
+    Assert.Contains($"<title>{expectedTitle}</title>", decoded, StringComparison.Ordinal);
+    Assert.Contains("name=\"description\"", html, StringComparison.Ordinal);
+    Assert.Contains("name=\"robots\" content=\"index, follow\"", html, StringComparison.Ordinal);
+    Assert.Contains("rel=\"canonical\"", html, StringComparison.Ordinal);
+    Assert.Contains("property=\"og:site_name\" content=\"LITURG\"", html, StringComparison.Ordinal);
+    Assert.Contains("property=\"og:locale\" content=\"pt_BR\"", html, StringComparison.Ordinal);
+    Assert.Contains($"property=\"og:type\" content=\"{expectedOgType}\"", html, StringComparison.Ordinal);
+    Assert.Contains($"property=\"og:title\" content=\"{expectedTitle}\"", decoded, StringComparison.Ordinal);
+    Assert.Contains("property=\"og:image\" content=\"http", html, StringComparison.Ordinal);
+    Assert.Contains("/og-cover.jpg\"", html, StringComparison.Ordinal);
+    Assert.Contains("name=\"twitter:card\" content=\"summary_large_image\"", html, StringComparison.Ordinal);
+    Assert.Contains("type=\"application/ld+json\"", html, StringComparison.Ordinal);
+  }
+
+  /// <summary>
+  /// Rotas internas e de erro emitem robots noindex e título único.
+  /// </summary>
+  [Theory]
+  [InlineData("/preview")]
+  [InlineData("/not-found")]
+  public async Task Internal_and_not_found_routes_emit_noindex_and_single_title(string path)
+  {
+    var response = await _client.GetAsync(path);
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    var html = await response.Content.ReadAsStringAsync();
+
+    Assert.Equal(1, CountOccurrences(html, "<title>"));
+    Assert.Contains("name=\"robots\" content=\"noindex, nofollow\"", html, StringComparison.Ordinal);
+  }
+
+  /// <summary>
+  /// Capa Open Graph é servida como JPEG válido na raiz.
+  /// </summary>
+  [Fact]
+  public async Task Og_cover_image_is_served_as_jpeg()
+  {
+    var response = await _client.GetAsync("/og-cover.jpg");
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    Assert.True(response.Content.Headers.ContentLength > 0);
+    Assert.Equal("image/jpeg", response.Content.Headers.ContentType?.MediaType);
+  }
+
+  /// <summary>
+  /// Arquivo robots.txt bloqueia rotas internas e referencia o sitemap.
+  /// </summary>
+  [Fact]
+  public async Task Robots_txt_is_served_with_expected_directives()
+  {
+    var response = await _client.GetAsync("/robots.txt");
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    var body = await response.Content.ReadAsStringAsync();
+
+    Assert.Contains("User-agent: *", body, StringComparison.Ordinal);
+    Assert.Contains("Disallow: /preview", body, StringComparison.Ordinal);
+    Assert.Contains("Disallow: /Error", body, StringComparison.Ordinal);
+    Assert.Contains("Disallow: /not-found", body, StringComparison.Ordinal);
+    Assert.Contains("Sitemap:", body, StringComparison.Ordinal);
+  }
+
+  /// <summary>
+  /// Endpoint sitemap.xml lista rotas públicas, terços e orações do catálogo.
+  /// </summary>
+  [Fact]
+  public async Task Sitemap_xml_lists_public_routes_and_catalog_entries()
+  {
+    var response = await _client.GetAsync("/sitemap.xml");
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    Assert.Equal("application/xml", response.Content.Headers.ContentType?.MediaType);
+    var body = await response.Content.ReadAsStringAsync();
+
+    Assert.Contains("<urlset", body, StringComparison.Ordinal);
+    Assert.Contains("/liturgia</loc>", body, StringComparison.Ordinal);
+    Assert.Contains("/tercos/SANTO_TERCO</loc>", body, StringComparison.Ordinal);
+    Assert.Contains("/oracoes/pai_nosso</loc>", body, StringComparison.Ordinal);
+    Assert.DoesNotContain("/preview", body, StringComparison.Ordinal);
+  }
+
+  private static int CountManualPreloadLinks(string html) =>
+    CountOccurrences(html, "rel=\"preload\"");
+
+  private static int CountOccurrences(string text, string needle)
+  {
     var count = 0;
     var index = 0;
-    while ((index = html.IndexOf(needle, index, StringComparison.Ordinal)) >= 0)
+    while ((index = text.IndexOf(needle, index, StringComparison.Ordinal)) >= 0)
     {
       count++;
       index += needle.Length;
