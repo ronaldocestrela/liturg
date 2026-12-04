@@ -49,7 +49,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_HTTP_PORTS: "8080"
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
-      ConnectionStrings__Liturg: "Server=${MSSQL_SERVER:?Defina MSSQL_SERVER no .env},1344;Database=${MSSQL_DATABASE:-Liturg};User Id=sa;Password=${MSSQL_SA_PASSWORD:?Defina MSSQL_SA_PASSWORD no .env};TrustServerCertificate=True;Encrypt=True"
+      ConnectionStrings__Liturg: "Server=${MSSQL_SERVER:?Defina MSSQL_SERVER no .env},1433;Database=${MSSQL_DATABASE:-Liturg};User Id=sa;Password=${MSSQL_SA_PASSWORD:?Defina MSSQL_SA_PASSWORD no .env};TrustServerCertificate=True;Encrypt=True"
       # ConnectionStrings__Liturg: "Server=${MSSQL_SERVER:?Defina MSSQL_SERVER no .env},${MSSQL_PORT:?Defina MSSQL_PORT no .env};Database=${MSSQL_DATABASE:-Liturg};User Id=sa;Password=${MSSQL_SA_PASSWORD:?Defina MSSQL_SA_PASSWORD no .env};TrustServerCertificate=True;Encrypt=True"
       Account__Jwt__SigningKey: ${JWT_SIGNING_KEY:?Defina JWT_SIGNING_KEY no .env}
       Cors__AllowedOrigins__0: ${WEB_PUBLIC_URL:?Defina WEB_PUBLIC_URL no .env}
