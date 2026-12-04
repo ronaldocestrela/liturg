@@ -35,4 +35,58 @@ public sealed class RosaryBeadArcTests
     var decadeCurrent = cut.Find($"[data-decade=\"{currentDecade}\"]");
     Assert.Equal("current", decadeCurrent.GetAttribute("data-state"));
   }
+
+  [Fact]
+  public void Arco_com_indice_negativo_e_dezena_zero_deixa_tudo_pendente()
+  {
+    using var ctx = new BunitContext();
+    var cut = ctx.Render<RosaryBeadArc>(parameters => parameters
+      .Add(p => p.CurrentBeadIndex, -1)
+      .Add(p => p.CurrentDecade, 0));
+
+    for (var bead = 0; bead < 11; bead++)
+    {
+      Assert.Equal("pending", cut.Find($"[data-bead-index=\"{bead}\"]").GetAttribute("data-state"));
+    }
+
+    for (var decade = 1; decade <= 5; decade++)
+    {
+      Assert.Equal("pending", cut.Find($"[data-decade=\"{decade}\"]").GetAttribute("data-state"));
+    }
+  }
+
+  [Fact]
+  public void Arco_na_decima_ave_maria_marca_pai_nosso_e_nove_aves_como_rezadas_e_decima_como_atual()
+  {
+    using var ctx = new BunitContext();
+    var cut = ctx.Render<RosaryBeadArc>(parameters => parameters
+      .Add(p => p.CurrentBeadIndex, 10)
+      .Add(p => p.CurrentDecade, 1));
+
+    for (var bead = 0; bead < 10; bead++)
+    {
+      Assert.Equal("prayed", cut.Find($"[data-bead-index=\"{bead}\"]").GetAttribute("data-state"));
+    }
+
+    Assert.Equal("current", cut.Find("[data-bead-index=\"10\"]").GetAttribute("data-state"));
+  }
+
+  [Fact]
+  public void Arco_no_gloria_e_encerramento_marca_todas_as_onze_contas_como_rezadas()
+  {
+    using var ctx = new BunitContext();
+    var cut = ctx.Render<RosaryBeadArc>(parameters => parameters
+      .Add(p => p.CurrentBeadIndex, 11)
+      .Add(p => p.CurrentDecade, 6));
+
+    for (var bead = 0; bead < 11; bead++)
+    {
+      Assert.Equal("prayed", cut.Find($"[data-bead-index=\"{bead}\"]").GetAttribute("data-state"));
+    }
+
+    for (var decade = 1; decade <= 5; decade++)
+    {
+      Assert.Equal("done", cut.Find($"[data-decade=\"{decade}\"]").GetAttribute("data-state"));
+    }
+  }
 }

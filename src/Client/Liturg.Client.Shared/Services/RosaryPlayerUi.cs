@@ -36,7 +36,7 @@ public static class RosaryPlayerUi
       step.PrayerText,
       mystery,
       beadIndex,
-      Math.Max(step.DecadeNumber, 1),
+      step.DecadeNumber,
       completed,
       progress.StepIndex > 0 || progress.IsCompleted);
   }
@@ -56,8 +56,10 @@ public static class RosaryPlayerUi
   private static int MapBeadIndex(RosaryStep step) =>
     step.BeadKind switch
     {
+      BeadKind.DecadePater => 0,
       BeadKind.DecadeAve when step.AveIndexInDecade > 0 =>
-        Math.Clamp(step.AveIndexInDecade - 1, 0, 10),
-      _ => 0
+        Math.Clamp(step.AveIndexInDecade, 1, 10),
+      BeadKind.DecadeGlory or BeadKind.Closing => 11,
+      _ => -1
     };
 }
