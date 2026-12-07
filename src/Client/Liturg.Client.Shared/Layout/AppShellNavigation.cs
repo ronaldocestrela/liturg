@@ -18,7 +18,7 @@ public static class AppShellNavigation
     }
 
     var path = relativePath.Trim('/').ToLowerInvariant();
-    if (path is "preview" or "not-found" or "error")
+    if (path is "preview" or "not-found" or "error" or "termos" or "privacidade")
     {
       return false;
     }

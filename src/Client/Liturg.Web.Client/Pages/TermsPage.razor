@@ -1,0 +1,7 @@
+@page "/termos"
+@using Liturg.Client.Shared.Services
+@rendermode @(new InteractiveWebAssemblyRenderMode(prerender: false))
+
+<AppShell>
+    <LegalDocumentPageView Document="@LegalDocumentsCatalog.TermsOfService" />
+</AppShell>

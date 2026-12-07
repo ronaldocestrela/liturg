@@ -167,6 +167,22 @@ public sealed class PageMetadataResolverTests
   }
 
   /// <summary>
+  /// Rotas legais (/termos e /privacidade) retornam metadados indexáveis e canônicos.
+  /// </summary>
+  [Theory]
+  [InlineData("/termos", "LITURG — Termos de Serviço", "/termos")]
+  [InlineData("/privacidade", "LITURG — Política de Privacidade", "/privacidade")]
+  public void Resolve_legal_routes_returns_indexable_metadata(string path, string expectedTitle, string expectedCanonical)
+  {
+    var meta = PageMetadataResolver.Resolve(path);
+
+    Assert.Equal(expectedTitle, meta.Title);
+    Assert.Equal(expectedCanonical, meta.CanonicalPath);
+    Assert.Equal("website", meta.OgType);
+    Assert.Equal("index, follow", meta.Robots);
+  }
+
+  /// <summary>
   /// Rotas internas ou de erro bloqueiam indexação.
   /// </summary>
   [Theory]

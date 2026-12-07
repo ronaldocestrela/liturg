@@ -30,6 +30,8 @@ public sealed class AppShellNavigationTests
   [InlineData("oracoes/pai_nosso")]
   [InlineData("preview")]
   [InlineData("not-found")]
+  [InlineData("termos")]
+  [InlineData("privacidade")]
   public void ShowPrimaryNav_returns_false_for_detail_and_internal_routes(string relativePath)
   {
     Assert.False(AppShellNavigation.ShowPrimaryNav(relativePath));

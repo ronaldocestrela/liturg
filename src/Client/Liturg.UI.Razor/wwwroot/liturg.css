@@ -2268,3 +2268,99 @@ body:has(.liturg-aparencia-vigilia) {
 .achievement-modal-actions .account-secondary-btn {
   color: var(--liturg-primary);
 }
+
+/* Documentos legais (Termos de Serviço e Política de Privacidade) */
+.screen-legal {
+  padding-bottom: 40px;
+}
+
+.legal-document-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.legal-updated {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--liturg-secondary);
+}
+
+.legal-intro {
+  margin: 6px 0 0;
+  font-size: calc(15px * var(--liturg-reading-scale, 1));
+  line-height: 1.65;
+  color: var(--liturg-text-secondary);
+}
+
+.legal-section {
+  margin-top: 12px;
+}
+
+.legal-section-heading {
+  margin: 0 0 8px;
+  color: var(--liturg-text-primary);
+}
+
+.legal-paragraph {
+  margin: 0 0 10px;
+  font-size: calc(15px * var(--liturg-reading-scale, 1));
+  line-height: 1.7;
+  color: var(--liturg-text-primary);
+}
+
+.legal-list {
+  margin: 4px 0 12px;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: calc(15px * var(--liturg-reading-scale, 1));
+  line-height: 1.65;
+  color: var(--liturg-text-primary);
+}
+
+.legal-related {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.legal-related-label {
+  color: var(--liturg-text-secondary);
+}
+
+.legal-link {
+  color: var(--liturg-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.legal-link:hover {
+  opacity: 0.85;
+}
+
+.settings-legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.settings-legal-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.account-legal-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  text-align: center;
+  color: var(--liturg-text-secondary);
+}

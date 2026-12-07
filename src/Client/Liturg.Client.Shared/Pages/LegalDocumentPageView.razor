@@ -1,0 +1,22 @@
+@using Liturg.UI.Razor.Models
+@using Liturg.UI.Razor.Screens
+@inject NavigationManager Navigation
+@inject SettingsPanelService SettingsPanel
+
+<PageTitle>@ProductMark.Name — @Document.Title</PageTitle>
+
+<LegalDocumentScreen Document="@Document"
+                     OnBack="GoBack"
+                     OnOpenSettings="OpenSettings" />
+
+@code {
+  /// <summary>
+  /// Documento legal exibido pela página.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public LegalDocumentModel Document { get; set; } = default!;
+
+  private void GoBack() => Navigation.NavigateTo("/");
+
+  private void OpenSettings() => SettingsPanel.Open();
+}

@@ -47,6 +47,11 @@
         <p class="settings-hint">@CookieSummary</p>
         <button type="button" class="settings-chip" @onclick="OnCookieSettingsRequested">Alterar escolha</button>
     }
+    <p class="settings-label">Documentos legais</p>
+    <div class="settings-legal-links">
+        <a class="settings-chip settings-legal-link" href="/termos" @onclick="OnLegalLinkClicked">Termos de Serviço</a>
+        <a class="settings-chip settings-legal-link" href="/privacidade" @onclick="OnLegalLinkClicked">Política de Privacidade</a>
+    </div>
 </section>
 
 @code {
@@ -97,6 +102,12 @@
   /// </summary>
   [Parameter]
   public EventCallback OnCookieSettingsRequested { get; set; }
+
+  /// <summary>
+  /// Callback acionado ao navegar para um documento legal.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnLegalLinkClicked { get; set; }
 
   private Task ToggleHapticsAsync() => OnHapticsToggled.InvokeAsync(!HapticsEnabled);
 

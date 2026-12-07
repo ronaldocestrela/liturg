@@ -29,7 +29,9 @@ public static class SitemapBuilder
       ("/", "daily", "1.0"),
       ("/liturgia", "daily", "1.0"),
       ("/tercos", "weekly", "0.9"),
-      ("/oracoes", "weekly", "0.9")
+      ("/oracoes", "weekly", "0.9"),
+      ("/termos", "yearly", "0.3"),
+      ("/privacidade", "yearly", "0.3")
     };
 
     foreach (var rosary in RosaryDefinitions.AllRosaries)

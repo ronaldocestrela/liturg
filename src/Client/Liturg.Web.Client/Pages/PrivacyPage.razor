@@ -1,0 +1,7 @@
+@page "/privacidade"
+@using Liturg.Client.Shared.Services
+@rendermode @(new InteractiveWebAssemblyRenderMode(prerender: false))
+
+<AppShell>
+    <LegalDocumentPageView Document="@LegalDocumentsCatalog.PrivacyPolicy" />
+</AppShell>

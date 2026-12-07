@@ -1,0 +1,76 @@
+@namespace Liturg.UI.Razor.Screens
+@using Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+
+<section class="screen screen-legal liturg-read-width">
+    <div class="prayer-detail-top">
+        <button type="button" class="icon-btn-surface" aria-label="Voltar" @onclick="OnBack">
+            <LiturgIcon Name="LiturgIconKind.ArrowBack" Size="22" />
+        </button>
+        <p class="prayer-detail-kicker">@Document.Kicker</p>
+        <div class="prayer-detail-top-actions">
+            <ThemeToggleButton Variant="surface" />
+            @if (OnOpenSettings.HasDelegate)
+            {
+                <button type="button" class="icon-btn-surface" aria-label="Ajustes" @onclick="OnOpenSettings">
+                    <LiturgIcon Name="LiturgIconKind.Tune" Size="22" />
+                </button>
+            }
+        </div>
+    </div>
+
+    <article class="reading-card legal-document-card">
+        <h1 class="prayer-detail-title display-small">@Document.Title</h1>
+        <p class="legal-updated">@Document.LastUpdatedLabel</p>
+        <p class="legal-intro">@Document.Intro</p>
+
+        <SacredOrnamentDivider />
+
+        @foreach (var item in Document.Sections)
+        {
+            <section class="legal-section">
+                <h2 class="legal-section-heading headline-small">@item.Heading</h2>
+                @foreach (var paragraph in item.Paragraphs)
+                {
+                    <p class="legal-paragraph">@paragraph</p>
+                }
+                @if (item.Bullets is { Count: > 0 } bullets)
+                {
+                    <ul class="legal-list">
+                        @foreach (var bullet in bullets)
+                        {
+                            <li>@bullet</li>
+                        }
+                    </ul>
+                }
+            </section>
+        }
+
+        <SacredOrnamentDivider />
+
+        <div class="legal-related">
+            <span class="legal-related-label">Documento complementar:</span>
+            <a class="legal-link" href="@Document.RelatedLinkHref">@Document.RelatedLinkLabel</a>
+        </div>
+    </article>
+</section>
+
+@code {
+  /// <summary>
+  /// Documento legal estruturado a ser renderizado.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public LegalDocumentModel Document { get; set; } = default!;
+
+  /// <summary>
+  /// Callback acionado ao clicar no botão voltar.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnBack { get; set; }
+
+  /// <summary>
+  /// Callback acionado para abrir a gaveta de ajustes.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnOpenSettings { get; set; }
+}
