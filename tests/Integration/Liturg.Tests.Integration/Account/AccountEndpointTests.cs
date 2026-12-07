@@ -184,6 +184,84 @@ public sealed class AccountEndpointTests(SqlServerFixture sql)
     Assert.Null(apple.ClientId);
   }
 
+  /// <summary>
+  /// Atividades devocionais (leitura diária e oração feita) convergem entre clientes e detectam conflito de versão.
+  /// </summary>
+  [Fact]
+  public async Task Atividades_devocionais_convergem_e_retornam_conflito_em_versao_atrasada()
+  {
+    await using var factory = new LiturgWebApplicationFactory(sql);
+    var clientA = factory.CreateClient();
+    var clientB = factory.CreateClient();
+
+    var unauth = await clientA.GetAsync("/conta/atividades");
+    Assert.Equal(HttpStatusCode.Unauthorized, unauth.StatusCode);
+
+    var register = await clientA.PostAsJsonAsync(
+      "/conta/cadastro",
+      new { Email = "calendario@liturg.test", Password = "senha1234", DisplayName = "Calendário" });
+    register.EnsureSuccessStatusCode();
+    var session = await register.Content.ReadFromJsonAsync<SessionDto>();
+    Assert.NotNull(session);
+
+    clientA.DefaultRequestHeaders.Authorization =
+      new AuthenticationHeaderValue("Bearer", session!.AccessToken);
+    clientB.DefaultRequestHeaders.Authorization =
+      new AuthenticationHeaderValue("Bearer", session.AccessToken);
+
+    var activityId = Guid.NewGuid();
+    var post = await clientA.PostAsJsonAsync(
+      "/conta/atividades",
+      new
+      {
+        Version = 0L,
+        Entries = new[]
+        {
+          new
+          {
+            Id = activityId,
+            ActivityKind = "LEITURA_DIARIA",
+            ReferenceDate = "2026-12-07",
+            ReferenceId = (string?)null,
+            Title = "Segunda-feira da 2ª Semana do Advento",
+            CompletedAtUtc = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero)
+          }
+        }
+      });
+    post.EnsureSuccessStatusCode();
+    var saved = await post.Content.ReadFromJsonAsync<DevotionalActivitiesDto>();
+    Assert.NotNull(saved);
+    Assert.Equal(1, saved!.Version);
+    Assert.Single(saved.Entries, e => e.Id == activityId);
+
+    var readB = await clientB.GetAsync("/conta/atividades");
+    readB.EnsureSuccessStatusCode();
+    var synced = await readB.Content.ReadFromJsonAsync<DevotionalActivitiesDto>();
+    Assert.NotNull(synced);
+    Assert.Equal(1, synced!.Version);
+    Assert.Single(synced.Entries, e => e.Id == activityId);
+
+    var conflict = await clientB.PostAsJsonAsync(
+      "/conta/atividades",
+      new
+      {
+        Version = 0L,
+        Entries = new[]
+        {
+          new
+          {
+            Id = Guid.NewGuid(),
+            ActivityKind = "ORACAO",
+            ReferenceDate = "2026-12-07",
+            ReferenceId = "pai_nosso",
+            Title = "Pai Nosso",
+            CompletedAtUtc = new DateTimeOffset(2026, 12, 7, 11, 0, 0, TimeSpan.Zero)
+          }
+        }
+      });
+    Assert.Equal(HttpStatusCode.UnprocessableEntity, conflict.StatusCode);
+  }
+
   private sealed record SessionDto(
     string AccessToken,
     string RefreshToken,
@@ -196,4 +274,14 @@ public sealed class AccountEndpointTests(SqlServerFixture sql)
   private sealed record ExternalProviderDto(string Provider, bool Enabled, string? ClientId);
 
   private sealed record ExternalProvidersDto(ExternalProviderDto[] Providers);
+
+  private sealed record DevotionalActivityEntryDto(
+    Guid Id,
+    string ActivityKind,
+    DateOnly ReferenceDate,
+    string? ReferenceId,
+    string Title,
+    DateTimeOffset CompletedAtUtc);
+
+  private sealed record DevotionalActivitiesDto(long Version, DevotionalActivityEntryDto[] Entries);
 }

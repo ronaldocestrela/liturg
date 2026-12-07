@@ -17,6 +17,7 @@ public sealed class FakeAccountRepository : IAccountRepository
   private readonly ConcurrentDictionary<Guid, PreferenceSnapshot> _prefs = new();
   private readonly ConcurrentDictionary<string, RosaryProgressSnapshot> _progress = new(StringComparer.Ordinal);
   private readonly ConcurrentDictionary<Guid, RosaryCompletionLog> _completions = new();
+  private readonly ConcurrentDictionary<Guid, DevotionalActivityLog> _activities = new();
 
   /// <inheritdoc />
   public Task<AccountUser?> FindByEmailAsync(string email, CancellationToken cancellationToken) =>
@@ -39,6 +40,7 @@ public sealed class FakeAccountRepository : IAccountRepository
     _favorites[user.Id] = new FavoriteSnapshot(0, []);
     _prefs[user.Id] = new PreferenceSnapshot(0, "pergaminho", 1.0m);
     _completions[user.Id] = new RosaryCompletionLog(0, []);
+    _activities[user.Id] = new DevotionalActivityLog(0, []);
     return Task.FromResult(user);
   }
 
@@ -176,6 +178,22 @@ public sealed class FakeAccountRepository : IAccountRepository
   {
     var log = new RosaryCompletionLog(newVersion, entries);
     _completions[userId] = log;
+    return Task.FromResult(log);
+  }
+
+  /// <inheritdoc />
+  public Task<DevotionalActivityLog> GetActivityLogAsync(Guid userId, CancellationToken cancellationToken) =>
+    Task.FromResult(_activities[userId]);
+
+  /// <inheritdoc />
+  public Task<DevotionalActivityLog> SaveActivityLogAsync(
+    Guid userId,
+    long newVersion,
+    IReadOnlyList<DevotionalActivityEntry> entries,
+    CancellationToken cancellationToken)
+  {
+    var log = new DevotionalActivityLog(newVersion, entries);
+    _activities[userId] = log;
     return Task.FromResult(log);
   }
 }

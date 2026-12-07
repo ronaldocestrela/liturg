@@ -313,6 +313,59 @@ public static class AccountEndpoints
       .Produces<CompletionsResponse>(StatusCodes.Status200OK)
       .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
+    auth.MapGet(
+        "/atividades",
+        async (HttpContext http, GetDevotionalActivities useCase, CancellationToken ct) =>
+        {
+          var userId = RequireUser(http);
+          if (userId is null)
+          {
+            return ToProblem(Result.Failure(AccountErrors.Unauthorized));
+          }
+
+          var log = await useCase.ExecuteAsync(userId.Value, ct);
+          return Results.Ok(ToActivities(log));
+        })
+      .WithName("ObterAtividadesDevocionais")
+      .WithSummary("Lista atividades devocionais sincronizadas")
+      .WithDescription("Retorna o log append-only versionado de leituras diárias realizadas e orações feitas.")
+      .Produces<DevotionalActivitiesResponse>(StatusCodes.Status200OK)
+      .ProducesProblem(StatusCodes.Status401Unauthorized);
+
+    auth.MapPost(
+        "/atividades",
+        async (
+          DevotionalActivitiesPostRequest body,
+          HttpContext http,
+          AppendDevotionalActivities useCase,
+          CancellationToken ct) =>
+        {
+          var userId = RequireUser(http);
+          if (userId is null)
+          {
+            return ToProblem(Result.Failure(AccountErrors.Unauthorized));
+          }
+
+          var entries = body.Entries
+            .Select(e => new DevotionalActivityEntry(
+              e.Id,
+              e.ActivityKind,
+              e.ReferenceDate,
+              e.ReferenceId,
+              e.Title,
+              e.CompletedAtUtc))
+            .ToList();
+          var write = await useCase.ExecuteAsync(userId.Value, body.Version, entries, ct);
+          return ToSyncResult(write, ToActivities);
+        })
+      .WithName("AcrescentarAtividadesDevocionais")
+      .WithSummary("Mescla atividades devocionais append-only")
+      .WithDescription("Valida e mescla novas leituras diárias realizadas e orações feitas com controle de versão.")
+      .Produces<DevotionalActivitiesResponse>(StatusCodes.Status200OK)
+      .ProducesProblem(StatusCodes.Status400BadRequest)
+      .ProducesProblem(StatusCodes.Status401Unauthorized)
+      .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
     return endpoints;
   }
 
@@ -349,6 +402,19 @@ public static class AccountEndpoints
       log.Version,
       log.Entries
         .Select(e => new CompletionEntryResponse(e.Id, e.RosaryKind, e.MysterySet, e.CompletedAtUtc))
+        .ToList());
+
+  private static DevotionalActivitiesResponse ToActivities(DevotionalActivityLog log) =>
+    new(
+      log.Version,
+      log.Entries
+        .Select(e => new DevotionalActivityEntryContract(
+          e.Id,
+          e.ActivityKind,
+          e.ReferenceDate,
+          e.ReferenceId,
+          e.Title,
+          e.CompletedAtUtc))
         .ToList());
 
   private static IResult ToSyncResult<TDomain, TContract>(

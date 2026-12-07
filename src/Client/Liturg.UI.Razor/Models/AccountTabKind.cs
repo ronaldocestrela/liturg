@@ -18,5 +18,10 @@ public enum AccountTabKind
   /// <summary>
   /// Aba de conquistas e marcos devocionais.
   /// </summary>
-  Conquistas
+  Conquistas,
+
+  /// <summary>
+  /// Aba de calendário com o registro cronológico de atividades devocionais.
+  /// </summary>
+  Calendario
 }

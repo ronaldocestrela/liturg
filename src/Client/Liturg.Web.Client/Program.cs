@@ -31,6 +31,7 @@ builder.Services.AddScoped<AchievementCelebrationService>();
 builder.Services.AddScoped<IAccountSessionStore, WebAccountSessionStore>();
 builder.Services.AddScoped<IFavoritesStore, WebFavoritesStore>();
 builder.Services.AddScoped<IRosaryCompletionStore, WebRosaryCompletionStore>();
+builder.Services.AddScoped<IDevotionalActivityStore, WebDevotionalActivityStore>();
 builder.Services.AddScoped<IExternalAuthProviderClient, WebExternalAuthProviderClient>();
 builder.Services.AddScoped<AccountApiClient>();
 builder.Services.AddScoped<AccountSyncService>();

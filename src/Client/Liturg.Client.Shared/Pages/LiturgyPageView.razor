@@ -3,6 +3,8 @@
 @inject NavigationManager Navigation
 @inject IShareService Share
 @inject SettingsPanelService SettingsPanel
+@inject IDevotionalActivityStore Activities
+@inject AccountSyncService AccountSync
 @using Liturg.Client.Shared.ApiContracts
 @using Liturg.Modules.Liturgy.Domain
 
@@ -22,7 +24,10 @@ else
                    OnRefresh="RefreshAsync"
                    OnShare="ShareAsync"
                    OnOpenSettings="OpenSettings"
-                   OnQuickStartRosary="QuickStartRosary" />
+                   OnQuickStartRosary="QuickStartRosary"
+                   ShowCompletionAction="true"
+                   IsReadingCompleted="@_isReadingCompleted"
+                   OnMarkReadingCompleted="MarkReadingCompletedAsync" />
 }
 
 @code {
@@ -35,6 +40,7 @@ else
   private string _tabId = "primeira";
   private DateOnly _date;
   private int _loadGeneration;
+  private bool _isReadingCompleted;
 
   protected override async Task OnParametersSetAsync()
   {
@@ -45,6 +51,8 @@ else
     }
 
     _date = newDate;
+    await Activities.LoadAsync();
+    _isReadingCompleted = Activities.HasLiturgyCompleted(_date);
     await LoadAsync(refresh: false);
   }
 
@@ -130,4 +138,34 @@ else
   private void OpenSettings() => SettingsPanel.Open();
 
   private void QuickStartRosary() => Navigation.NavigateTo("/tercos/SANTO_TERCO");
+
+  private async Task MarkReadingCompletedAsync()
+  {
+    if (_isReadingCompleted || _screen is null)
+    {
+      return;
+    }
+
+    var title = string.IsNullOrWhiteSpace(_screen.CelebrationTitle)
+      ? "Liturgia do Dia"
+      : _screen.CelebrationTitle;
+
+    await Activities.AddAsync(new LocalDevotionalActivity(
+      Guid.NewGuid(),
+      IDevotionalActivityStore.LiturgyKind,
+      _date,
+      null,
+      title,
+      DateTimeOffset.UtcNow));
+
+    _isReadingCompleted = true;
+    try
+    {
+      await AccountSync.TrySyncActivitiesAsync(CancellationToken.None);
+    }
+    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+    {
+      // Em modo offline, o registro permanece salvo localmente até a próxima sincronização.
+    }
+  }
 }

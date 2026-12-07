@@ -16,7 +16,8 @@ public sealed class AccountSyncService(
   AccountApiClient api,
   IFavoritesStore favorites,
   IUserPreferencesStore preferences,
-  IRosaryCompletionStore completions)
+  IRosaryCompletionStore completions,
+  IDevotionalActivityStore? activities = null)
 {
   private long _preferenceVersion;
   private readonly Dictionary<string, long> _progressVersions = new(StringComparer.Ordinal);
@@ -41,6 +42,7 @@ public sealed class AccountSyncService(
 
     var preferencesResult = await SyncLatestPreferencesAsync(ct);
     var completionsResult = await TrySyncCompletionsAsync(ct);
+    var activitiesResult = await TrySyncActivitiesAsync(ct);
 
     if (favoritesResult.IsFailure)
     {
@@ -52,7 +54,12 @@ public sealed class AccountSyncService(
       return preferencesResult;
     }
 
-    return completionsResult;
+    if (completionsResult.IsFailure)
+    {
+      return completionsResult;
+    }
+
+    return activitiesResult;
   }
 
   /// <summary>
@@ -217,6 +224,70 @@ public sealed class AccountSyncService(
     return Result.Failure(appendResult.Error);
   }
 
+  /// <summary>
+  /// Sincroniza o histórico append-only de atividades devocionais (leituras diárias e orações feitas)
+  /// com a conta autenticada.
+  /// </summary>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Um <see cref="Result"/> indicando sucesso ou falha previsível.</returns>
+  public async Task<Result> TrySyncActivitiesAsync(CancellationToken ct)
+  {
+    if (!session.IsAuthenticated || activities is null)
+    {
+      return Result.Success();
+    }
+
+    await activities.LoadAsync();
+    var localEntries = activities.Entries
+      .Select(e => new DevotionalActivityEntryJson(
+        e.Id,
+        e.ActivityKind,
+        e.ReferenceDate,
+        e.ReferenceId,
+        e.Title,
+        e.CompletedAtUtc))
+      .ToList();
+
+    var appendResult = await api.AppendActivitiesAsync(activities.Version, localEntries, ct);
+    if (appendResult.IsSuccess)
+    {
+      await ApplyActivitiesAsync(appendResult.Value);
+      return Result.Success();
+    }
+
+    // Em conflito de versão (422), obtém o log mais recente do servidor, mescla append-only e reenvia.
+    if (appendResult.Error.ErrorType == ErrorType.Conflict)
+    {
+      var remoteResult = await api.GetActivitiesAsync(ct);
+      if (remoteResult.IsFailure)
+      {
+        return Result.Failure(remoteResult.Error);
+      }
+
+      await ApplyActivitiesAsync(remoteResult.Value);
+
+      var mergedEntries = activities.Entries
+        .Select(e => new DevotionalActivityEntryJson(
+          e.Id,
+          e.ActivityKind,
+          e.ReferenceDate,
+          e.ReferenceId,
+          e.Title,
+          e.CompletedAtUtc))
+        .ToList();
+      var retryResult = await api.AppendActivitiesAsync(activities.Version, mergedEntries, ct);
+      if (retryResult.IsSuccess)
+      {
+        await ApplyActivitiesAsync(retryResult.Value);
+        return Result.Success();
+      }
+
+      return Result.Failure(retryResult.Error);
+    }
+
+    return Result.Failure(appendResult.Error);
+  }
+
   private async Task<Result> SyncLatestFavoritesAsync(CancellationToken ct)
   {
     await favorites.LoadAsync();
@@ -277,6 +348,25 @@ public sealed class AccountSyncService(
       .Select(e => new LocalRosaryCompletion(e.Id, e.RosaryKind, e.MysterySet, e.CompletedAtUtc))
       .ToList();
     return completions.MergeRemoteAsync(payload.Version, remote);
+  }
+
+  private Task ApplyActivitiesAsync(DevotionalActivitiesJson payload)
+  {
+    if (activities is null)
+    {
+      return Task.CompletedTask;
+    }
+
+    var remote = payload.Entries
+      .Select(e => new LocalDevotionalActivity(
+        e.Id,
+        e.ActivityKind,
+        e.ReferenceDate,
+        e.ReferenceId,
+        e.Title,
+        e.CompletedAtUtc))
+      .ToList();
+    return activities.MergeRemoteAsync(payload.Version, remote);
   }
 
   private static string RosaryKindToken(RosaryKind kind) => kind switch

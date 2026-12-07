@@ -15,6 +15,7 @@ namespace Liturg.UI.Razor.Models;
 /// <param name="Achievements">Lista de marcos devocionais exibidos na aba Conquistas.</param>
 /// <param name="CompletedRosariesCount">Total de terços concluídos contabilizados localmente e na conta.</param>
 /// <param name="EnabledSocialProviders">Provedores de login social habilitados no servidor (<c>google</c>, <c>microsoft</c> ou <c>apple</c>).</param>
+/// <param name="Calendar">Estado da aba Calendário com atividades devocionais por dia e mês.</param>
 public sealed record AccountScreenModel(
   bool IsAuthenticated,
   string? DisplayName = null,
@@ -27,4 +28,5 @@ public sealed record AccountScreenModel(
   IReadOnlyList<AccountFavoriteItemModel>? Favorites = null,
   IReadOnlyList<AccountAchievementModel>? Achievements = null,
   int CompletedRosariesCount = 0,
-  IReadOnlyList<string>? EnabledSocialProviders = null);
+  IReadOnlyList<string>? EnabledSocialProviders = null,
+  AccountCalendarModel? Calendar = null);

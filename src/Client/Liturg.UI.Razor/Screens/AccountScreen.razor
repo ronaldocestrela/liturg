@@ -60,6 +60,17 @@
                     <LiturgIcon Name="LiturgIconKind.AutoAwesome" Size="18" />
                     <span>Conquistas</span>
                 </button>
+                <button type="button"
+                        id="account-tab-calendario"
+                        role="tab"
+                        aria-selected="@(Model.SelectedTab == AccountTabKind.Calendario ? "true" : "false")"
+                        aria-controls="account-panel-calendario"
+                        data-account-tab="calendario"
+                        class="account-tab @(Model.SelectedTab == AccountTabKind.Calendario ? "account-tab-selected" : "")"
+                        @onclick="() => SelectTabAsync(AccountTabKind.Calendario)">
+                    <LiturgIcon Name="LiturgIconKind.CalendarMonth" Size="18" />
+                    <span>Calendário</span>
+                </button>
             </nav>
 
             @if (Model.SelectedTab == AccountTabKind.Perfil)
@@ -231,9 +242,151 @@
                         {
                             <EmptyState Icon="LiturgIconKind.AutoAwesome"
                                         Title="Nenhum marco disponível"
-                                        Subtitle="Reze um terço guiado ou salve orações favoritas para acompanhar sua caminhada." />
+                                        Subtitle="Reze um terço guiado ou salve orações para acompanhar sua caminhada." />
                         }
                     </article>
+                </div>
+            }
+            else if (Model.SelectedTab == AccountTabKind.Calendario)
+            {
+                <div id="account-panel-calendario" role="tabpanel" aria-labelledby="account-tab-calendario" class="account-panel">
+                    @if (Model.Calendar is { } calendar)
+                    {
+                        <article class="account-card account-section-card account-calendar-card" aria-label="Calendário de atividades devocionais">
+                            <div class="account-section-head">
+                                <div>
+                                    <p class="account-kicker">CONSTÂNCIA DIÁRIA</p>
+                                    <h2 class="headline-small account-section-title">@calendar.MonthTitle</h2>
+                                </div>
+                                <div class="account-calendar-nav">
+                                    @if (!calendar.IsCurrentMonthToday && OnCalendarToday.HasDelegate)
+                                    {
+                                        <button type="button"
+                                                class="account-calendar-today-btn"
+                                                data-calendar-action="today"
+                                                @onclick="() => OnCalendarToday.InvokeAsync()">Hoje</button>
+                                    }
+                                    <button type="button"
+                                            class="icon-btn-surface account-calendar-nav-btn"
+                                            data-calendar-action="prev-month"
+                                            aria-label="Mês anterior"
+                                            @onclick="() => OnCalendarPreviousMonth.InvokeAsync()">
+                                        <LiturgIcon Name="LiturgIconKind.ArrowBack" Size="18" />
+                                    </button>
+                                    <button type="button"
+                                            class="icon-btn-surface account-calendar-nav-btn"
+                                            data-calendar-action="next-month"
+                                            aria-label="Próximo mês"
+                                            @onclick="() => OnCalendarNextMonth.InvokeAsync()">
+                                        <LiturgIcon Name="LiturgIconKind.ArrowForward" Size="18" />
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="account-calendar-summary" aria-label="Resumo do mês">
+                                <span class="account-summary-pill" data-calendar-summary="active-days">@ActiveDaysLabel(calendar.ActiveDaysCount)</span>
+                                <span class="account-calendar-stat" data-calendar-summary="liturgy">
+                                    <span class="account-calendar-dot account-calendar-dot-liturgy" aria-hidden="true"></span>
+                                    @calendar.LiturgyCount @(calendar.LiturgyCount == 1 ? "leitura" : "leituras")
+                                </span>
+                                <span class="account-calendar-stat" data-calendar-summary="rosary">
+                                    <span class="account-calendar-dot account-calendar-dot-rosary" aria-hidden="true"></span>
+                                    @calendar.RosaryCount @(calendar.RosaryCount == 1 ? "terço" : "terços")
+                                </span>
+                                <span class="account-calendar-stat" data-calendar-summary="prayer">
+                                    <span class="account-calendar-dot account-calendar-dot-prayer" aria-hidden="true"></span>
+                                    @calendar.PrayerCount @(calendar.PrayerCount == 1 ? "oração" : "orações")
+                                </span>
+                            </div>
+
+                            <div class="account-calendar-weekdays" aria-hidden="true">
+                                <span>Dom</span>
+                                <span>Seg</span>
+                                <span>Ter</span>
+                                <span>Qua</span>
+                                <span>Qui</span>
+                                <span>Sex</span>
+                                <span>Sáb</span>
+                            </div>
+
+                            <div class="account-calendar-grid" role="grid" aria-label="Dias de @calendar.MonthTitle">
+                                @foreach (var day in calendar.Days)
+                                {
+                                    var dayDate = day.Date;
+                                    <button type="button"
+                                            class="account-calendar-day @(day.IsCurrentMonth ? "" : "account-calendar-day-outside") @(day.IsToday ? "account-calendar-day-today" : "") @(day.IsSelected ? "account-calendar-day-selected" : "") @(day.ActivityCount > 0 ? "account-calendar-day-active" : "")"
+                                            data-calendar-day="@dayDate.ToString("yyyy-MM-dd")"
+                                            aria-pressed="@(day.IsSelected ? "true" : "false")"
+                                            aria-label="@DayAriaLabel(day)"
+                                            @onclick="() => OnCalendarDaySelected.InvokeAsync(dayDate)">
+                                        <span class="account-calendar-day-num">@day.DayNumber</span>
+                                        <span class="account-calendar-dots" aria-hidden="true">
+                                            @if (day.HasLiturgy)
+                                            {
+                                                <span class="account-calendar-dot account-calendar-dot-liturgy"></span>
+                                            }
+                                            @if (day.HasRosary)
+                                            {
+                                                <span class="account-calendar-dot account-calendar-dot-rosary"></span>
+                                            }
+                                            @if (day.HasPrayer)
+                                            {
+                                                <span class="account-calendar-dot account-calendar-dot-prayer"></span>
+                                            }
+                                        </span>
+                                    </button>
+                                }
+                            </div>
+
+                            <SacredOrnamentDivider />
+
+                            <div class="account-calendar-day-detail" aria-label="Registros de @calendar.SelectedDateLabel">
+                                <div class="account-section-head">
+                                    <div>
+                                        <p class="account-kicker">REGISTROS DO DIA</p>
+                                        <h3 class="account-calendar-day-title">@calendar.SelectedDateLabel</h3>
+                                    </div>
+                                    @if (calendar.SelectedDayActivities.Count > 0)
+                                    {
+                                        <span class="account-summary-pill">@ActivitiesCountLabel(calendar.SelectedDayActivities.Count)</span>
+                                    }
+                                </div>
+
+                                @if (calendar.SelectedDayActivities.Count > 0)
+                                {
+                                    <ul class="account-calendar-activity-list">
+                                        @foreach (var item in calendar.SelectedDayActivities)
+                                        {
+                                            <li class="account-calendar-activity-item" data-calendar-activity="@item.Kind.ToString().ToLowerInvariant()">
+                                                <span class="account-calendar-activity-icon @ActivityKindCss(item.Kind)" aria-hidden="true">
+                                                    <LiturgIcon Name="@ActivityKindIcon(item.Kind)" Size="18" />
+                                                </span>
+                                                <div class="account-calendar-activity-body">
+                                                    <span class="account-calendar-activity-kind">@item.KindLabel</span>
+                                                    <span class="account-calendar-activity-title">@item.Title</span>
+                                                </div>
+                                                <span class="account-calendar-activity-time">@item.TimeLabel</span>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                                else
+                                {
+                                    <EmptyState Icon="LiturgIconKind.CalendarMonth"
+                                                Title="Nenhum registro neste dia"
+                                                Subtitle="Ao concluir um terço, marcar a leitura diária ou registrar uma oração, suas atividades aparecerão aqui." />
+                                }
+                            </div>
+                        </article>
+                    }
+                    else
+                    {
+                        <article class="account-card account-empty-card" aria-label="Calendário indisponível">
+                            <EmptyState Icon="LiturgIconKind.CalendarMonth"
+                                        Title="Calendário de atividades"
+                                        Subtitle="Acompanhe seus terços rezados, leituras diárias e orações registradas ao longo do mês." />
+                        </article>
+                    }
                 </div>
             }
         }
@@ -463,6 +616,30 @@
   [Parameter]
   public EventCallback OnExplorePrayers { get; set; }
 
+  /// <summary>
+  /// Callback acionado ao navegar para o mês anterior na aba Calendário.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnCalendarPreviousMonth { get; set; }
+
+  /// <summary>
+  /// Callback acionado ao navegar para o próximo mês na aba Calendário.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnCalendarNextMonth { get; set; }
+
+  /// <summary>
+  /// Callback acionado ao voltar para o mês e dia atuais na aba Calendário.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnCalendarToday { get; set; }
+
+  /// <summary>
+  /// Callback acionado ao selecionar um dia na grade mensal do Calendário.
+  /// </summary>
+  [Parameter]
+  public EventCallback<DateOnly> OnCalendarDaySelected { get; set; }
+
   private Task SelectTabAsync(AccountTabKind tab) => OnTabSelected.InvokeAsync(tab);
 
   private void SelectSignInMode() => _isRegisterMode = false;
@@ -517,5 +694,37 @@
     0 => "Conclua terços guiados e salve orações para registrar seus marcos devocionais.",
     1 => "1 terço concluído registrado na sua caminhada.",
     _ => $"{count} terços concluídos registrados na sua caminhada."
+  };
+
+  private static string ActiveDaysLabel(int count) => count switch
+  {
+    0 => "Nenhum dia ativo no mês",
+    1 => "1 dia ativo",
+    _ => $"{count} dias ativos"
+  };
+
+  private static string ActivitiesCountLabel(int count) => count == 1
+    ? "1 atividade"
+    : $"{count} atividades";
+
+  private static string DayAriaLabel(AccountCalendarDayModel day) => day.ActivityCount switch
+  {
+    0 => $"Dia {day.DayNumber}, sem registros",
+    1 => $"Dia {day.DayNumber}, 1 atividade registrada",
+    _ => $"Dia {day.DayNumber}, {day.ActivityCount} atividades registradas"
+  };
+
+  private static LiturgIconKind ActivityKindIcon(AccountCalendarActivityKind kind) => kind switch
+  {
+    AccountCalendarActivityKind.LeituraDiaria => LiturgIconKind.MenuBook,
+    AccountCalendarActivityKind.Terco => LiturgIconKind.AutoAwesome,
+    _ => LiturgIconKind.VolunteerActivism
+  };
+
+  private static string ActivityKindCss(AccountCalendarActivityKind kind) => kind switch
+  {
+    AccountCalendarActivityKind.LeituraDiaria => "account-calendar-activity-icon-liturgy",
+    AccountCalendarActivityKind.Terco => "account-calendar-activity-icon-rosary",
+    _ => "account-calendar-activity-icon-prayer"
   };
 }

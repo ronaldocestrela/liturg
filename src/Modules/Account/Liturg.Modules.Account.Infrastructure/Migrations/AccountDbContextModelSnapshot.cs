@@ -18,7 +18,7 @@ namespace Liturg.Modules.Account.Infrastructure.Migrations
 #pragma warning disable 612, 618
             modelBuilder
                 .HasDefaultSchema("account")
-                .HasAnnotation("ProductVersion", "10.0.0")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -39,6 +39,24 @@ namespace Liturg.Modules.Account.Infrastructure.Migrations
                     b.HasKey("UserId");
 
                     b.ToTable("CompletionLogs", "account");
+                });
+
+            modelBuilder.Entity("Liturg.Modules.Account.Infrastructure.Persistence.DevotionalActivityLogEntity", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("EntriesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("DevotionalActivityLogs", "account");
                 });
 
             modelBuilder.Entity("Liturg.Modules.Account.Infrastructure.Persistence.ExternalLoginEntity", b =>

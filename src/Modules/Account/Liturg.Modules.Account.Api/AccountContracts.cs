@@ -110,3 +110,38 @@ public sealed record CompletionsResponse(long Version, IReadOnlyList<CompletionE
 /// POST conclusões.
 /// </summary>
 public sealed record CompletionsPostRequest(long Version, IReadOnlyList<CompletionEntryResponse> Entries);
+
+/// <summary>
+/// Registro individual de atividade devocional (leitura diária ou oração feita).
+/// </summary>
+/// <param name="Id">Identificador único gerado no cliente.</param>
+/// <param name="ActivityKind">Tipo da atividade (<c>LEITURA_DIARIA</c> ou <c>ORACAO</c>).</param>
+/// <param name="ReferenceDate">Data civil de referência da atividade.</param>
+/// <param name="ReferenceId">Identificador opcional do recurso associado (ex.: id da oração).</param>
+/// <param name="Title">Título legível da atividade registrada.</param>
+/// <param name="CompletedAtUtc">Instante de conclusão em UTC.</param>
+public sealed record DevotionalActivityEntryContract(
+  Guid Id,
+  string ActivityKind,
+  DateOnly ReferenceDate,
+  string? ReferenceId,
+  string Title,
+  DateTimeOffset CompletedAtUtc);
+
+/// <summary>
+/// Log versionado de atividades devocionais sincronizadas.
+/// </summary>
+/// <param name="Version">Versão atual do documento.</param>
+/// <param name="Entries">Entradas registradas em ordem cronológica.</param>
+public sealed record DevotionalActivitiesResponse(
+  long Version,
+  IReadOnlyList<DevotionalActivityEntryContract> Entries);
+
+/// <summary>
+/// Requisição append-only para acrescentar atividades devocionais.
+/// </summary>
+/// <param name="Version">Versão conhecida pelo cliente.</param>
+/// <param name="Entries">Entradas locais a mesclar.</param>
+public sealed record DevotionalActivitiesPostRequest(
+  long Version,
+  IReadOnlyList<DevotionalActivityEntryContract> Entries);

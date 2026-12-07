@@ -83,6 +83,12 @@ public sealed class LiturgSqliteDatabase
       CREATE TABLE IF NOT EXISTS celebrated_achievements (
         achievement_id TEXT PRIMARY KEY
       );
+
+      CREATE TABLE IF NOT EXISTS devotional_activity_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        version INTEGER NOT NULL,
+        entries_json TEXT NOT NULL
+      );
       """;
     command.ExecuteNonQuery();
     _initialized = true;

@@ -36,6 +36,7 @@ public static class MauiProgram
     builder.Services.AddSingleton<IRosaryProgressStore, SqliteRosaryProgressStore>();
     builder.Services.AddSingleton<IFavoritesStore, SqliteFavoritesStore>();
     builder.Services.AddSingleton<IRosaryCompletionStore, SqliteRosaryCompletionStore>();
+    builder.Services.AddSingleton<IDevotionalActivityStore, SqliteDevotionalActivityStore>();
     builder.Services.AddSingleton<IAchievementCelebrationStore, SqliteAchievementCelebrationStore>();
     builder.Services.AddSingleton<IAccountSessionStore, SqliteAccountSessionStore>();
 

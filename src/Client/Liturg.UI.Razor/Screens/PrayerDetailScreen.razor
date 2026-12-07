@@ -38,12 +38,24 @@
         <div class="reading-body prayer-detail-text">@Text</div>
     </article>
 
-    @if (ShowFavoriteToggle)
+    @if (ShowFavoriteToggle || ShowPrayedAction)
     {
         <div class="prayer-detail-actions">
-            <button type="button"
-                    class="player-btn player-btn-outline @(IsFavorite ? "settings-chip-selected" : "")"
-                    @onclick="OnToggleFavorite">@(IsFavorite ? "Favorita" : "Favoritar")</button>
+            @if (ShowPrayedAction)
+            {
+                <button type="button"
+                        class="player-btn @(IsPrayedToday ? "player-btn-outline settings-chip-selected" : "player-btn-primary")"
+                        data-prayer-action="mark-prayed"
+                        aria-pressed="@(IsPrayedToday ? "true" : "false")"
+                        disabled="@IsPrayedToday"
+                        @onclick="() => OnMarkAsPrayed.InvokeAsync()">@(IsPrayedToday ? "Rezada hoje" : "Marcar como rezada")</button>
+            }
+            @if (ShowFavoriteToggle)
+            {
+                <button type="button"
+                        class="player-btn player-btn-outline @(IsFavorite ? "settings-chip-selected" : "")"
+                        @onclick="OnToggleFavorite">@(IsFavorite ? "Favorita" : "Favoritar")</button>
+            }
         </div>
     }
 </section>
@@ -81,4 +93,22 @@
 
   [Parameter]
   public EventCallback OnToggleFavorite { get; set; }
+
+  /// <summary>
+  /// Exibe o botão para registrar a oração como rezada no calendário da conta.
+  /// </summary>
+  [Parameter]
+  public bool ShowPrayedAction { get; set; }
+
+  /// <summary>
+  /// Indica se esta oração já foi marcada como rezada hoje.
+  /// </summary>
+  [Parameter]
+  public bool IsPrayedToday { get; set; }
+
+  /// <summary>
+  /// Callback acionado quando o usuário marca a oração como rezada.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnMarkAsPrayed { get; set; }
 }

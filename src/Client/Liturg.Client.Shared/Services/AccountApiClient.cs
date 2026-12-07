@@ -254,6 +254,46 @@ public sealed class AccountApiClient
       ct);
   }
 
+  /// <summary>
+  /// Obtém o histórico append-only de atividades devocionais sincronizadas da conta.
+  /// </summary>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Log versionado de atividades ou falha previsível.</returns>
+  public async Task<Result<DevotionalActivitiesJson>> GetActivitiesAsync(CancellationToken ct)
+  {
+    using var request = CreateAuthenticatedRequest(HttpMethod.Get, "conta/atividades");
+    return await SendSyncJsonResultAsync<DevotionalActivitiesJson>(
+      request,
+      conflictCode: "account.activities_conflict",
+      conflictMessage: "O histórico de atividades foi atualizado em outro dispositivo.",
+      unavailableCode: "account.activities_unavailable",
+      unavailableMessage: "Não foi possível sincronizar o histórico de atividades.",
+      ct);
+  }
+
+  /// <summary>
+  /// Envia novas atividades devocionais de forma append-only com retorno estruturado em <see cref="Result{T}"/>.
+  /// </summary>
+  /// <param name="version">Versão conhecida pelo cliente.</param>
+  /// <param name="entries">Entradas locais a acrescentar.</param>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Log atualizado ou falha previsível (incluindo conflito de versão <c>422</c>).</returns>
+  public async Task<Result<DevotionalActivitiesJson>> AppendActivitiesAsync(
+    long version,
+    IReadOnlyList<DevotionalActivityEntryJson> entries,
+    CancellationToken ct)
+  {
+    using var request = CreateAuthenticatedRequest(HttpMethod.Post, "conta/atividades");
+    request.Content = JsonContent.Create(new { version, entries }, options: JsonOptions);
+    return await SendSyncJsonResultAsync<DevotionalActivitiesJson>(
+      request,
+      conflictCode: "account.activities_conflict",
+      conflictMessage: "O histórico de atividades foi atualizado em outro dispositivo.",
+      unavailableCode: "account.activities_unavailable",
+      unavailableMessage: "Não foi possível sincronizar o histórico de atividades.",
+      ct);
+  }
+
   private async Task<Result<T>> SendSyncJsonResultAsync<T>(
     HttpRequestMessage request,
     string conflictCode,

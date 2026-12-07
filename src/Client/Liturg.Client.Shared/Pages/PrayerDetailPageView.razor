@@ -1,6 +1,8 @@
 @inject LiturgContentService Content
 @inject IShareService Share
 @inject IFavoritesStore Favorites
+@inject IDevotionalActivityStore Activities
+@inject IClock Clock
 @inject AccountSyncService AccountSync
 @inject NavigationManager Navigation
 @inject SettingsPanelService SettingsPanel
@@ -22,6 +24,9 @@ else
                         ShowFavoriteToggle="true"
                         IsFavorite="@_isFavorite"
                         OnToggleFavorite="ToggleFavoriteAsync"
+                        ShowPrayedAction="true"
+                        IsPrayedToday="@_isPrayedToday"
+                        OnMarkAsPrayed="MarkAsPrayedAsync"
                         OnShare="ShareAsync"
                         OnBack="BackToList"
                         OnOpenSettings="OpenSettings" />
@@ -33,12 +38,41 @@ else
 
   private PrayerDetailModel? _detail;
   private bool _isFavorite;
+  private bool _isPrayedToday;
 
   protected override async Task OnParametersSetAsync()
   {
     _detail = await Content.GetPrayerAsync(Id, CancellationToken.None);
     await Favorites.LoadAsync();
+    await Activities.LoadAsync();
     _isFavorite = Favorites.IsFavorite(Id);
+    _isPrayedToday = Activities.HasPrayerCompletedOn(Id, Clock.Today);
+  }
+
+  private async Task MarkAsPrayedAsync()
+  {
+    if (_isPrayedToday || _detail is null)
+    {
+      return;
+    }
+
+    await Activities.AddAsync(new LocalDevotionalActivity(
+      Guid.NewGuid(),
+      IDevotionalActivityStore.PrayerKind,
+      Clock.Today,
+      Id,
+      _detail.Title,
+      DateTimeOffset.UtcNow));
+
+    _isPrayedToday = true;
+    try
+    {
+      await AccountSync.TrySyncActivitiesAsync(CancellationToken.None);
+    }
+    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+    {
+      // Em modo offline, o registro permanece salvo localmente até a próxima sincronização.
+    }
   }
 
   private async Task ToggleFavoriteAsync()

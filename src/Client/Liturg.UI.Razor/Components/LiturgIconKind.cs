@@ -28,5 +28,6 @@ public enum LiturgIconKind
   DarkMode,
   LightMode,
   Person,
-  PersonOutlined
+  PersonOutlined,
+  CalendarMonth
 }
