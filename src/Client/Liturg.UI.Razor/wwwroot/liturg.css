@@ -2020,7 +2020,7 @@ body:has(.liturg-aparencia-vigilia) {
   animation: liturgCelestialRise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.achievement-modal-card > :not(.achievement-modal-celestial) {
+.achievement-modal-card > :not(.achievement-modal-celestial):not(.achievement-modal-close) {
   position: relative;
   z-index: 1;
 }
@@ -2067,7 +2067,7 @@ body:has(.liturg-aparencia-vigilia) {
   animation: liturgCelestialRaysSpin 36s linear infinite;
 }
 
-.achievement-modal-close {
+.achievement-modal-card > .achievement-modal-close {
   position: absolute;
   top: 14px;
   right: 14px;
@@ -2258,4 +2258,13 @@ body:has(.liturg-aparencia-vigilia) {
 
 .achievement-modal-btn {
   flex: 1 1 150px;
+}
+
+.achievement-modal-actions .account-primary-btn {
+  margin-top: 0;
+  color: #FFFDF9;
+}
+
+.achievement-modal-actions .account-secondary-btn {
+  color: var(--liturg-primary);
 }
