@@ -2,7 +2,7 @@
 
 **Última atualização:** 7 de dezembro de 2026
 
-Bem-vindo ao **LITURG**. Estes Termos de Serviço ("Termos") regulam o acesso e o uso do aplicativo e da plataforma web **LITURG** (disponível na Web/PWA e em aplicativos móveis Android e iOS), disponibilizados por **[Nome ou Razão Social do Responsável]** ("nós", "nosso" ou "LITURG").
+Bem-vindo ao **LITURG**. Estes Termos de Serviço ("Termos") regulam o acesso e o uso do aplicativo e da plataforma web **LITURG** (`https://liturg.app`, disponível na Web/PWA e em aplicativos móveis Android e iOS), disponibilizados pela **Equipe LITURG** ("nós", "nosso" ou "LITURG").
 
 Ao acessar ou utilizar o LITURG, você declara ter lido, compreendido e concordado com estes Termos e com a nossa [Política de Privacidade](politica-de-privacidade.md). Caso não concorde com qualquer disposição, recomendamos que não utilize o aplicativo.
 
@@ -104,10 +104,11 @@ Podemos atualizar estes Termos periodicamente para refletir melhorias no aplicat
 
 ## 10. Legislação aplicável, foro e contato
 
-Estes Termos são regidos pelas leis da **República Federativa do Brasil**. Fica eleito o foro do domicílio do usuário consumidor, nos termos do Código de Defesa do Consumidor, ou, quando não aplicável, o foro da comarca de **[Cidade/UF do Responsável]**, para dirimir eventuais controvérsias.
+Estes Termos são regidos pelas leis da **República Federativa do Brasil**, respeitado o foro do domicílio do usuário consumidor nos termos do Código de Defesa do Consumidor.
 
 Em caso de dúvidas, sugestões ou solicitações relacionadas a estes Termos, entre em contato:
 
-- **Responsável:** [Nome ou Razão Social do Responsável]
-- **E-mail de contato:** [contato@liturg.app]
-- **Site oficial:** [https://liturg.app]
+- **Responsável:** Equipe LITURG
+- **E-mail de contato:** contato@liturg.app
+- **E-mail de privacidade (LGPD):** privacidade@liturg.app
+- **Site oficial:** https://liturg.app

@@ -255,6 +255,31 @@ public sealed class LiturgWebHostTests : IClassFixture<WebApplicationFactory<Lit
   }
 
   /// <summary>
+  /// Páginas legais (/termos e /privacidade) renderizam conteúdo completo via SSR sem depender de WASM (verificação Google OAuth e crawlers).
+  /// </summary>
+  [Theory]
+  [InlineData("/termos", "Termos de Serviço", "1. Sobre o serviço", "/privacidade")]
+  [InlineData("/privacidade", "Política de Privacidade", "Google API Services User Data Policy", "/termos")]
+  public async Task Legal_routes_render_full_ssr_content_without_wasm(
+    string path,
+    string expectedHeading,
+    string expectedSectionText,
+    string expectedCrossLink)
+  {
+    var response = await _client.GetAsync(path);
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    var html = await response.Content.ReadAsStringAsync();
+    var decoded = WebUtility.HtmlDecode(html);
+
+    Assert.Equal(1, CountOccurrences(html, "<title>"));
+    Assert.Contains("name=\"robots\" content=\"index, follow\"", html, StringComparison.Ordinal);
+    Assert.Contains("class=\"liturg-host-page\"", html, StringComparison.Ordinal);
+    Assert.Contains($"<h1 class=\"prayer-detail-title display-small\">{expectedHeading}</h1>", decoded, StringComparison.Ordinal);
+    Assert.Contains(expectedSectionText, decoded, StringComparison.Ordinal);
+    Assert.Contains($"href=\"{expectedCrossLink}\"", html, StringComparison.Ordinal);
+  }
+
+  /// <summary>
   /// Capa Open Graph é servida como JPEG válido na raiz.
   /// </summary>
   [Fact]

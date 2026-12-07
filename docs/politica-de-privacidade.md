@@ -8,9 +8,9 @@ Esta Política de Privacidade explica como o **LITURG** coleta, utiliza, armazen
 
 ## 1. Controlador dos dados
 
-- **Controlador:** [Nome ou Razão Social do Responsável]
-- **E-mail para assuntos de privacidade e LGPD (Encarregado / DPO):** [privacidade@liturg.app]
-- **Site oficial:** [https://liturg.app]
+- **Controlador:** Equipe LITURG
+- **E-mail para assuntos de privacidade e LGPD (Encarregado / DPO):** privacidade@liturg.app
+- **Site oficial:** https://liturg.app
 
 ---
 
@@ -57,14 +57,15 @@ Tratamos dados pessoais apenas para finalidades legítimas e específicas, com f
 
 ---
 
-## 4. Login social (Google, Microsoft e Apple)
+## 4. Login social (Google, Microsoft e Apple) e Uso Limitado de Dados do Google
 
 Quando você escolhe entrar com **Google**, **Microsoft** ou **Apple**:
 
-- O provedor autentica sua identidade e emite um token (`id_token`), validado criptograficamente pelo servidor do LITURG contra as chaves públicas (OIDC/JWKS) do provedor;
-- Utilizamos apenas o **e-mail confirmado**, o **nome** (quando disponibilizado) e o **identificador técnico** do provedor para localizar ou criar sua conta no LITURG;
+- No caso do **Google Sign-In (OAuth / OpenID Connect)**, solicitamos exclusivamente os escopos básicos de identidade (`openid`, `email` e `profile`) para obter seu **e-mail verificado**, **nome de exibição** e **identificador técnico único** (`sub`). Não acessamos Gmail, Google Drive, agenda, contatos, fotos ou quaisquer outros dados da sua Conta Google;
+- O servidor valida criptograficamente o `id_token` emitido pelo provedor (OIDC/JWKS) e utiliza esses dados exclusivamente para autenticar sua identidade, criar ou vincular sua conta no LITURG e sincronizar favoritos, progresso dos terços, conquistas e preferências de leitura entre dispositivos;
 - Caso já exista uma conta no LITURG com o mesmo e-mail confirmado, o login social é vinculado automaticamente à conta existente;
-- Não recebemos nem armazenamos a senha da sua conta Google, Microsoft ou Apple.
+- Não recebemos nem armazenamos a senha da sua conta Google, Microsoft ou Apple;
+- **Uso Limitado (Google API Services User Data Policy):** o uso e a transferência pelo LITURG de informações recebidas das APIs do Google obedecem à Política de Dados de Usuário dos Serviços de API do Google, incluindo os requisitos de Uso Limitado. Não vendemos dados de usuários do Google, não os utilizamos para publicidade direcionada ou treinamento de modelos de IA, e não os transferimos a terceiros, salvo quando estritamente necessário para hospedagem segura ou obrigação legal.
 
 O tratamento realizado diretamente por esses provedores segue suas respectivas políticas de privacidade:
 - Google: https://policies.google.com/privacy
@@ -125,7 +126,7 @@ Nos termos do artigo 18 da LGPD, você tem direito a solicitar, a qualquer momen
 - informação sobre as entidades com as quais compartilhamos dados;
 - oposição ao tratamento realizado em desconformidade com a LGPD e petição perante a Autoridade Nacional de Proteção de Dados (ANPD).
 
-Para exercer qualquer desses direitos ou solicitar a exclusão definitiva de sua conta, envie um e-mail para **[privacidade@liturg.app]** informando o endereço de e-mail cadastrado na conta.
+Para exercer qualquer desses direitos ou solicitar a exclusão definitiva de sua conta, envie um e-mail para **privacidade@liturg.app** informando o endereço de e-mail cadastrado na conta. Os dados sincronizados são removidos ou anonimizados em até 15 dias, ressalvadas obrigações legais. Você também pode revogar o acesso do LITURG a qualquer momento nas configurações de segurança da sua Conta Google.
 
 ---
 
@@ -151,6 +152,6 @@ Esta Política de Privacidade pode ser atualizada periodicamente. Sempre que hou
 
 Dúvidas, solicitações de privacidade ou pedidos de exclusão de conta podem ser enviados para:
 
-- **Responsável / Controlador:** [Nome ou Razão Social do Responsável]
-- **E-mail de privacidade (LGPD):** [privacidade@liturg.app]
-- **Site oficial:** [https://liturg.app]
+- **Responsável / Controlador:** Equipe LITURG
+- **E-mail de privacidade (LGPD):** privacidade@liturg.app
+- **Site oficial:** https://liturg.app

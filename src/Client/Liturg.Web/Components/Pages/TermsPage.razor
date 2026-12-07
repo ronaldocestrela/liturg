@@ -1,0 +1,13 @@
+@page "/termos"
+@layout MainLayout
+@using Liturg.Client.Shared.Services
+@using Liturg.UI.Razor.Screens
+@using Liturg.UI.Razor.Theme
+
+<div class="liturg-host-page">
+    <LiturgTheme Appearance="LiturgAppearance.Sistema" ReadingScaleFactor="1.0m">
+        <LegalDocumentScreen Document="@LegalDocumentsCatalog.TermsOfService"
+                             BackHref="/"
+                             ShowInteractiveControls="false" />
+    </LiturgTheme>
+</div>

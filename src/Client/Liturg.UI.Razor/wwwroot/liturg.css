@@ -2274,6 +2274,10 @@ body:has(.liturg-aparencia-vigilia) {
   padding-bottom: 40px;
 }
 
+.screen-legal a.icon-btn-surface {
+  text-decoration: none;
+}
+
 .legal-document-card {
   display: flex;
   flex-direction: column;

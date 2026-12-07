@@ -14,7 +14,7 @@ public static class LegalDocumentsCatalog
     Kicker: "DOCUMENTO LEGAL",
     Title: "Termos de Serviço",
     LastUpdatedLabel: "Última atualização: 7 de dezembro de 2026",
-    Intro: "Estes Termos de Serviço regulam o acesso e o uso do aplicativo e da plataforma web LITURG (Web/PWA, Android e iOS). Ao utilizar o LITURG, você declara ter lido e concordado com estes Termos e com a nossa Política de Privacidade.",
+    Intro: "Estes Termos de Serviço regulam o acesso e o uso do aplicativo e da plataforma web LITURG (https://liturg.app — Web/PWA, Android e iOS). Ao utilizar o LITURG, você declara ter lido e concordado com estes Termos e com a nossa Política de Privacidade.",
     Sections:
     [
       new LegalSectionModel(
@@ -56,7 +56,7 @@ public static class LegalDocumentsCatalog
       new LegalSectionModel(
         "5. Propriedade intelectual",
         [
-          "A marca LITURG, o código-fonte, o design visual, os ícones e a organização editorial pertencem ao titular do projeto ou são usados sob licenças aplicáveis. As orações tradicionais da Igreja são de domínio tradicional/público e os textos bíblicos e litúrgicos pertencem aos seus respectivos titulares.",
+          "A marca LITURG, o código-fonte, o design visual, os ícones e a organização editorial pertencem ao responsável pelo projeto ou são usados sob licenças aplicáveis. As orações tradicionais da Igreja são de domínio tradicional/público e os textos bíblicos e litúrgicos pertencem aos seus respectivos titulares.",
           "Você pode compartilhar trechos pelo recurso nativo de compartilhamento do aplicativo para uso pessoal e pastoral, sem fins comerciais indevidos."
         ]),
       new LegalSectionModel(
@@ -68,7 +68,7 @@ public static class LegalDocumentsCatalog
       new LegalSectionModel(
         "7. Encerramento e exclusão de conta",
         [
-          "Você pode encerrar sua sessão ou deixar de usar o LITURG a qualquer momento. Para solicitar a exclusão definitiva de sua conta e dos dados sincronizados no servidor, utilize o canal de contato informado na Seção 10. Dados salvos apenas no dispositivo podem ser removidos limpando os dados do navegador ou desinstalando o aplicativo."
+          "Você pode encerrar sua sessão ou deixar de usar o LITURG a qualquer momento. Para solicitar a exclusão definitiva de sua conta e dos dados sincronizados no servidor, envie um e-mail para privacidade@liturg.app. Dados salvos apenas no dispositivo podem ser removidos limpando os dados do navegador ou desinstalando o aplicativo."
         ]),
       new LegalSectionModel(
         "8. Isenção de garantias e limitação de responsabilidade",
@@ -84,87 +84,102 @@ public static class LegalDocumentsCatalog
         "10. Legislação aplicável, foro e contato",
         [
           "Estes Termos são regidos pelas leis da República Federativa do Brasil, respeitado o foro do domicílio do consumidor quando aplicável.",
-          "Responsável: [Nome ou Razão Social do Responsável] · E-mail de contato: [contato@liturg.app]."
+          "Responsável: Equipe LITURG · E-mail de contato: contato@liturg.app · Site oficial: https://liturg.app."
         ])
     ],
     RelatedLinkLabel: "Ler Política de Privacidade",
     RelatedLinkHref: "/privacidade");
 
   /// <summary>
-  /// Política de Privacidade do aplicativo LITURG (LGPD — Lei nº 13.709/2018).
+  /// Política de Privacidade do aplicativo LITURG (LGPD — Lei nº 13.709/2018 e diretrizes Google OAuth).
   /// </summary>
   public static LegalDocumentModel PrivacyPolicy { get; } = new(
     Kicker: "PRIVACIDADE E LGPD",
     Title: "Política de Privacidade",
     LastUpdatedLabel: "Última atualização: 7 de dezembro de 2026",
-    Intro: "Esta Política de Privacidade descreve como o LITURG coleta, utiliza, armazena e protege seus dados pessoais na versão Web (PWA) e nos aplicativos móveis (Android e iOS), em conformidade com a Lei Geral de Proteção de Dados Pessoais (LGPD — Lei nº 13.709/2018).",
+    Intro: "Esta Política de Privacidade descreve detalhadamente como o aplicativo LITURG (https://liturg.app — versão Web/PWA e aplicativos móveis Android e iOS) coleta, acessa, utiliza, armazena, compartilha e protege os dados pessoais dos usuários, em conformidade com a Lei Geral de Proteção de Dados Pessoais (LGPD — Lei nº 13.709/2018) e com as políticas de dados de usuário dos serviços de autenticação social (incluindo Google OAuth).",
     Sections:
     [
       new LegalSectionModel(
-        "1. Controlador dos dados",
+        "1. Identificação do controlador e canal de contato",
         [
-          "Controlador: [Nome ou Razão Social do Responsável].",
-          "Canal de privacidade e Encarregado (DPO): [privacidade@liturg.app]."
+          "O controlador responsável pelo tratamento dos dados pessoais coletados no aplicativo LITURG é a Equipe LITURG (https://liturg.app).",
+          "Para dúvidas sobre privacidade, solicitações de acesso, correção ou exclusão de conta e dados (LGPD / Encarregado de Dados), entre em contato pelo e-mail: privacidade@liturg.app."
         ]),
       new LegalSectionModel(
-        "2. Dados coletados e funcionamento offline",
+        "2. Dados coletados e uso sem conta (offline-first)",
         [
-          "O LITURG funciona sem conta para leitura da liturgia, terços e orações. Nesse modo, nenhuma informação pessoal é enviada aos nossos servidores: preferências (tema, escala de texto, vibração tátil no mobile), favoritos, progresso do terço, conquistas, cache da liturgia e escolha de cookies ficam apenas no seu dispositivo (localStorage na Web ou SQLite no Mobile).",
-          "Caso você opte por criar uma conta para sincronização entre dispositivos, armazenamos apenas os dados estritamente necessários:"
+          "O LITURG funciona gratuitamente e sem exigência de cadastro para leitura da liturgia diária, terços guiados e orações tradicionais. Nesse modo anônimo, nenhum dado pessoal é enviado aos nossos servidores: preferências de aparência (Sistema, Pergaminho ou Vigília), escala do texto, vibração tátil no celular, orações favoritas, progresso do terço, histórico local de conquistas, cache da liturgia e escolha de cookies ficam armazenados apenas localmente no dispositivo do usuário (localStorage na Web ou banco SQLite no aplicativo móvel).",
+          "Quando você opta voluntariamente por criar uma conta para sincronizar seus dados entre dispositivos, coletamos e armazenamos apenas os dados mínimos necessários:"
         ],
         [
-          "E-mail (identificador único da conta) e nome de exibição;",
-          "Hash criptográfico da senha (ASP.NET Core PasswordHasher — nunca armazenamos senhas em texto puro);",
-          "Vínculo com provedor social (Google, Microsoft ou Apple) e identificador técnico do provedor (subject), quando você entra por login social;",
-          "Hash do token de atualização (refresh token, validade de 30 dias, rotacionado a cada renovação e revogado ao sair);",
-          "Dados devocionais sincronizados: orações favoritas, preferências de tema e escala de leitura, progresso dos terços e histórico de conclusões para conquistas.",
-          "Endereço IP processado temporariamente pelo servidor para controle de taxa de requisições (rate limiting) e segurança da API."
+          "Dados cadastrais: endereço de e-mail (identificador único da conta) e nome de exibição;",
+          "Credenciais de acesso próprio: quando você define senha, armazenamos exclusivamente o hash criptográfico gerado pelo ASP.NET Core PasswordHasher (nunca armazenamos senhas em texto puro);",
+          "Vínculo de autenticação social: provedor escolhido (Google, Microsoft ou Apple) e identificador técnico único emitido pelo provedor (claim sub);",
+          "Tokens de sessão: armazenamos apenas o hash criptográfico do token de atualização (refresh token), com validade de 30 dias, rotação automática e revogação ao sair;",
+          "Dados devocionais sincronizados: identificadores das orações favoritas, preferências de aparência e tamanho de texto, progresso atual dos terços e registro de conclusões de terços (utilizado para exibir conquistas);",
+          "Dados técnicos de segurança: endereço IP processado temporariamente pelo servidor para controle de taxa de requisições (rate limiting) e prevenção de abusos."
         ]),
       new LegalSectionModel(
-        "3. Finalidades e bases legais (LGPD)",
+        "3. Dados de usuário do Google (Google Sign-In / OAuth) e Uso Limitado",
         [
-          "Tratamos seus dados exclusivamente para finalidades legítimas e transparentes:"
+          "Quando você escolhe entrar no LITURG usando sua Conta Google, solicitamos exclusivamente os escopos básicos de identidade OpenID Connect: openid, email e profile.",
+          "Os dados recebidos do Google limitam-se ao seu endereço de e-mail verificado, nome de exibição e identificador técnico único da conta Google (sub), validados criptograficamente via OIDC/JWKS no servidor do LITURG. Não acessamos Gmail, Google Drive, contatos, agenda, fotos ou quaisquer outros dados da sua Conta Google.",
+          "Como utilizamos os dados do Google: exclusivamente para autenticar sua identidade, criar ou vincular sua conta no LITURG, exibir seu nome e e-mail na tela de Conta e sincronizar suas orações favoritas, progresso dos terços, conquistas e preferências de leitura entre dispositivos.",
+          "Divulgação de Uso Limitado (Google API Services User Data Policy): o uso e a transferência pelo LITURG de informações recebidas das APIs do Google obedecem à Política de Dados de Usuário dos Serviços de API do Google, incluindo os requisitos de Uso Limitado. Não vendemos dados de usuários do Google, não os utilizamos para publicidade direcionada, perfilamento comercial ou treinamento de modelos de IA, e não os transferimos a terceiros, exceto quando estritamente necessário para hospedagem segura do serviço ou cumprimento de obrigação legal."
+        ]),
+      new LegalSectionModel(
+        "4. Login social com Microsoft e Apple",
+        [
+          "Ao entrar com Microsoft ou Apple, o servidor valida criptograficamente o id_token emitido pelo provedor (OIDC/JWKS) e utiliza apenas o e-mail confirmado, o nome (quando fornecido) e o identificador técnico do provedor para localizar ou criar sua conta no LITURG.",
+          "Não recebemos nem armazenamos a senha da sua conta Google, Microsoft ou Apple. O tratamento realizado diretamente por esses provedores é regido pelas respectivas políticas de privacidade de Google, Microsoft e Apple."
+        ]),
+      new LegalSectionModel(
+        "5. Finalidades e bases legais do tratamento (LGPD)",
+        [
+          "Todo tratamento de dados pessoais realizado pelo LITURG apoia-se em bases legais previstas na LGPD (Lei nº 13.709/2018):"
         ],
         [
-          "Execução de contrato / serviço solicitado (Art. 7º, V): autenticar sua conta e sincronizar favoritos, preferências, progresso de terços e conquistas;",
-          "Legítimo interesse (Art. 7º, IX): proteger a API contra abusos por meio de rate limiting e manter a segurança operacional;",
-          "Consentimento expresso (Art. 7º, I): carregar Google Analytics e Google AdSense na versão Web somente se você permitir no aviso de cookies."
+          "Execução de contrato ou serviço solicitado pelo titular (Art. 7º, V): criar e autenticar sua conta e sincronizar favoritos, preferências, progresso de terços e conquistas;",
+          "Legítimo interesse (Art. 7º, IX): proteger a API e a infraestrutura contra abusos por meio de rate limiting e medidas de segurança;",
+          "Consentimento expresso do titular (Art. 7º, I): carregar Google Analytics e Google AdSense na versão Web somente se você permitir explicitamente no aviso de cookies."
         ]),
       new LegalSectionModel(
-        "4. Login social (Google, Microsoft e Apple)",
+        "6. Cookies, análise de audiência e anúncios (versão Web)",
         [
-          "Ao escolher entrar com Google, Microsoft ou Apple, o servidor valida criptograficamente o token emitido pelo provedor (OIDC/JWKS) e utiliza apenas o e-mail confirmado, o nome (quando fornecido) e o identificador técnico do provedor para criar ou vincular sua conta.",
-          "Não recebemos nem armazenamos a senha da sua conta Google, Microsoft ou Apple. O tratamento realizado por esses provedores segue suas respectivas políticas de privacidade."
+          "Na versão Web (https://liturg.app), utilizamos armazenamento local estritamente necessário para o funcionamento do aplicativo (aparência, escala de leitura, favoritos, progresso do terço, cache de liturgia, sessão da conta e sua preferência de cookies).",
+          "Scripts e cookies opcionais de análise (Google Tag Manager / Google Analytics) e publicidade (Google AdSense) permanecem desativados por padrão e só são carregados se você clicar em \"Permitir análise e anúncios\". Você pode alterar ou revogar sua escolha a qualquer momento em Ajustes → Cookies.",
+          "Os dados de conta obtidos via Google Sign-In nunca são compartilhados com Google AdSense nem usados para segmentação de anúncios. Nos aplicativos móveis (Android e iOS), não há integração com Google Analytics nem com Google AdSense."
         ]),
       new LegalSectionModel(
-        "5. Cookies, análise e publicidade (versão Web)",
+        "7. Compartilhamento de dados pessoais",
         [
-          "Na versão Web, utilizamos armazenamento local estritamente necessário para o funcionamento do aplicativo (aparência, tamanho do texto, favoritos, progresso do terço, cache de liturgia, sessão da conta e sua escolha de cookies).",
-          "Cookies e scripts opcionais de análise (Google Tag Manager / Google Analytics) e anúncios (Google AdSense) permanecem desativados por padrão e só são carregados se você clicar em \"Permitir análise e anúncios\". Você pode alterar ou revogar sua escolha a qualquer momento em Ajustes → Cookies.",
-          "No aplicativo móvel (Android e iOS), não há integração com Google Analytics nem com Google AdSense."
+          "Não vendemos, alugamos nem comercializamos dados pessoais. O compartilhamento ocorre apenas nas seguintes hipóteses estritas:"
+        ],
+        [
+          "Provedores de infraestrutura e hospedagem: servidores e banco de dados que executam o LITURG sob medidas técnicas de segurança;",
+          "Provedores de autenticação social: Google, Microsoft ou Apple, exclusivamente quando você acionar a opção de login social;",
+          "Google Analytics e Google AdSense (somente Web): exclusivamente se você conceder consentimento expresso no aviso de cookies;",
+          "Obrigações legais: cumprimento de lei, regulamentação ou ordem judicial válida."
         ]),
       new LegalSectionModel(
-        "6. Compartilhamento de dados",
+        "8. Segurança, armazenamento e retenção dos dados",
         [
-          "Não vendemos nem alugamos dados pessoais. O compartilhamento ocorre apenas com provedores de infraestrutura e hospedagem, com o provedor de login social escolhido por você, com Google Analytics/AdSense na Web apenas mediante consentimento, ou para cumprimento de obrigação legal.",
-          "As consultas à API pública de liturgia diária são realizadas pelo servidor sem envio de dados pessoais dos usuários."
+          "Protegemos seus dados com comunicação criptografada HTTPS/TLS em produção, armazenamento de senhas e refresh tokens apenas em formato hash criptográfico, tokens de acesso JWT com expiração curta (15 minutos), cabeçalhos Cache-Control: no-store nas rotas de conta e rate limiting.",
+          "Retemos os dados da sua conta enquanto ela permanecer ativa para prestação da sincronização. Caso você solicite a exclusão da conta, removeremos ou anonimizaremos seus dados pessoais (incluindo e-mail, nome, vínculos sociais, tokens e registros sincronizados) de nossos servidores em até 15 dias, ressalvadas hipóteses legais de guarda obrigatória."
         ]),
       new LegalSectionModel(
-        "7. Segurança e retenção",
+        "9. Direitos do titular e exclusão de conta (LGPD)",
         [
-          "Adotamos comunicação criptografada HTTPS/TLS em produção, senhas e refresh tokens protegidos por hash, tokens de acesso JWT de curta duração (15 minutos), cabeçalhos no-store nas rotas de conta e rate limiting.",
-          "Os dados sincronizados são mantidos enquanto sua conta estiver ativa. Ao solicitar a exclusão da conta, eliminamos ou anonimizamos seus dados pessoais em prazo razoável, ressalvadas obrigações legais."
+          "Nos termos do art. 18 da LGPD, você tem direito a solicitar confirmação de tratamento, acesso, correção de dados incompletos ou inexatos, anonimização, bloqueio ou eliminação, portabilidade, informações sobre compartilhamento, revogação do consentimento e petição perante a Autoridade Nacional de Proteção de Dados (ANPD).",
+          "Para exercer seus direitos ou solicitar a exclusão definitiva da sua conta e de todos os dados vinculados (inclusive de login Google, Microsoft ou Apple), envie um e-mail para privacidade@liturg.app informando o endereço de e-mail cadastrado. Você também pode revogar o acesso do LITURG diretamente nas configurações de segurança da sua Conta Google."
         ]),
       new LegalSectionModel(
-        "8. Seus direitos pela LGPD",
+        "10. Crianças, transferência internacional e alterações",
         [
-          "Nos termos do art. 18 da LGPD, você pode solicitar confirmação de tratamento, acesso, correção, anonimização, bloqueio, eliminação, portabilidade, informações sobre compartilhamento, revogação do consentimento ou exclusão definitiva da conta pelo e-mail [privacidade@liturg.app]."
-        ]),
-      new LegalSectionModel(
-        "9. Crianças, transferência internacional e alterações",
-        [
-          "Não coletamos intencionalmente dados de crianças menores de 13 anos sem consentimento dos pais ou responsáveis. Serviços de nuvem, login social ou análise/publicidade consentidos podem processar dados fora do Brasil em conformidade com a LGPD.",
-          "Esta Política pode ser atualizada periodicamente, sempre com a data da última revisão indicada no topo desta página."
+          "O LITURG não coleta intencionalmente dados pessoais de crianças menores de 13 anos sem autorização dos pais ou responsáveis legais. Caso identifique cadastro indevido, contate privacidade@liturg.app para remoção imediata.",
+          "Provedores de nuvem e autenticação social (Google, Microsoft e Apple) podem processar dados fora do Brasil observando salvaguardas compatíveis com a LGPD.",
+          "Esta Política de Privacidade pode ser atualizada periodicamente, sempre com a data da última atualização indicada no topo desta página."
         ])
     ],
     RelatedLinkLabel: "Ler Termos de Serviço",

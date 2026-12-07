@@ -4,17 +4,29 @@
 
 <section class="screen screen-legal liturg-read-width">
     <div class="prayer-detail-top">
-        <button type="button" class="icon-btn-surface" aria-label="Voltar" @onclick="OnBack">
-            <LiturgIcon Name="LiturgIconKind.ArrowBack" Size="22" />
-        </button>
+        @if (!string.IsNullOrWhiteSpace(BackHref))
+        {
+            <a href="@BackHref" class="icon-btn-surface" aria-label="Voltar">
+                <LiturgIcon Name="LiturgIconKind.ArrowBack" Size="22" />
+            </a>
+        }
+        else
+        {
+            <button type="button" class="icon-btn-surface" aria-label="Voltar" @onclick="OnBack">
+                <LiturgIcon Name="LiturgIconKind.ArrowBack" Size="22" />
+            </button>
+        }
         <p class="prayer-detail-kicker">@Document.Kicker</p>
         <div class="prayer-detail-top-actions">
-            <ThemeToggleButton Variant="surface" />
-            @if (OnOpenSettings.HasDelegate)
+            @if (ShowInteractiveControls)
             {
-                <button type="button" class="icon-btn-surface" aria-label="Ajustes" @onclick="OnOpenSettings">
-                    <LiturgIcon Name="LiturgIconKind.Tune" Size="22" />
-                </button>
+                <ThemeToggleButton Variant="surface" />
+                @if (OnOpenSettings.HasDelegate)
+                {
+                    <button type="button" class="icon-btn-surface" aria-label="Ajustes" @onclick="OnOpenSettings">
+                        <LiturgIcon Name="LiturgIconKind.Tune" Size="22" />
+                    </button>
+                }
             }
         </div>
     </div>
@@ -63,7 +75,19 @@
   public LegalDocumentModel Document { get; set; } = default!;
 
   /// <summary>
-  /// Callback acionado ao clicar no botão voltar.
+  /// URL opcional para o botão voltar (usado em renderização estática SSR).
+  /// </summary>
+  [Parameter]
+  public string? BackHref { get; set; }
+
+  /// <summary>
+  /// Indica se controles interativos (tema e ajustes) devem ser exibidos no cabeçalho.
+  /// </summary>
+  [Parameter]
+  public bool ShowInteractiveControls { get; set; } = true;
+
+  /// <summary>
+  /// Callback acionado ao clicar no botão voltar quando <see cref="BackHref"/> não é informado.
   /// </summary>
   [Parameter]
   public EventCallback OnBack { get; set; }
