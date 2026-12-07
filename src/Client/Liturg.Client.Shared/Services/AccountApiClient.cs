@@ -114,45 +114,85 @@ public sealed class AccountApiClient
     PostSessionResultAsync($"conta/entrar/{provider}", new { idToken }, isRegister: false, isExternal: true, ct);
 
   /// <summary>
-  /// Lê favoritos.
+  /// Obtém os favoritos sincronizados na conta com retorno estruturado em <see cref="Result{T}"/>.
   /// </summary>
-  public async Task<FavoritesJson?> GetFavoritesAsync(CancellationToken ct)
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Documento versionado de favoritos ou falha previsível.</returns>
+  public async Task<Result<FavoritesJson>> GetFavoritesAsync(CancellationToken ct)
   {
-    using var timeoutCts = CreateTimeoutCts(ct);
     using var request = CreateAuthenticatedRequest(HttpMethod.Get, "conta/favoritos");
-    var response = await _http.SendAsync(request, timeoutCts.Token);
-    return response.IsSuccessStatusCode
-      ? await response.Content.ReadFromJsonAsync<FavoritesJson>(JsonOptions, timeoutCts.Token)
-      : null;
+    return await SendSyncJsonResultAsync<FavoritesJson>(
+      request,
+      conflictCode: "account.favorites_conflict",
+      conflictMessage: "Os favoritos foram atualizados em outro dispositivo.",
+      unavailableCode: "account.favorites_unavailable",
+      unavailableMessage: "Não foi possível sincronizar os favoritos.",
+      ct);
   }
 
   /// <summary>
-  /// Grava favoritos.
+  /// Grava os favoritos sincronizados com controle otimista de versão em <see cref="Result{T}"/>.
   /// </summary>
-  public async Task<HttpResponseMessage> PutFavoritesAsync(
+  /// <param name="version">Versão conhecida pelo cliente.</param>
+  /// <param name="prayerIds">Identificadores das orações favoritas.</param>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Documento atualizado ou falha previsível (incluindo conflito <c>422</c>).</returns>
+  public async Task<Result<FavoritesJson>> PutFavoritesAsync(
     long version,
     IReadOnlyList<string> prayerIds,
     CancellationToken ct)
   {
-    using var timeoutCts = CreateTimeoutCts(ct);
     using var request = CreateAuthenticatedRequest(HttpMethod.Put, "conta/favoritos");
     request.Content = JsonContent.Create(new { version, prayerIds }, options: JsonOptions);
-    return await _http.SendAsync(request, timeoutCts.Token);
+    return await SendSyncJsonResultAsync<FavoritesJson>(
+      request,
+      conflictCode: "account.favorites_conflict",
+      conflictMessage: "Os favoritos foram atualizados em outro dispositivo.",
+      unavailableCode: "account.favorites_unavailable",
+      unavailableMessage: "Não foi possível sincronizar os favoritos.",
+      ct);
   }
 
   /// <summary>
-  /// Grava preferências.
+  /// Obtém as preferências de tema e escala sincronizadas na conta com retorno em <see cref="Result{T}"/>.
   /// </summary>
-  public async Task<HttpResponseMessage> PutPreferencesAsync(
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Documento versionado de preferências ou falha previsível.</returns>
+  public async Task<Result<PreferencesJson>> GetPreferencesAsync(CancellationToken ct)
+  {
+    using var request = CreateAuthenticatedRequest(HttpMethod.Get, "conta/preferencias");
+    return await SendSyncJsonResultAsync<PreferencesJson>(
+      request,
+      conflictCode: "account.preferences_conflict",
+      conflictMessage: "As preferências foram atualizadas em outro dispositivo.",
+      unavailableCode: "account.preferences_unavailable",
+      unavailableMessage: "Não foi possível sincronizar as preferências.",
+      ct);
+  }
+
+  /// <summary>
+  /// Grava as preferências de tema e escala com controle otimista de versão em <see cref="Result{T}"/>.
+  /// </summary>
+  /// <param name="version">Versão conhecida pelo cliente.</param>
+  /// <param name="appearance">Token da aparência (<c>pergaminho</c>, <c>vigilia</c> ou <c>sistema</c>).</param>
+  /// <param name="readingScale">Escala de leitura selecionada.</param>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Documento atualizado ou falha previsível (incluindo conflito <c>422</c>).</returns>
+  public async Task<Result<PreferencesJson>> PutPreferencesAsync(
     long version,
     string appearance,
     decimal readingScale,
     CancellationToken ct)
   {
-    using var timeoutCts = CreateTimeoutCts(ct);
     using var request = CreateAuthenticatedRequest(HttpMethod.Put, "conta/preferencias");
     request.Content = JsonContent.Create(new { version, appearance, readingScale }, options: JsonOptions);
-    return await _http.SendAsync(request, timeoutCts.Token);
+    return await SendSyncJsonResultAsync<PreferencesJson>(
+      request,
+      conflictCode: "account.preferences_conflict",
+      conflictMessage: "As preferências foram atualizadas em outro dispositivo.",
+      unavailableCode: "account.preferences_unavailable",
+      unavailableMessage: "Não foi possível sincronizar as preferências.",
+      ct);
   }
 
   /// <summary>
@@ -182,7 +222,13 @@ public sealed class AccountApiClient
   public async Task<Result<CompletionsJson>> GetCompletionsAsync(CancellationToken ct)
   {
     using var request = CreateAuthenticatedRequest(HttpMethod.Get, "conta/terco/conclusoes");
-    return await SendCompletionsResultAsync(request, ct);
+    return await SendSyncJsonResultAsync<CompletionsJson>(
+      request,
+      conflictCode: "account.completions_conflict",
+      conflictMessage: "O histórico de conclusões foi atualizado em outro dispositivo.",
+      unavailableCode: "account.completions_unavailable",
+      unavailableMessage: "Não foi possível sincronizar o histórico de conclusões.",
+      ct);
   }
 
   /// <summary>
@@ -199,11 +245,21 @@ public sealed class AccountApiClient
   {
     using var request = CreateAuthenticatedRequest(HttpMethod.Post, "conta/terco/conclusoes");
     request.Content = JsonContent.Create(new { version, entries }, options: JsonOptions);
-    return await SendCompletionsResultAsync(request, ct);
+    return await SendSyncJsonResultAsync<CompletionsJson>(
+      request,
+      conflictCode: "account.completions_conflict",
+      conflictMessage: "O histórico de conclusões foi atualizado em outro dispositivo.",
+      unavailableCode: "account.completions_unavailable",
+      unavailableMessage: "Não foi possível sincronizar o histórico de conclusões.",
+      ct);
   }
 
-  private async Task<Result<CompletionsJson>> SendCompletionsResultAsync(
+  private async Task<Result<T>> SendSyncJsonResultAsync<T>(
     HttpRequestMessage request,
+    string conflictCode,
+    string conflictMessage,
+    string unavailableCode,
+    string unavailableMessage,
     CancellationToken ct)
   {
     using var timeoutCts = CreateTimeoutCts(ct);
@@ -214,7 +270,7 @@ public sealed class AccountApiClient
     }
     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
     {
-      return Result.Failure<CompletionsJson>(new Error(
+      return Result.Failure<T>(new Error(
         "account.offline",
         "Sem conexão com o servidor no momento.",
         ErrorType.ExternalFailure));
@@ -224,10 +280,10 @@ public sealed class AccountApiClient
     {
       if (response.IsSuccessStatusCode)
       {
-        var payload = await response.Content.ReadFromJsonAsync<CompletionsJson>(JsonOptions, ct);
+        var payload = await response.Content.ReadFromJsonAsync<T>(JsonOptions, ct);
         return payload is not null
           ? Result.Success(payload)
-          : Result.Failure<CompletionsJson>(new Error(
+          : Result.Failure<T>(new Error(
               "account.invalid_response",
               "Resposta inesperada do servidor.",
               ErrorType.ExternalFailure));
@@ -235,23 +291,23 @@ public sealed class AccountApiClient
 
       if (response.StatusCode == HttpStatusCode.UnprocessableEntity)
       {
-        return Result.Failure<CompletionsJson>(new Error(
-          "account.completions_conflict",
-          "O histórico de conclusões foi atualizado em outro dispositivo.",
+        return Result.Failure<T>(new Error(
+          conflictCode,
+          conflictMessage,
           ErrorType.Conflict));
       }
 
       if (response.StatusCode == HttpStatusCode.TooManyRequests)
       {
-        return Result.Failure<CompletionsJson>(new Error(
+        return Result.Failure<T>(new Error(
           "account.rate_limited",
           "Muitas tentativas em sequência. Aguarde um instante.",
           ErrorType.RateLimit));
       }
 
-      return Result.Failure<CompletionsJson>(new Error(
-        "account.completions_unavailable",
-        "Não foi possível sincronizar o histórico de conclusões.",
+      return Result.Failure<T>(new Error(
+        unavailableCode,
+        unavailableMessage,
         ErrorType.ExternalFailure));
     }
   }

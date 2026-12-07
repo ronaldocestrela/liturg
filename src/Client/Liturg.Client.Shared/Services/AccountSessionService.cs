@@ -38,22 +38,15 @@ public sealed class AccountSessionService(
   public string? DisplayName => store.DisplayName;
 
   /// <summary>
-  /// Restaura sessão salva localmente e sincroniza favoritos quando autenticado.
+  /// Restaura sessão salva localmente e atualiza para os dados mais recentes da conta quando autenticado.
   /// </summary>
   public async Task InitializeAsync()
   {
     await store.LoadAsync();
     if (store.IsAuthenticated)
     {
-      try
-      {
-        await sync.TrySyncFavoritesAsync(CancellationToken.None);
-        await sync.TrySyncCompletionsAsync(CancellationToken.None);
-      }
-      catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-      {
-        // Em modo offline, mantém a sessão local sem interromper a inicialização da UI.
-      }
+      // Em modo offline ou falha de rede, mantém a sessão e os dados locais sem interromper a UI.
+      await sync.SyncLatestOnSessionAsync(CancellationToken.None);
     }
 
     Changed?.Invoke();
@@ -187,15 +180,8 @@ public sealed class AccountSessionService(
       session.Email,
       session.DisplayName);
 
-    try
-    {
-      await sync.TrySyncFavoritesAsync(ct);
-      await sync.TrySyncCompletionsAsync(ct);
-    }
-    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-    {
-      // A sessão já foi autenticada; a sincronização de favoritos será retomada na próxima conexão.
-    }
+    // A sessão já foi autenticada; atualiza para os dados mais recentes (em offline, retoma depois).
+    await sync.SyncLatestOnSessionAsync(ct);
 
     Changed?.Invoke();
     return Result.Success();

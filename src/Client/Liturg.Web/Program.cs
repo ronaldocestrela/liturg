@@ -32,7 +32,6 @@ builder.Services.AddScoped<AchievementCelebrationService>();
 builder.Services.AddScoped<IAccountSessionStore, WebAccountSessionStore>();
 builder.Services.AddScoped<IFavoritesStore, WebFavoritesStore>();
 builder.Services.AddScoped<IRosaryCompletionStore, WebRosaryCompletionStore>();
-builder.Services.AddSingleton<IAccountConflictState, AccountConflictState>();
 builder.Services.AddScoped<IExternalAuthProviderClient, WebExternalAuthProviderClient>();
 builder.Services.AddScoped<AccountApiClient>();
 builder.Services.AddScoped<AccountSyncService>();

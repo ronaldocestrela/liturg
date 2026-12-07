@@ -99,13 +99,6 @@
                                     @onclick="() => OnSignOut.InvokeAsync()">Sair da conta</button>
                         </div>
                     </article>
-
-                    <SyncConflictPanel IsVisible="@Model.HasSyncConflict"
-                                       DocumentTitle="@Model.ConflictDocumentTitle"
-                                       DeviceSummary="@Model.ConflictDeviceSummary"
-                                       AccountSummary="@Model.ConflictAccountSummary"
-                                       OnKeepDevice="OnKeepDevice"
-                                       OnKeepAccount="OnKeepAccount" />
                 </div>
             }
             else if (Model.SelectedTab == AccountTabKind.Favoritos)
@@ -424,18 +417,6 @@
   /// </summary>
   [Parameter]
   public EventCallback OnSignOut { get; set; }
-
-  /// <summary>
-  /// Callback acionado para manter a cópia local em caso de conflito de sincronização.
-  /// </summary>
-  [Parameter]
-  public EventCallback OnKeepDevice { get; set; }
-
-  /// <summary>
-  /// Callback acionado para manter a cópia da conta em caso de conflito de sincronização.
-  /// </summary>
-  [Parameter]
-  public EventCallback OnKeepAccount { get; set; }
 
   /// <summary>
   /// Callback acionado para abrir a gaveta de ajustes de leitura e aparência.

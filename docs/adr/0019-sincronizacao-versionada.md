@@ -20,5 +20,5 @@ Favoritos, preferências de tema e escala, passo atual do terço e histórico de
 
 ## Consequências
 
-- A UI deve resolver conflitos explicitamente (manter aparelho ou manter conta) antes de reenviar com a versão correta.
+- A UI deve resolver conflitos explicitamente (manter aparelho ou manter conta) antes de reenviar com a versão correta *(atualizado no cliente pelo [ADR-0029](0029-sincronizacao-automatica-mais-recente-no-login.md), que adota automaticamente os dados mais recentes do servidor sem painel manual de conflito)*.
 - Validação de passo fora do roteiro permanece no cliente; o servidor persiste o estado recebido após versão válida.

@@ -240,7 +240,6 @@ public sealed class AccountTabsAndAchievementsTests
       api,
       new StubFavoritesStore(),
       new StubPreferencesStore(),
-      new AccountConflictState(),
       completionStore);
 
     await sync.TrySyncCompletionsAsync(CancellationToken.None);
