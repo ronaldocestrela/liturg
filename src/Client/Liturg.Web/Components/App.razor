@@ -13,20 +13,28 @@
                 current: function () { return document.documentElement.dataset.cookieConsent || "pending"; },
                 open: function () { document.documentElement.dataset.cookieConsent = "pending"; }
             };
-            if (consent !== "analytics" || window.__liturgAnalytics) return;
-            window.__liturgAnalytics = true;
-            window.dataLayer = window.dataLayer || [];
-            window.gtag = function () { dataLayer.push(arguments); };
-            gtag("js", new Date());
-            var script = document.createElement("script");
-            script.async = true;
-            script.src = "https://www.googletagmanager.com/gtm.js?id=GTM-WQMGTBPX";
-            document.head.appendChild(script);
+            if (consent !== "analytics") return;
+            if (!window.__liturgAnalytics) {
+                window.__liturgAnalytics = true;
+                window.dataLayer = window.dataLayer || [];
+                window.gtag = function () { dataLayer.push(arguments); };
+                gtag("js", new Date());
+                var script = document.createElement("script");
+                script.async = true;
+                script.src = "https://www.googletagmanager.com/gtm.js?id=GTM-WQMGTBPX";
+                document.head.appendChild(script);
+            }
+            if (!window.__liturgAdSense) {
+                window.__liturgAdSense = true;
+                var adScript = document.createElement("script");
+                adScript.async = true;
+                adScript.crossOrigin = "anonymous";
+                adScript.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6538169713515319";
+                document.head.appendChild(adScript);
+            }
         })();
     </script>
-    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6538169713515319"
-     crossorigin="anonymous">
-    </script>
+    <meta name="google-adsense-account" content="ca-pub-6538169713515319" />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@_meta.Title</title>
@@ -115,11 +123,11 @@
             O Liturg salva aqui apenas o que é necessário para funcionar: aparência, tamanho do texto, favoritos, progresso do terço e a sessão da conta. Pela LGPD, esses cookies não pedem consentimento.
         </p>
         <p class="cookie-notice-text">
-            Cookies de análise (Google Analytics) só são gravados se você permitir. Sem eles, o site continua igual. Dá para mudar essa escolha em Ajustes.
+            Cookies de análise (Google Analytics) e anúncios (Google AdSense) só são carregados se você permitir. Sem eles, o site continua igual. Dá para mudar essa escolha em Ajustes.
         </p>
         <div class="cookie-notice-actions">
             <button type="button" id="cookie-necessary" class="cookie-notice-btn cookie-notice-btn-quiet">Apenas os necessários</button>
-            <button type="button" id="cookie-analytics" class="cookie-notice-btn cookie-notice-btn-primary">Permitir análise</button>
+            <button type="button" id="cookie-analytics" class="cookie-notice-btn cookie-notice-btn-primary">Permitir análise e anúncios</button>
         </div>
     </div>
     <div id="liturg-boot" role="status" aria-live="polite">

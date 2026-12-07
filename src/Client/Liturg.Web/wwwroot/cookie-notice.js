@@ -21,6 +21,16 @@
     document.head.appendChild(script);
   }
 
+  function loadAdSense() {
+    if (window.__liturgAdSense) return;
+    window.__liturgAdSense = true;
+    var script = document.createElement("script");
+    script.async = true;
+    script.crossOrigin = "anonymous";
+    script.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6538169713515319";
+    document.head.appendChild(script);
+  }
+
   document.getElementById("cookie-necessary").addEventListener("click", function () {
     var previous = root.dataset.cookieConsent;
     persist("necessary");
@@ -30,5 +40,6 @@
   document.getElementById("cookie-analytics").addEventListener("click", function () {
     persist("analytics");
     loadAnalytics();
+    loadAdSense();
   });
 })();
