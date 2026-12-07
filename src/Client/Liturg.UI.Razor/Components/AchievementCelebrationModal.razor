@@ -11,6 +11,11 @@
      @onclick="DismissAsync"
      @onkeydown="HandleKeyDownAsync">
     <div class="achievement-modal-card" @onclick:stopPropagation="true">
+        <div class="achievement-modal-celestial" aria-hidden="true">
+            <span class="achievement-modal-rays"></span>
+            <span class="achievement-modal-glow"></span>
+        </div>
+
         <button type="button"
                 class="achievement-modal-close"
                 data-achievement-modal-action="close"
@@ -19,8 +24,12 @@
             <LiturgIcon Name="LiturgIconKind.Close" Size="18" />
         </button>
 
-        <div class="achievement-modal-emblem" aria-hidden="true">
-            <LiturgIcon Name="LiturgIconKind.CheckCircle" Size="28" />
+        <div class="achievement-modal-emblem-wrap" aria-hidden="true">
+            <span class="achievement-modal-halo achievement-modal-halo-outer"></span>
+            <span class="achievement-modal-halo achievement-modal-halo-inner"></span>
+            <div class="achievement-modal-emblem">
+                <LiturgIcon Name="LiturgIconKind.CheckCircle" Size="28" />
+            </div>
         </div>
 
         <p class="achievement-modal-kicker">

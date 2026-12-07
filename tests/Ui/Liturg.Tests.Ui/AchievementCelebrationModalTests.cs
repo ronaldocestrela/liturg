@@ -39,6 +39,10 @@ public sealed class AchievementCelebrationModalTests
     Assert.Contains("Conclua seu primeiro terço guiado completo no LITURG.", cut.Markup, StringComparison.Ordinal);
     Assert.Contains("Alcançada em 7 de dezembro de 2026", cut.Markup, StringComparison.Ordinal);
     Assert.NotNull(cut.Find(".sacred-divider"));
+    Assert.NotNull(cut.Find(".achievement-modal-celestial[aria-hidden=\"true\"]"));
+    Assert.NotNull(cut.Find(".achievement-modal-rays"));
+    Assert.NotNull(cut.Find(".achievement-modal-glow"));
+    Assert.Equal(2, cut.FindAll(".achievement-modal-halo").Count);
     Assert.Contains("Continuar", cut.Find("[data-achievement-modal-action=\"dismiss\"]").TextContent, StringComparison.Ordinal);
   }
 

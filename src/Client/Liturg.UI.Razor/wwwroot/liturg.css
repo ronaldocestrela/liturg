@@ -1994,23 +1994,77 @@ body:has(.liturg-aparencia-vigilia) {
 .achievement-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(20, 17, 15, 0.55);
+  background: rgba(20, 17, 15, 0.58);
+  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
   z-index: 120;
+  animation: liturgCelestialBackdrop 0.45s ease-out both;
 }
 
 .achievement-modal-card {
   position: relative;
+  overflow: hidden;
   width: min(440px, 100%);
   background: var(--liturg-surface-elevated);
-  border: 1px solid var(--liturg-border);
+  border: 1px solid color-mix(in srgb, var(--liturg-secondary) 45%, var(--liturg-border));
   border-radius: var(--liturg-radius-lg);
-  padding: 28px 24px 24px;
+  padding: 32px 24px 24px;
   text-align: center;
   color: var(--liturg-text-primary);
+  box-shadow:
+    0 18px 48px rgba(20, 17, 15, 0.28),
+    0 0 36px color-mix(in srgb, var(--liturg-secondary) 22%, transparent);
+  animation: liturgCelestialRise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.achievement-modal-card > :not(.achievement-modal-celestial) {
+  position: relative;
+  z-index: 1;
+}
+
+.achievement-modal-celestial {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.achievement-modal-glow {
+  position: absolute;
+  top: -70px;
+  left: 50%;
+  width: 340px;
+  height: 240px;
+  transform: translateX(-50%);
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--liturg-secondary) 28%, transparent) 0%,
+    color-mix(in srgb, var(--liturg-secondary) 10%, transparent) 42%,
+    transparent 72%
+  );
+  animation: liturgCelestialGlow 4.5s ease-in-out infinite;
+}
+
+.achievement-modal-rays {
+  position: absolute;
+  top: -130px;
+  left: 50%;
+  width: 380px;
+  height: 380px;
+  margin-left: -190px;
+  background: repeating-conic-gradient(
+    from 0deg,
+    color-mix(in srgb, var(--liturg-secondary) 14%, transparent) 0deg 8deg,
+    transparent 8deg 22deg
+  );
+  -webkit-mask-image: radial-gradient(circle at center, rgba(20, 17, 15, 0.9) 0%, transparent 66%);
+  mask-image: radial-gradient(circle at center, rgba(20, 17, 15, 0.9) 0%, transparent 66%);
+  opacity: 0.75;
+  animation: liturgCelestialRaysSpin 36s linear infinite;
 }
 
 .achievement-modal-close {
@@ -2027,6 +2081,7 @@ body:has(.liturg-aparencia-vigilia) {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  z-index: 2;
 }
 
 .achievement-modal-close:hover {
@@ -2034,10 +2089,44 @@ body:has(.liturg-aparencia-vigilia) {
   border-color: var(--liturg-secondary);
 }
 
+.achievement-modal-emblem-wrap {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  margin: 0 auto 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.achievement-modal-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--liturg-secondary) 42%, transparent);
+  pointer-events: none;
+}
+
+.achievement-modal-halo-inner {
+  inset: 7px;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--liturg-secondary) 22%, transparent) 0%,
+    transparent 70%
+  );
+  animation: liturgHaloPulse 3.4s ease-in-out infinite;
+}
+
+.achievement-modal-halo-outer {
+  inset: -4px;
+  border-color: color-mix(in srgb, var(--liturg-secondary) 26%, transparent);
+  animation: liturgHaloPulse 3.4s ease-in-out 0.6s infinite;
+}
+
 .achievement-modal-emblem {
+  position: relative;
   width: 56px;
   height: 56px;
-  margin: 0 auto 14px;
   border-radius: 50%;
   border: 1px solid var(--liturg-secondary);
   background: var(--liturg-primary-container);
@@ -2045,6 +2134,82 @@ body:has(.liturg-aparencia-vigilia) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 0 22px color-mix(in srgb, var(--liturg-secondary) 32%, transparent);
+  animation: liturgEmblemReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+}
+
+@keyframes liturgCelestialBackdrop {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes liturgCelestialRise {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes liturgCelestialGlow {
+  0%, 100% {
+    opacity: 0.78;
+    transform: translateX(-50%) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.08);
+  }
+}
+
+@keyframes liturgCelestialRaysSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes liturgHaloPulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes liturgEmblemReveal {
+  from {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .achievement-modal-overlay,
+  .achievement-modal-card,
+  .achievement-modal-glow,
+  .achievement-modal-rays,
+  .achievement-modal-halo-inner,
+  .achievement-modal-halo-outer,
+  .achievement-modal-emblem {
+    animation: none;
+  }
 }
 
 .achievement-modal-kicker {
