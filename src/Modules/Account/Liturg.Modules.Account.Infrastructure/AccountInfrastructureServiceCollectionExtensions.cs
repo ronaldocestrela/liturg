@@ -53,6 +53,8 @@ public static class AccountInfrastructureServiceCollectionExtensions
     services.AddScoped<PutRosaryProgress>();
     services.AddScoped<GetCompletions>();
     services.AddScoped<AppendCompletions>();
+    services.AddScoped<GetDevotionalActivities>();
+    services.AddScoped<AppendDevotionalActivities>();
 
     return services;
   }

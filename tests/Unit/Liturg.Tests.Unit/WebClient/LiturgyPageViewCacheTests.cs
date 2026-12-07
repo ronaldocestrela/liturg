@@ -109,6 +109,16 @@ public sealed class LiturgyPageViewCacheTests
     services.AddSingleton(_ => new HttpClient(handler) { BaseAddress = new Uri("http://localhost:5001/") });
     services.AddSingleton(sp => new LiturgApiClient(sp.GetRequiredService<HttpClient>(), Config()));
     services.AddSingleton<LiturgContentService>();
+    services.AddSingleton<IDevotionalActivityStore, InMemoryActivityStore>();
+    services.AddSingleton<IAccountSessionStore, NullAccountSessionStore>();
+    services.AddSingleton<IFavoritesStore, NullFavoritesStore>();
+    services.AddSingleton<IUserPreferencesStore, NullPreferencesStore>();
+    services.AddSingleton<IRosaryCompletionStore, NullCompletionsStore>();
+    services.AddSingleton(sp => new AccountApiClient(
+      sp.GetRequiredService<HttpClient>(),
+      Config(),
+      sp.GetRequiredService<IAccountSessionStore>()));
+    services.AddSingleton<AccountSyncService>();
     ctx.JSInterop.Mode = JSRuntimeMode.Loose;
     return ctx;
   }
@@ -142,6 +152,63 @@ public sealed class LiturgyPageViewCacheTests
     public Task ShareLiturgyAsync(string text) => Task.CompletedTask;
 
     public Task SharePrayerAsync(string title, string text) => Task.CompletedTask;
+  }
+
+  private sealed class InMemoryActivityStore : IDevotionalActivityStore
+  {
+    private readonly List<LocalDevotionalActivity> _entries = [];
+    public long Version => 0;
+    public IReadOnlyList<LocalDevotionalActivity> Entries => _entries;
+    public Task LoadAsync() => Task.CompletedTask;
+    public Task AddAsync(LocalDevotionalActivity entry)
+    {
+      _entries.Add(entry);
+      return Task.CompletedTask;
+    }
+    public Task MergeRemoteAsync(long version, IReadOnlyList<LocalDevotionalActivity> remoteEntries) => Task.CompletedTask;
+  }
+
+  private sealed class NullAccountSessionStore : IAccountSessionStore
+  {
+    public bool IsAuthenticated => false;
+    public string? AccessToken => null;
+    public string? RefreshToken => null;
+    public string? Email => null;
+    public string? DisplayName => null;
+    public Task LoadAsync() => Task.CompletedTask;
+    public Task SaveSessionAsync(string accessToken, string refreshToken, string email, string displayName) => Task.CompletedTask;
+    public Task UpdateAccessAsync(string accessToken, string refreshToken) => Task.CompletedTask;
+    public Task ClearAsync() => Task.CompletedTask;
+  }
+
+  private sealed class NullFavoritesStore : IFavoritesStore
+  {
+    public long Version => 0;
+    public IReadOnlyList<string> PrayerIds => [];
+    public DateOnly? MilestoneReachedDate => null;
+    public Task LoadAsync() => Task.CompletedTask;
+    public bool IsFavorite(string prayerId) => false;
+    public Task ToggleAsync(string prayerId) => Task.CompletedTask;
+    public Task ApplyRemoteAsync(long version, IReadOnlyList<string> prayerIds) => Task.CompletedTask;
+    public Task SetVersionAsync(long version) => Task.CompletedTask;
+  }
+
+  private sealed class NullPreferencesStore : IUserPreferencesStore
+  {
+    public decimal ReadingScale => 1.0m;
+    public Liturg.UI.Razor.Theme.LiturgAppearance Appearance => Liturg.UI.Razor.Theme.LiturgAppearance.Pergaminho;
+    public bool HapticsEnabled => false;
+    public Task LoadAsync() => Task.CompletedTask;
+    public Task SaveAsync(decimal readingScale, Liturg.UI.Razor.Theme.LiturgAppearance appearance, bool hapticsEnabled) => Task.CompletedTask;
+  }
+
+  private sealed class NullCompletionsStore : IRosaryCompletionStore
+  {
+    public long Version => 0;
+    public IReadOnlyList<LocalRosaryCompletion> Entries => [];
+    public Task LoadAsync() => Task.CompletedTask;
+    public Task AddAsync(LocalRosaryCompletion entry) => Task.CompletedTask;
+    public Task MergeRemoteAsync(long version, IReadOnlyList<LocalRosaryCompletion> remoteEntries) => Task.CompletedTask;
   }
 
   private sealed class RequestCounter

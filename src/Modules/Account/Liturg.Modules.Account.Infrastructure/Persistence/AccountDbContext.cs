@@ -42,6 +42,11 @@ public sealed class AccountDbContext(DbContextOptions<AccountDbContext> options)
   /// </summary>
   public DbSet<CompletionLogEntity> CompletionLogs => Set<CompletionLogEntity>();
 
+  /// <summary>
+  /// Log de atividades devocionais.
+  /// </summary>
+  public DbSet<DevotionalActivityLogEntity> DevotionalActivityLogs => Set<DevotionalActivityLogEntity>();
+
   /// <inheritdoc />
   protected override void OnModelCreating(ModelBuilder modelBuilder)
   {
@@ -99,6 +104,13 @@ public sealed class AccountDbContext(DbContextOptions<AccountDbContext> options)
     modelBuilder.Entity<CompletionLogEntity>(entity =>
     {
       entity.ToTable("CompletionLogs");
+      entity.HasKey(e => e.UserId);
+      entity.Property(e => e.EntriesJson).HasColumnType("nvarchar(max)");
+    });
+
+    modelBuilder.Entity<DevotionalActivityLogEntity>(entity =>
+    {
+      entity.ToTable("DevotionalActivityLogs");
       entity.HasKey(e => e.UserId);
       entity.Property(e => e.EntriesJson).HasColumnType("nvarchar(max)");
     });

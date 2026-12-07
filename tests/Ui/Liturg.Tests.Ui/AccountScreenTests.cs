@@ -290,6 +290,7 @@ public sealed class AccountScreenTests
   [InlineData(AccountTabKind.Perfil)]
   [InlineData(AccountTabKind.Favoritos)]
   [InlineData(AccountTabKind.Conquistas)]
+  [InlineData(AccountTabKind.Calendario)]
   public void Oculta_abas_e_exibe_somente_login_quando_nao_autenticado(AccountTabKind selectedTab)
   {
     using var ctx = new BunitContext();
@@ -345,6 +346,11 @@ public sealed class AccountScreenTests
 
     conquistasTab.Click();
     Assert.Equal(AccountTabKind.Conquistas, selected);
+
+    var calendarioTab = cut.Find("[data-account-tab=\"calendario\"]");
+    Assert.Equal("false", calendarioTab.GetAttribute("aria-selected"));
+    calendarioTab.Click();
+    Assert.Equal(AccountTabKind.Calendario, selected);
   }
 
   /// <summary>
@@ -453,5 +459,85 @@ public sealed class AccountScreenTests
     Assert.NotNull(cut.Find("[data-achievement-date=\"primeiro-terco\"]"));
     Assert.NotNull(cut.Find("[data-achievement-id=\"constancia-terco\"][data-achievement-unlocked=\"false\"]"));
     Assert.Empty(cut.FindAll("[data-achievement-date=\"constancia-terco\"]"));
+  }
+
+  /// <summary>
+  /// Renderiza a aba Calendário com grade mensal, indicadores de atividades, lista do dia e callbacks de navegação.
+  /// </summary>
+  [Fact]
+  public void Aba_calendario_exibe_atividades_e_dispara_navegacao()
+  {
+    using var ctx = new BunitContext();
+    var prevClicked = false;
+    var nextClicked = false;
+    DateOnly? selectedDay = null;
+
+    var day7 = new DateOnly(2026, 12, 7);
+    var day8 = new DateOnly(2026, 12, 8);
+    var calendar = new AccountCalendarModel(
+      Year: 2026,
+      Month: 12,
+      MonthTitle: "Dezembro de 2026",
+      SelectedDate: day7,
+      SelectedDateLabel: "7 de dezembro de 2026",
+      IsCurrentMonthToday: true,
+      ActiveDaysCount: 1,
+      LiturgyCount: 1,
+      RosaryCount: 1,
+      PrayerCount: 1,
+      Days:
+      [
+        new AccountCalendarDayModel(day7, 7, true, true, true, true, true, true, 3),
+        new AccountCalendarDayModel(day8, 8, true, false, false, false, false, false, 0)
+      ],
+      SelectedDayActivities:
+      [
+        new AccountCalendarActivityItemModel(
+          Guid.NewGuid(),
+          AccountCalendarActivityKind.Terco,
+          "Terço rezado",
+          "Santo Terço • Mistérios Gozosos",
+          "18:15"),
+        new AccountCalendarActivityItemModel(
+          Guid.NewGuid(),
+          AccountCalendarActivityKind.LeituraDiaria,
+          "Leitura diária",
+          "Segunda-feira da 2ª Semana do Advento",
+          "07:30"),
+        new AccountCalendarActivityItemModel(
+          Guid.NewGuid(),
+          AccountCalendarActivityKind.Oracao,
+          "Oração feita",
+          "Pai Nosso",
+          "12:05",
+          "pai_nosso")
+      ]);
+
+    var model = new AccountScreenModel(
+      IsAuthenticated: true,
+      DisplayName: "Devoto",
+      Email: "devoto@liturg.test",
+      SelectedTab: AccountTabKind.Calendario,
+      Calendar: calendar);
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnCalendarPreviousMonth, () => prevClicked = true)
+      .Add(p => p.OnCalendarNextMonth, () => nextClicked = true)
+      .Add(p => p.OnCalendarDaySelected, d => selectedDay = d));
+
+    Assert.NotNull(cut.Find("#account-panel-calendario"));
+    Assert.Contains("Dezembro de 2026", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Santo Terço • Mistérios Gozosos", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Segunda-feira da 2ª Semana do Advento", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Pai Nosso", cut.Markup, StringComparison.Ordinal);
+
+    cut.Find("[data-calendar-action=\"prev-month\"]").Click();
+    cut.Find("[data-calendar-action=\"next-month\"]").Click();
+    cut.Find("[data-calendar-day=\"2026-12-08\"]").Click();
+
+    Assert.True(prevClicked);
+    Assert.True(nextClicked);
+    Assert.Equal(day8, selectedDay);
   }
 }

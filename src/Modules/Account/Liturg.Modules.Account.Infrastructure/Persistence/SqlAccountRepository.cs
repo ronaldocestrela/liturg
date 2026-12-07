@@ -290,6 +290,36 @@ public sealed class SqlAccountRepository(AccountDbContext dbContext) : IAccountR
     return new RosaryCompletionLog(newVersion, entries);
   }
 
+  /// <inheritdoc />
+  public async Task<DevotionalActivityLog> GetActivityLogAsync(Guid userId, CancellationToken cancellationToken)
+  {
+    var doc = await dbContext.DevotionalActivityLogs.AsNoTracking()
+      .FirstOrDefaultAsync(c => c.UserId == userId, cancellationToken);
+    if (doc is null)
+    {
+      await EnsureSyncDocumentsAsync(userId, cancellationToken);
+      doc = await dbContext.DevotionalActivityLogs.AsNoTracking()
+        .FirstAsync(c => c.UserId == userId, cancellationToken);
+    }
+
+    var entries = JsonSerializer.Deserialize<List<DevotionalActivityEntry>>(doc.EntriesJson, JsonOptions) ?? [];
+    return new DevotionalActivityLog(doc.Version, entries);
+  }
+
+  /// <inheritdoc />
+  public async Task<DevotionalActivityLog> SaveActivityLogAsync(
+    Guid userId,
+    long newVersion,
+    IReadOnlyList<DevotionalActivityEntry> entries,
+    CancellationToken cancellationToken)
+  {
+    var doc = await dbContext.DevotionalActivityLogs.FirstAsync(c => c.UserId == userId, cancellationToken);
+    doc.Version = newVersion;
+    doc.EntriesJson = JsonSerializer.Serialize(entries, JsonOptions);
+    await dbContext.SaveChangesAsync(cancellationToken);
+    return new DevotionalActivityLog(newVersion, entries);
+  }
+
   private async Task EnsureSyncDocumentsAsync(Guid userId, CancellationToken cancellationToken)
   {
     var hasFavorites = await dbContext.FavoriteDocuments.AnyAsync(f => f.UserId == userId, cancellationToken);
@@ -319,6 +349,17 @@ public sealed class SqlAccountRepository(AccountDbContext dbContext) : IAccountR
     if (!hasCompletions)
     {
       dbContext.CompletionLogs.Add(new CompletionLogEntity
+      {
+        UserId = userId,
+        Version = 0,
+        EntriesJson = "[]"
+      });
+    }
+
+    var hasActivities = await dbContext.DevotionalActivityLogs.AnyAsync(c => c.UserId == userId, cancellationToken);
+    if (!hasActivities)
+    {
+      dbContext.DevotionalActivityLogs.Add(new DevotionalActivityLogEntity
       {
         UserId = userId,
         Version = 0,

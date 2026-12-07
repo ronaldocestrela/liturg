@@ -17,6 +17,7 @@ public static class AccountTabNavigation
     {
       "favoritos" => AccountTabKind.Favoritos,
       "conquistas" => AccountTabKind.Conquistas,
+      "calendario" => AccountTabKind.Calendario,
       _ => AccountTabKind.Perfil
     };
 
@@ -68,11 +69,12 @@ public static class AccountTabNavigation
   /// Retorna o token estável de query string correspondente à aba informada.
   /// </summary>
   /// <param name="tab">Aba selecionada.</param>
-  /// <returns>Identificador textual em minúsculas (<c>perfil</c>, <c>favoritos</c> ou <c>conquistas</c>).</returns>
+  /// <returns>Identificador textual em minúsculas (<c>perfil</c>, <c>favoritos</c>, <c>conquistas</c> ou <c>calendario</c>).</returns>
   public static string ToQueryToken(AccountTabKind tab) => tab switch
   {
     AccountTabKind.Favoritos => "favoritos",
     AccountTabKind.Conquistas => "conquistas",
+    AccountTabKind.Calendario => "calendario",
     _ => "perfil"
   };
 

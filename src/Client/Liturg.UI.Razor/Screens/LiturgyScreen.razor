@@ -86,6 +86,20 @@
             <p class="meditation-body">@Model.Meditation</p>
         </article>
     }
+    @if (ShowCompletionAction)
+    {
+        <div class="liturgy-completion-bar">
+            <button type="button"
+                    class="liturgy-completion-btn @(IsReadingCompleted ? "liturgy-completion-btn-done" : "")"
+                    data-liturgy-action="complete-reading"
+                    aria-pressed="@(IsReadingCompleted ? "true" : "false")"
+                    disabled="@IsReadingCompleted"
+                    @onclick="() => OnMarkReadingCompleted.InvokeAsync()">
+                <LiturgIcon Name="LiturgIconKind.CheckCircle" Size="20" />
+                <span>@(IsReadingCompleted ? "Leitura diária concluída" : "Marcar leitura concluída")</span>
+            </button>
+        </div>
+    }
     </div>
 </section>
 
@@ -116,4 +130,22 @@
 
   [Parameter]
   public EventCallback OnQuickStartRosary { get; set; }
+
+  /// <summary>
+  /// Exibe o botão para registrar a leitura diária concluída no calendário da conta.
+  /// </summary>
+  [Parameter]
+  public bool ShowCompletionAction { get; set; }
+
+  /// <summary>
+  /// Indica se a leitura da data exibida já foi marcada como concluída.
+  /// </summary>
+  [Parameter]
+  public bool IsReadingCompleted { get; set; }
+
+  /// <summary>
+  /// Callback acionado quando o usuário marca a leitura diária como concluída.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnMarkReadingCompleted { get; set; }
 }

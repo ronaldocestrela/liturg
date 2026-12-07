@@ -176,3 +176,24 @@ public sealed class CompletionLogEntity
   /// </summary>
   public string EntriesJson { get; set; } = "[]";
 }
+
+/// <summary>
+/// Log serializado de atividades devocionais (leituras diárias e orações feitas).
+/// </summary>
+public sealed class DevotionalActivityLogEntity
+{
+  /// <summary>
+  /// Usuário dono do log.
+  /// </summary>
+  public Guid UserId { get; set; }
+
+  /// <summary>
+  /// Versão atual do log.
+  /// </summary>
+  public long Version { get; set; }
+
+  /// <summary>
+  /// Entradas serializadas em JSON.
+  /// </summary>
+  public string EntriesJson { get; set; } = "[]";
+}

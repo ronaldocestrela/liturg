@@ -72,4 +72,10 @@ public static class AccountErrors
   /// </summary>
   public static readonly Error DisplayNameRequired =
     new("account.display_name_required", "Informe o nome de exibição.", ErrorType.Validation);
+
+  /// <summary>
+  /// Entrada de atividade devocional inválida.
+  /// </summary>
+  public static readonly Error InvalidActivityEntry =
+    new("account.invalid_activity_entry", "Registro de atividade devocional inválido.", ErrorType.Validation);
 }

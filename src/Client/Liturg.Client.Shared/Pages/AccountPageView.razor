@@ -6,6 +6,7 @@
 @inject AccountSyncService AccountSync
 @inject IFavoritesStore Favorites
 @inject IRosaryCompletionStore Completions
+@inject IDevotionalActivityStore Activities
 @inject IClock Clock
 @inject SettingsPanelService SettingsPanel
 @inject NavigationManager Navigation
@@ -22,7 +23,11 @@
                OnTabSelected="SelectTab"
                OnOpenPrayer="OpenPrayer"
                OnRemoveFavorite="RemoveFavoriteAsync"
-               OnExplorePrayers="ExplorePrayers" />
+               OnExplorePrayers="ExplorePrayers"
+               OnCalendarPreviousMonth="PreviousCalendarMonth"
+               OnCalendarNextMonth="NextCalendarMonth"
+               OnCalendarToday="GoToCalendarToday"
+               OnCalendarDaySelected="SelectCalendarDay" />
 
 @code {
   private readonly CancellationTokenSource _disposeCts = new();
@@ -31,10 +36,18 @@
   private string? _busySocialProvider;
   private string? _errorMessage;
   private IReadOnlyList<string> _enabledSocialProviders = [];
+  private int _calendarYear;
+  private int _calendarMonth;
+  private DateOnly _selectedCalendarDate;
 
   /// <inheritdoc />
   protected override async Task OnInitializedAsync()
   {
+    var today = Clock.Today;
+    _calendarYear = today.Year;
+    _calendarMonth = today.Month;
+    _selectedCalendarDate = today;
+
     _selectedTab = AccountTabNavigation.ParseFromUri(Navigation.Uri);
     await ReloadLocalDataAsync();
     AccountSession.Changed += OnStateChanged;
@@ -65,6 +78,13 @@
       Completions.Entries,
       Favorites.PrayerIds.Count,
       favoritesMilestoneDate);
+    var calendar = AccountCalendarBuilder.Build(
+      _calendarYear,
+      _calendarMonth,
+      _selectedCalendarDate,
+      Clock.Today,
+      Completions.Entries,
+      Activities.Entries);
 
     return new AccountScreenModel(
       IsAuthenticated: AccountSession.IsAuthenticated,
@@ -78,7 +98,8 @@
       Favorites: favoriteItems,
       Achievements: achievements,
       CompletedRosariesCount: Completions.Entries.Count,
-      EnabledSocialProviders: _enabledSocialProviders);
+      EnabledSocialProviders: _enabledSocialProviders,
+      Calendar: calendar);
   }
 
   private IReadOnlyList<AccountFavoriteItemModel> BuildFavoriteItems()
@@ -118,6 +139,7 @@
   {
     await Favorites.LoadAsync();
     await Completions.LoadAsync();
+    await Activities.LoadAsync();
   }
 
   private void OnStateChanged() => InvokeAsync(StateHasChanged);
@@ -132,6 +154,37 @@
     Navigation.NavigateTo($"/oracoes/{Uri.EscapeDataString(prayerId)}");
 
   private void ExplorePrayers() => Navigation.NavigateTo("/oracoes");
+
+  private void PreviousCalendarMonth()
+  {
+    var prev = new DateOnly(_calendarYear, _calendarMonth, 1).AddMonths(-1);
+    _calendarYear = prev.Year;
+    _calendarMonth = prev.Month;
+    _selectedCalendarDate = prev;
+  }
+
+  private void NextCalendarMonth()
+  {
+    var next = new DateOnly(_calendarYear, _calendarMonth, 1).AddMonths(1);
+    _calendarYear = next.Year;
+    _calendarMonth = next.Month;
+    _selectedCalendarDate = next;
+  }
+
+  private void GoToCalendarToday()
+  {
+    var today = Clock.Today;
+    _calendarYear = today.Year;
+    _calendarMonth = today.Month;
+    _selectedCalendarDate = today;
+  }
+
+  private void SelectCalendarDay(DateOnly date)
+  {
+    _selectedCalendarDate = date;
+    _calendarYear = date.Year;
+    _calendarMonth = date.Month;
+  }
 
   private async Task RemoveFavoriteAsync(string prayerId)
   {

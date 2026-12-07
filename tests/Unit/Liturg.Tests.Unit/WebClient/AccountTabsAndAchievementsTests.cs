@@ -26,6 +26,8 @@ public sealed class AccountTabsAndAchievementsTests
   [InlineData("PERFIL", AccountTabKind.Perfil)]
   [InlineData("favoritos", AccountTabKind.Favoritos)]
   [InlineData("conquistas", AccountTabKind.Conquistas)]
+  [InlineData("calendario", AccountTabKind.Calendario)]
+  [InlineData("CALENDARIO", AccountTabKind.Calendario)]
   [InlineData("desconhecida", AccountTabKind.Perfil)]
   public void ParseQuery_resolve_aba_corretamente(string? query, AccountTabKind expected)
   {
@@ -39,6 +41,7 @@ public sealed class AccountTabsAndAchievementsTests
   [InlineData(AccountTabKind.Perfil, "perfil", "/conta")]
   [InlineData(AccountTabKind.Favoritos, "favoritos", "/conta?aba=favoritos")]
   [InlineData(AccountTabKind.Conquistas, "conquistas", "/conta?aba=conquistas")]
+  [InlineData(AccountTabKind.Calendario, "calendario", "/conta?aba=calendario")]
   public void ToRoute_gera_url_estavel_para_cada_aba(AccountTabKind tab, string token, string expectedRoute)
   {
     Assert.Equal(token, AccountTabNavigation.ToQueryToken(tab));
@@ -52,6 +55,7 @@ public sealed class AccountTabsAndAchievementsTests
   [InlineData("https://liturg.app/conta", AccountTabKind.Perfil)]
   [InlineData("https://liturg.app/conta?aba=favoritos", AccountTabKind.Favoritos)]
   [InlineData("https://liturg.app/conta?foo=1&aba=conquistas#topo", AccountTabKind.Conquistas)]
+  [InlineData("https://liturg.app/conta?aba=calendario", AccountTabKind.Calendario)]
   [InlineData("https://liturg.app/conta?aba=invalida", AccountTabKind.Perfil)]
   public void ParseFromUri_resolve_aba_da_url(string uri, AccountTabKind expected)
   {

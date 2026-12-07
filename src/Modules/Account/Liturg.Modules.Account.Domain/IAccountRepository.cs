@@ -131,4 +131,18 @@ public interface IAccountRepository
     long newVersion,
     IReadOnlyList<RosaryCompletionEntry> entries,
     CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Log append-only de atividades devocionais (leituras diárias e orações feitas).
+  /// </summary>
+  Task<DevotionalActivityLog> GetActivityLogAsync(Guid userId, CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Grava o log de atividades devocionais com a nova versão.
+  /// </summary>
+  Task<DevotionalActivityLog> SaveActivityLogAsync(
+    Guid userId,
+    long newVersion,
+    IReadOnlyList<DevotionalActivityEntry> entries,
+    CancellationToken cancellationToken);
 }
