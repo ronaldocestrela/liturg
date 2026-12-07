@@ -14,6 +14,7 @@ namespace Liturg.UI.Razor.Models;
 /// <param name="Favorites">Lista de orações favoritas exibidas na aba Favoritos.</param>
 /// <param name="Achievements">Lista de marcos devocionais exibidos na aba Conquistas.</param>
 /// <param name="CompletedRosariesCount">Total de terços concluídos contabilizados localmente e na conta.</param>
+/// <param name="EnabledSocialProviders">Provedores de login social habilitados no servidor (<c>google</c>, <c>microsoft</c> ou <c>apple</c>).</param>
 public sealed record AccountScreenModel(
   bool IsAuthenticated,
   string? DisplayName = null,
@@ -25,4 +26,5 @@ public sealed record AccountScreenModel(
   AccountTabKind SelectedTab = AccountTabKind.Perfil,
   IReadOnlyList<AccountFavoriteItemModel>? Favorites = null,
   IReadOnlyList<AccountAchievementModel>? Achievements = null,
-  int CompletedRosariesCount = 0);
+  int CompletedRosariesCount = 0,
+  IReadOnlyList<string>? EnabledSocialProviders = null);

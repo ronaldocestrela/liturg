@@ -144,6 +144,46 @@ public sealed class AccountEndpointTests(SqlServerFixture sql)
     Assert.Contains(payload.Providers, p => p.Provider == "apple");
   }
 
+  /// <summary>
+  /// Provedores só retornam habilitados quando Enabled=true e ClientId está configurado.
+  /// </summary>
+  [Fact]
+  public async Task Provedores_sociais_marca_enabled_somente_quando_habilitado_com_client_id()
+  {
+    var overrides = new Dictionary<string, string?>
+    {
+      ["Account:External:Google:Enabled"] = "true",
+      ["Account:External:Google:ClientId"] = "google-pub-id",
+      ["Account:External:Google:ClientSecret"] = "segredo-nao-exposto",
+      ["Account:External:Microsoft:Enabled"] = "false",
+      ["Account:External:Microsoft:ClientId"] = "ms-pub-id",
+      ["Account:External:Apple:Enabled"] = "true",
+      ["Account:External:Apple:ClientId"] = ""
+    };
+
+    await using var factory = new LiturgWebApplicationFactory(sql, settingsOverrides: overrides);
+    var client = factory.CreateClient();
+
+    var response = await client.GetAsync("/conta/provedores");
+    response.EnsureSuccessStatusCode();
+    var raw = await response.Content.ReadAsStringAsync();
+    Assert.DoesNotContain("segredo-nao-exposto", raw, StringComparison.Ordinal);
+
+    var payload = await response.Content.ReadFromJsonAsync<ExternalProvidersDto>();
+    Assert.NotNull(payload);
+
+    var google = Assert.Single(payload!.Providers, p => p.Provider == "google");
+    var microsoft = Assert.Single(payload.Providers, p => p.Provider == "microsoft");
+    var apple = Assert.Single(payload.Providers, p => p.Provider == "apple");
+
+    Assert.True(google.Enabled);
+    Assert.Equal("google-pub-id", google.ClientId);
+    Assert.False(microsoft.Enabled);
+    Assert.Null(microsoft.ClientId);
+    Assert.False(apple.Enabled);
+    Assert.Null(apple.ClientId);
+  }
+
   private sealed record SessionDto(
     string AccessToken,
     string RefreshToken,

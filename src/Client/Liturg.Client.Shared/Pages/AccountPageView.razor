@@ -25,10 +25,12 @@
                OnExplorePrayers="ExplorePrayers" />
 
 @code {
+  private readonly CancellationTokenSource _disposeCts = new();
   private AccountTabKind _selectedTab = AccountTabKind.Perfil;
   private bool _isBusy;
   private string? _busySocialProvider;
   private string? _errorMessage;
+  private IReadOnlyList<string> _enabledSocialProviders = [];
 
   /// <inheritdoc />
   protected override async Task OnInitializedAsync()
@@ -37,6 +39,11 @@
     await ReloadLocalDataAsync();
     AccountSession.Changed += OnStateChanged;
     Navigation.LocationChanged += OnLocationChanged;
+
+    if (!AccountSession.IsAuthenticated)
+    {
+      await LoadEnabledSocialProvidersAsync();
+    }
   }
 
   private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
@@ -70,7 +77,8 @@
       SelectedTab: _selectedTab,
       Favorites: favoriteItems,
       Achievements: achievements,
-      CompletedRosariesCount: Completions.Entries.Count);
+      CompletedRosariesCount: Completions.Entries.Count,
+      EnabledSocialProviders: _enabledSocialProviders);
   }
 
   private IReadOnlyList<AccountFavoriteItemModel> BuildFavoriteItems()
@@ -226,12 +234,19 @@
     try
     {
       await AccountSession.SignOutAsync();
+      await LoadEnabledSocialProvidersAsync();
     }
     finally
     {
       _isBusy = false;
       StateHasChanged();
     }
+  }
+
+  private async Task LoadEnabledSocialProvidersAsync()
+  {
+    var result = await AccountSession.GetEnabledExternalProvidersAsync(_disposeCts.Token);
+    _enabledSocialProviders = result.IsSuccess ? result.Value : [];
   }
 
   private void OpenSettings() => SettingsPanel.Open();
@@ -241,5 +256,7 @@
   {
     AccountSession.Changed -= OnStateChanged;
     Navigation.LocationChanged -= OnLocationChanged;
+    _disposeCts.Cancel();
+    _disposeCts.Dispose();
   }
 }

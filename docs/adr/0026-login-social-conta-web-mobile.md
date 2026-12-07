@@ -26,7 +26,7 @@ O [ADR-0018](0018-identidade-jwt-e-dado-pessoal.md) definiu que o módulo `Accou
    - **Web (`Liturg.Web.Client`):** `WebExternalAuthProviderClient` aciona `window.liturgExternalAuth` sob demanda (sem scripts de terceiros no carregamento inicial): popup OIDC com `response_type=id_token` + página estática mesma-origem `/conta-callback.html` para Google e Microsoft, e SDK oficial da Apple (`appleid.auth.js` com `usePopup: true`) carregado sob demanda para Apple.
    - **Mobile (`Liturg.Mobile`):** `MauiExternalAuthProviderClient` utiliza `WebAuthenticator.Default.AuthenticateAsync` com callback `liturg://auth/callback`.
 4. **Experiência na página `/conta` (`Liturg.UI.Razor`):**
-   - Os botões **Continuar com Google**, **Continuar com Microsoft** e **Continuar com Apple** são exibidos tanto no modo **Entrar** quanto em **Criar conta**, respeitando integralmente os tokens visuais **Pergaminho** e **Vigília**.
+   - Os botões **Continuar com Google**, **Continuar com Microsoft** e **Continuar com Apple** são exibidos tanto no modo **Entrar** quanto em **Criar conta**, respeitando integralmente os tokens visuais **Pergaminho** e **Vigília**. *(Atualizado pelo [ADR-0030](0030-exibicao-condicional-login-social-por-env.md): os botões e o divisor *"ou continue com"* só são exibidos quando o respectivo provedor está habilitado no `.env` e reportado ativo por `GET /conta/provedores`.)*
    - Quando um provedor está desabilitado no ambiente ou o dispositivo está offline, o clique retorna `Result.Failure` com mensagem amigável (*"Entrada social indisponível no momento."* ou *"Sem conexão com o servidor no momento..."*).
 
 ## Consequências

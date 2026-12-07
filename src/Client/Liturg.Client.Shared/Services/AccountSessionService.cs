@@ -98,6 +98,33 @@ public sealed class AccountSessionService(
   }
 
   /// <summary>
+  /// Obtém a lista de provedores de login social habilitados e configurados no servidor.
+  /// </summary>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>
+  /// Um <see cref="Result{T}"/> com os identificadores dos provedores ativos (<c>google</c>, <c>microsoft</c>, <c>apple</c>),
+  /// ou falha previsível caso o servidor esteja inacessível.
+  /// </returns>
+  public async Task<Result<IReadOnlyList<string>>> GetEnabledExternalProvidersAsync(CancellationToken ct)
+  {
+    var providersResult = await ResolveProvidersAsync(ct);
+    if (providersResult.IsFailure)
+    {
+      return Result.Failure<IReadOnlyList<string>>(providersResult.Error);
+    }
+
+    var enabled = providersResult.Value
+      .Where(p => p.Enabled
+        && !string.IsNullOrWhiteSpace(p.ClientId)
+        && SupportedProviders.Contains(p.Provider))
+      .Select(p => p.Provider.Trim().ToLowerInvariant())
+      .Distinct(StringComparer.OrdinalIgnoreCase)
+      .ToArray();
+
+    return Result.Success<IReadOnlyList<string>>(enabled);
+  }
+
+  /// <summary>
   /// Realiza entrada ou criação automática de conta via provedor social (Google, Microsoft ou Apple).
   /// </summary>
   /// <param name="provider">Identificador do provedor (<c>google</c>, <c>microsoft</c> ou <c>apple</c>).</param>

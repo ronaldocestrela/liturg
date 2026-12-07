@@ -296,6 +296,112 @@ public sealed class AccountSessionServiceTests
     Assert.Equal("account.provider_token_invalid", result.Error.Code);
   }
 
+  /// <summary>
+  /// Retorna apenas provedores habilitados e com ClientId preenchido.
+  /// </summary>
+  [Fact]
+  public async Task GetEnabledExternalProvidersAsync_returns_only_enabled_providers_with_client_id()
+  {
+    var store = new InMemoryAccountSessionStore();
+    var service = CreateService(
+      store,
+      _ => JsonOk("""
+        {
+          "providers": [
+            {"provider":"google","enabled":true,"clientId":"google-client-id"},
+            {"provider":"microsoft","enabled":false,"clientId":null},
+            {"provider":"apple","enabled":true,"clientId":""}
+          ]
+        }
+        """));
+
+    var result = await service.GetEnabledExternalProvidersAsync(CancellationToken.None);
+
+    Assert.True(result.IsSuccess);
+    Assert.Equal(["google"], result.Value);
+  }
+
+  /// <summary>
+  /// Quando todos os provedores estão desabilitados, retorna lista vazia com sucesso.
+  /// </summary>
+  [Fact]
+  public async Task GetEnabledExternalProvidersAsync_returns_empty_when_all_disabled()
+  {
+    var store = new InMemoryAccountSessionStore();
+    var service = CreateService(
+      store,
+      _ => JsonOk("""
+        {
+          "providers": [
+            {"provider":"google","enabled":false,"clientId":null},
+            {"provider":"microsoft","enabled":false,"clientId":null},
+            {"provider":"apple","enabled":false,"clientId":null}
+          ]
+        }
+        """));
+
+    var result = await service.GetEnabledExternalProvidersAsync(CancellationToken.None);
+
+    Assert.True(result.IsSuccess);
+    Assert.Empty(result.Value);
+  }
+
+  /// <summary>
+  /// Reutiliza o cache em memória após consulta bem-sucedida para evitar chamadas repetidas.
+  /// </summary>
+  [Fact]
+  public async Task GetEnabledExternalProvidersAsync_caches_successful_result()
+  {
+    var store = new InMemoryAccountSessionStore();
+    var calls = 0;
+    var service = CreateService(
+      store,
+      _ =>
+      {
+        calls++;
+        return JsonOk("""{"providers":[{"provider":"google","enabled":true,"clientId":"g-id"}]}""");
+      });
+
+    var first = await service.GetEnabledExternalProvidersAsync(CancellationToken.None);
+    var second = await service.GetEnabledExternalProvidersAsync(CancellationToken.None);
+
+    Assert.True(first.IsSuccess);
+    Assert.True(second.IsSuccess);
+    Assert.Equal(["google"], second.Value);
+    Assert.Equal(1, calls);
+  }
+
+  /// <summary>
+  /// Falha de rede retorna account.offline sem cachear o erro, permitindo nova tentativa quando voltar online.
+  /// </summary>
+  [Fact]
+  public async Task GetEnabledExternalProvidersAsync_does_not_cache_offline_failure()
+  {
+    var store = new InMemoryAccountSessionStore();
+    var attempt = 0;
+    var service = CreateService(
+      store,
+      _ =>
+      {
+        attempt++;
+        if (attempt == 1)
+        {
+          throw new HttpRequestException("Sem conexão");
+        }
+
+        return JsonOk("""{"providers":[{"provider":"apple","enabled":true,"clientId":"apple-id"}]}""");
+      });
+
+    var first = await service.GetEnabledExternalProvidersAsync(CancellationToken.None);
+    var second = await service.GetEnabledExternalProvidersAsync(CancellationToken.None);
+
+    Assert.True(first.IsFailure);
+    Assert.Equal("account.offline", first.Error.Code);
+    Assert.True(second.IsSuccess);
+    Assert.Equal(["apple"], second.Value);
+    Assert.Equal(2, attempt);
+  }
+
   private static HttpResponseMessage JsonOk(string json) => new(HttpStatusCode.OK)
   {
     Content = new StringContent(json, Encoding.UTF8, "application/json")

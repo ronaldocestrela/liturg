@@ -147,14 +147,61 @@ public sealed class AccountScreenTests
   }
 
   /// <summary>
-  /// Quando não autenticado, exibe opções de login social para Google, Microsoft e Apple em ambos os modos.
+  /// Quando nenhum provedor social está habilitado, oculta os botões sociais e o divisor em ambos os modos.
+  /// </summary>
+  [Fact]
+  public void Oculta_logins_sociais_e_divisor_quando_nenhum_provedor_habilitado()
+  {
+    using var ctx = new BunitContext();
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, new AccountScreenModel(IsAuthenticated: false)));
+
+    Assert.Empty(cut.FindAll("[data-account-social]"));
+    Assert.Empty(cut.FindAll(".account-social-divider"));
+    Assert.Empty(cut.FindAll(".account-social-list"));
+    Assert.DoesNotContain("ou continue com", cut.Markup, StringComparison.Ordinal);
+
+    cut.Find("[data-account-mode=\"register\"]").Click();
+    Assert.Empty(cut.FindAll("[data-account-social]"));
+    Assert.Empty(cut.FindAll(".account-social-divider"));
+  }
+
+  /// <summary>
+  /// Quando apenas um subconjunto de provedores está habilitado, exibe somente os botões correspondentes.
+  /// </summary>
+  [Fact]
+  public void Exibe_somente_provedores_sociais_habilitados()
+  {
+    using var ctx = new BunitContext();
+    var model = new AccountScreenModel(
+      IsAuthenticated: false,
+      EnabledSocialProviders: ["google", "apple"]);
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model));
+
+    Assert.NotNull(cut.Find(".account-social-divider"));
+    Assert.NotNull(cut.Find("[data-account-social=\"google\"]"));
+    Assert.NotNull(cut.Find("[data-account-social=\"apple\"]"));
+    Assert.Empty(cut.FindAll("[data-account-social=\"microsoft\"]"));
+    Assert.Contains("Continuar com Google", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Continuar com Apple", cut.Markup, StringComparison.Ordinal);
+    Assert.DoesNotContain("Continuar com Microsoft", cut.Markup, StringComparison.Ordinal);
+  }
+
+  /// <summary>
+  /// Quando não autenticado e todos os provedores estão habilitados, exibe Google, Microsoft e Apple em ambos os modos.
   /// </summary>
   [Fact]
   public void Exibe_opcoes_de_login_social_google_microsoft_e_apple_quando_nao_autenticado()
   {
     using var ctx = new BunitContext();
+    var model = new AccountScreenModel(
+      IsAuthenticated: false,
+      EnabledSocialProviders: ["google", "microsoft", "apple"]);
+
     var cut = ctx.Render<AccountScreen>(parameters => parameters
-      .Add(p => p.Model, new AccountScreenModel(IsAuthenticated: false)));
+      .Add(p => p.Model, model));
 
     Assert.NotNull(cut.Find("[data-account-social=\"google\"]"));
     Assert.NotNull(cut.Find("[data-account-social=\"microsoft\"]"));
@@ -177,7 +224,11 @@ public sealed class AccountScreenTests
   {
     using var ctx = new BunitContext();
     var cut = ctx.Render<AccountScreen>(parameters => parameters
-      .Add(p => p.Model, new AccountScreenModel(IsAuthenticated: true, DisplayName: "Devoto", Email: "d@liturg.test")));
+      .Add(p => p.Model, new AccountScreenModel(
+        IsAuthenticated: true,
+        DisplayName: "Devoto",
+        Email: "d@liturg.test",
+        EnabledSocialProviders: ["google", "microsoft", "apple"])));
 
     Assert.Empty(cut.FindAll("[data-account-social]"));
   }
@@ -195,7 +246,9 @@ public sealed class AccountScreenTests
     string? received = null;
 
     var cut = ctx.Render<AccountScreen>(parameters => parameters
-      .Add(p => p.Model, new AccountScreenModel(IsAuthenticated: false))
+      .Add(p => p.Model, new AccountScreenModel(
+        IsAuthenticated: false,
+        EnabledSocialProviders: ["google", "microsoft", "apple"]))
       .Add(p => p.OnExternalSignIn, p => received = p));
 
     cut.Find($"[data-account-social=\"{provider}\"]").Click();
@@ -213,7 +266,8 @@ public sealed class AccountScreenTests
     var model = new AccountScreenModel(
       IsAuthenticated: false,
       IsBusy: true,
-      BusySocialProvider: "google");
+      BusySocialProvider: "google",
+      EnabledSocialProviders: ["google", "microsoft", "apple"]);
 
     var cut = ctx.Render<AccountScreen>(parameters => parameters
       .Add(p => p.Model, model));
@@ -244,7 +298,8 @@ public sealed class AccountScreenTests
       SelectedTab: selectedTab,
       FavoritesCount: 1,
       Favorites: [new AccountFavoriteItemModel("ave-maria", "MARIANAS", "Ave Maria", "Ave Maria")],
-      CompletedRosariesCount: 1);
+      CompletedRosariesCount: 1,
+      EnabledSocialProviders: ["google"]);
 
     var cut = ctx.Render<AccountScreen>(parameters => parameters
       .Add(p => p.Model, model));

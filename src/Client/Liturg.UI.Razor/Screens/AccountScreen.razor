@@ -332,47 +332,59 @@
                     </div>
                 }
 
-                <div class="account-social-divider" aria-hidden="true">
-                    <span>ou continue com</span>
-                </div>
+                @if (HasAnySocialProvider)
+                {
+                    <div class="account-social-divider" aria-hidden="true">
+                        <span>ou continue com</span>
+                    </div>
 
-                <div class="account-social-list" role="group" aria-label="Entrar com conta social">
-                    <button type="button"
-                            class="account-social-btn"
-                            data-account-social="google"
-                            disabled="@Model.IsBusy"
-                            aria-busy="@IsSocialProviderBusy("google")"
-                            @onclick='() => OnExternalSignIn.InvokeAsync("google")'>
-                        <svg class="account-social-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                            <path fill="currentColor" d="M21.35 11.1H12v2.98h5.35c-.24 1.4-1.64 4.1-5.35 4.1-3.22 0-5.85-2.67-5.85-5.95s2.63-5.95 5.85-5.95c1.83 0 3.06.78 3.76 1.45l2.56-2.47C16.68 3.73 14.55 2.8 12 2.8 6.92 2.8 2.8 6.92 2.8 12s4.12 9.2 9.2 9.2c5.31 0 8.83-3.73 8.83-8.98 0-.6-.07-1.06-.15-1.52z" />
-                        </svg>
-                        <span>@SocialButtonLabel("google", "Google")</span>
-                    </button>
+                    <div class="account-social-list" role="group" aria-label="Entrar com conta social">
+                        @if (IsSocialProviderEnabled("google"))
+                        {
+                            <button type="button"
+                                    class="account-social-btn"
+                                    data-account-social="google"
+                                    disabled="@Model.IsBusy"
+                                    aria-busy="@IsSocialProviderBusy("google")"
+                                    @onclick='() => OnExternalSignIn.InvokeAsync("google")'>
+                                <svg class="account-social-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path fill="currentColor" d="M21.35 11.1H12v2.98h5.35c-.24 1.4-1.64 4.1-5.35 4.1-3.22 0-5.85-2.67-5.85-5.95s2.63-5.95 5.85-5.95c1.83 0 3.06.78 3.76 1.45l2.56-2.47C16.68 3.73 14.55 2.8 12 2.8 6.92 2.8 2.8 6.92 2.8 12s4.12 9.2 9.2 9.2c5.31 0 8.83-3.73 8.83-8.98 0-.6-.07-1.06-.15-1.52z" />
+                                </svg>
+                                <span>@SocialButtonLabel("google", "Google")</span>
+                            </button>
+                        }
 
-                    <button type="button"
-                            class="account-social-btn"
-                            data-account-social="microsoft"
-                            disabled="@Model.IsBusy"
-                            aria-busy="@IsSocialProviderBusy("microsoft")"
-                            @onclick='() => OnExternalSignIn.InvokeAsync("microsoft")'>
-                        <svg class="account-social-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                            <path fill="currentColor" d="M3 3h8.5v8.5H3V3zm9.5 0H21v8.5h-8.5V3zM3 12.5h8.5V21H3v-8.5zm9.5 0H21V21h-8.5v-8.5z" />
-                        </svg>
-                        <span>@SocialButtonLabel("microsoft", "Microsoft")</span>
-                    </button>
+                        @if (IsSocialProviderEnabled("microsoft"))
+                        {
+                            <button type="button"
+                                    class="account-social-btn"
+                                    data-account-social="microsoft"
+                                    disabled="@Model.IsBusy"
+                                    aria-busy="@IsSocialProviderBusy("microsoft")"
+                                    @onclick='() => OnExternalSignIn.InvokeAsync("microsoft")'>
+                                <svg class="account-social-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path fill="currentColor" d="M3 3h8.5v8.5H3V3zm9.5 0H21v8.5h-8.5V3zM3 12.5h8.5V21H3v-8.5zm9.5 0H21V21h-8.5v-8.5z" />
+                                </svg>
+                                <span>@SocialButtonLabel("microsoft", "Microsoft")</span>
+                            </button>
+                        }
 
-                    <button type="button"
-                            class="account-social-btn"
-                            data-account-social="apple"
-                            disabled="@Model.IsBusy"
-                            aria-busy="@IsSocialProviderBusy("apple")"
-                            @onclick='() => OnExternalSignIn.InvokeAsync("apple")'>
-                        <svg class="account-social-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-                            <path fill="currentColor" d="M16.37 12.68c-.02-2.06 1.68-3.05 1.76-3.1-.96-1.4-2.46-1.59-2.99-1.61-1.27-.13-2.49.75-3.14.75-.65 0-1.65-.73-2.72-.71-1.4.02-2.69.81-3.41 2.07-1.45 2.52-.37 6.26 1.04 8.31.69 1 1.51 2.13 2.59 2.09 1.04-.04 1.43-.67 2.69-.67 1.25 0 1.61.67 2.71.65 1.12-.02 1.83-1.02 2.51-2.02.79-1.16 1.12-2.29 1.14-2.35-.03-.01-2.16-.83-2.18-3.41zM14.32 6.53c.57-.69.96-1.66.85-2.63-.83.03-1.83.55-2.42 1.24-.53.61-.99 1.6-.87 2.54.92.07 1.87-.47 2.44-1.15z" />
-                        </svg>
-                        <span>@SocialButtonLabel("apple", "Apple")</span>
-                    </button>
-                </div>
+                        @if (IsSocialProviderEnabled("apple"))
+                        {
+                            <button type="button"
+                                    class="account-social-btn"
+                                    data-account-social="apple"
+                                    disabled="@Model.IsBusy"
+                                    aria-busy="@IsSocialProviderBusy("apple")"
+                                    @onclick='() => OnExternalSignIn.InvokeAsync("apple")'>
+                                <svg class="account-social-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path fill="currentColor" d="M16.37 12.68c-.02-2.06 1.68-3.05 1.76-3.1-.96-1.4-2.46-1.59-2.99-1.61-1.27-.13-2.49.75-3.14.75-.65 0-1.65-.73-2.72-.71-1.4.02-2.69.81-3.41 2.07-1.45 2.52-.37 6.26 1.04 8.31.69 1 1.51 2.13 2.59 2.09 1.04-.04 1.43-.67 2.69-.67 1.25 0 1.61.67 2.71.65 1.12-.02 1.83-1.02 2.51-2.02.79-1.16 1.12-2.29 1.14-2.35-.03-.01-2.16-.83-2.18-3.41zM14.32 6.53c.57-.69.96-1.66.85-2.63-.83.03-1.83.55-2.42 1.24-.53.61-.99 1.6-.87 2.54.92.07 1.87-.47 2.44-1.15z" />
+                                </svg>
+                                <span>@SocialButtonLabel("apple", "Apple")</span>
+                            </button>
+                        }
+                    </div>
+                }
             </article>
 
             <p class="account-offline-note">
@@ -460,6 +472,15 @@
   private Task SubmitSignInAsync() => OnSignIn.InvokeAsync((_email, _password));
 
   private Task SubmitRegisterAsync() => OnRegister.InvokeAsync((_email, _password, _displayName));
+
+  private bool HasAnySocialProvider =>
+    IsSocialProviderEnabled("google")
+    || IsSocialProviderEnabled("microsoft")
+    || IsSocialProviderEnabled("apple");
+
+  private bool IsSocialProviderEnabled(string provider) =>
+    Model.EnabledSocialProviders is { Count: > 0 } providers
+    && providers.Any(p => string.Equals(p, provider, StringComparison.OrdinalIgnoreCase));
 
   private bool IsSocialProviderBusy(string provider) =>
     Model.IsBusy && string.Equals(Model.BusySocialProvider, provider, StringComparison.OrdinalIgnoreCase);

@@ -16,11 +16,16 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
 {
   private readonly SqlServerFixture _sql;
   private readonly int? _permitLimitOverride;
+  private readonly IReadOnlyDictionary<string, string?>? _settingsOverrides;
 
-  public LiturgWebApplicationFactory(SqlServerFixture sql, int? permitLimitOverride = null)
+  public LiturgWebApplicationFactory(
+    SqlServerFixture sql,
+    int? permitLimitOverride = null,
+    IReadOnlyDictionary<string, string?>? settingsOverrides = null)
   {
     _sql = sql;
     _permitLimitOverride = permitLimitOverride;
+    _settingsOverrides = settingsOverrides;
   }
 
   public TestLiveLiturgyState LiveState { get; } = new();
@@ -37,6 +42,14 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
     if (_permitLimitOverride is not null)
     {
       builder.UseSetting("RateLimiting:PermitLimit", _permitLimitOverride.Value.ToString());
+    }
+
+    if (_settingsOverrides is not null)
+    {
+      foreach (var (key, value) in _settingsOverrides)
+      {
+        builder.UseSetting(key, value);
+      }
     }
 
     builder.ConfigureServices(services =>
