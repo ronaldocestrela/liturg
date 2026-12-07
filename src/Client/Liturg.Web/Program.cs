@@ -27,6 +27,8 @@ builder.Services.AddScoped<IRosaryProgressStore, RosaryProgressStore>();
 builder.Services.AddScoped<IShareService, ShareService>();
 builder.Services.AddSingleton<IHapticFeedbackService, NullHapticFeedbackService>();
 builder.Services.AddScoped<SettingsPanelService>();
+builder.Services.AddScoped<IAchievementCelebrationStore, WebAchievementCelebrationStore>();
+builder.Services.AddScoped<AchievementCelebrationService>();
 builder.Services.AddScoped<IAccountSessionStore, WebAccountSessionStore>();
 builder.Services.AddScoped<IFavoritesStore, WebFavoritesStore>();
 builder.Services.AddScoped<IRosaryCompletionStore, WebRosaryCompletionStore>();

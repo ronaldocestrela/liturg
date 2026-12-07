@@ -68,6 +68,14 @@ public sealed class SqliteStorageRoundTripTests
       await completionStore2.LoadAsync();
       Assert.Single(completionStore2.Entries);
       Assert.Equal(completionId, completionStore2.Entries[0].Id);
+
+      var celebrationStore = new SqliteAchievementCelebrationStore(database);
+      await celebrationStore.MarkCelebratedAsync(["primeiro-terco", "tesouro-oracoes"]);
+
+      var celebrationStore2 = new SqliteAchievementCelebrationStore(database2);
+      await celebrationStore2.LoadAsync();
+      Assert.Contains("primeiro-terco", celebrationStore2.CelebratedIds);
+      Assert.Contains("tesouro-oracoes", celebrationStore2.CelebratedIds);
     }
     finally
     {

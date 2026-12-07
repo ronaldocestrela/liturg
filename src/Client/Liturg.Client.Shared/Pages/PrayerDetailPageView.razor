@@ -4,6 +4,7 @@
 @inject AccountSyncService AccountSync
 @inject NavigationManager Navigation
 @inject SettingsPanelService SettingsPanel
+@inject AchievementCelebrationService AchievementCelebration
 
 <PageTitle>@ProductMark.Name — @(_detail?.Title ?? "Oração")</PageTitle>
 
@@ -42,8 +43,10 @@ else
 
   private async Task ToggleFavoriteAsync()
   {
+    var beforeUnlocked = await AchievementCelebration.CaptureUnlockedSnapshotAsync();
     await Favorites.ToggleAsync(Id);
     _isFavorite = Favorites.IsFavorite(Id);
+    await AchievementCelebration.CheckForNewAchievementsAsync(beforeUnlocked);
     await AccountSync.TrySyncFavoritesAsync(CancellationToken.None);
   }
 

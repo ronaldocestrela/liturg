@@ -4,6 +4,7 @@
 @using Liturg.UI.Razor.Theme
 @inject IUserPreferencesStore Preferences
 @inject SettingsPanelService SettingsPanel
+@inject AchievementCelebrationService AchievementCelebration
 @inject IHapticFeedbackService Haptics
 @inject AccountSessionService AccountSession
 @inject AccountSyncService AccountSync
@@ -38,6 +39,14 @@
                     <button type="button" class="settings-close-btn" @onclick="SettingsPanel.Close">Fechar</button>
                 </div>
             </div>
+        }
+        @if (AchievementCelebration.Current is { } currentAchievement)
+        {
+            <AchievementCelebrationModal Achievement="@currentAchievement"
+                                         CurrentIndex="@AchievementCelebration.CurrentIndex"
+                                         TotalCount="@AchievementCelebration.TotalInBatch"
+                                         OnDismiss="OnDismissAchievement"
+                                         OnViewAchievements="OnViewAchievements" />
         }
     </div>
 </LiturgTheme>
@@ -76,6 +85,7 @@
     await Preferences.LoadAsync();
     await AccountSession.InitializeAsync();
     SettingsPanel.Changed += OnSettingsChanged;
+    AchievementCelebration.Changed += OnAchievementCelebrationChanged;
     Navigation.LocationChanged += OnLocationChanged;
   }
 
@@ -142,6 +152,24 @@
     StateHasChanged();
   });
 
+  private void OnAchievementCelebrationChanged() => InvokeAsync(() =>
+  {
+    if (AchievementCelebration.Current is not null && Haptics.IsSupported && Preferences.HapticsEnabled)
+    {
+      Haptics.PerformClick();
+    }
+
+    StateHasChanged();
+  });
+
+  private void OnDismissAchievement() => AchievementCelebration.DismissCurrent();
+
+  private void OnViewAchievements()
+  {
+    AchievementCelebration.ClearAll();
+    Navigation.NavigateTo(AccountTabNavigation.ToRoute(AccountTabKind.Conquistas));
+  }
+
   private async Task RefreshCookieChoiceAsync()
   {
     try
@@ -194,6 +222,7 @@
   public void Dispose()
   {
     SettingsPanel.Changed -= OnSettingsChanged;
+    AchievementCelebration.Changed -= OnAchievementCelebrationChanged;
     Navigation.LocationChanged -= OnLocationChanged;
   }
 }

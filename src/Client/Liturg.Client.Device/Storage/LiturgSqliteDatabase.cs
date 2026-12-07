@@ -79,6 +79,10 @@ public sealed class LiturgSqliteDatabase
         id INTEGER PRIMARY KEY CHECK (id = 1),
         reached_date TEXT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS celebrated_achievements (
+        achievement_id TEXT PRIMARY KEY
+      );
       """;
     command.ExecuteNonQuery();
     _initialized = true;

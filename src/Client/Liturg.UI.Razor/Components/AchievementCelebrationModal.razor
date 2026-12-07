@@ -1,0 +1,123 @@
+@namespace Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+@using Microsoft.AspNetCore.Components.Web
+
+<div class="achievement-modal-overlay"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="achievement-modal-title"
+     aria-describedby="achievement-modal-desc"
+     tabindex="-1"
+     @onclick="DismissAsync"
+     @onkeydown="HandleKeyDownAsync">
+    <div class="achievement-modal-card" @onclick:stopPropagation="true">
+        <button type="button"
+                class="achievement-modal-close"
+                data-achievement-modal-action="close"
+                aria-label="Fechar aviso de conquista"
+                @onclick="DismissAsync">
+            <LiturgIcon Name="LiturgIconKind.Close" Size="18" />
+        </button>
+
+        <div class="achievement-modal-emblem" aria-hidden="true">
+            <LiturgIcon Name="LiturgIconKind.CheckCircle" Size="28" />
+        </div>
+
+        <p class="achievement-modal-kicker">
+            CONQUISTA ALCANÇADA
+            @if (TotalCount > 1)
+            {
+                <span> · @CurrentIndex de @TotalCount</span>
+            }
+        </p>
+
+        <h2 id="achievement-modal-title" class="headline-small achievement-modal-title">
+            @Achievement.Title
+        </h2>
+
+        <p class="achievement-modal-praise">
+            Parabéns pela sua constância na oração.
+        </p>
+
+        <p id="achievement-modal-desc" class="achievement-modal-desc">
+            @Achievement.Description
+        </p>
+
+        @if (!string.IsNullOrWhiteSpace(Achievement.UnlockedAtLabel))
+        {
+            <p class="achievement-modal-date">@Achievement.UnlockedAtLabel</p>
+        }
+
+        <SacredOrnamentDivider />
+
+        <div class="achievement-modal-actions">
+            @if (OnViewAchievements.HasDelegate)
+            {
+                <button type="button"
+                        class="account-secondary-btn achievement-modal-btn"
+                        data-achievement-modal-action="view-all"
+                        @onclick="ViewAchievementsAsync">
+                    Ver conquistas
+                </button>
+            }
+
+            <button type="button"
+                    class="account-primary-btn achievement-modal-btn"
+                    data-achievement-modal-action="dismiss"
+                    @onclick="DismissAsync">
+                @PrimaryButtonLabel
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+  /// <summary>
+  /// Conquista recém-alcançada a ser apresentada no modal.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public AccountAchievementModel Achievement { get; set; } = default!;
+
+  /// <summary>
+  /// Posição atual (base 1) quando mais de uma conquista foi alcançada na mesma ação.
+  /// </summary>
+  [Parameter]
+  public int CurrentIndex { get; set; } = 1;
+
+  /// <summary>
+  /// Total de conquistas no lote atual.
+  /// </summary>
+  [Parameter]
+  public int TotalCount { get; set; } = 1;
+
+  /// <summary>
+  /// Callback acionado ao fechar o modal ou avançar para a próxima conquista da fila.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnDismiss { get; set; }
+
+  /// <summary>
+  /// Callback acionado quando o usuário escolhe abrir a aba de Conquistas na página de Conta.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnViewAchievements { get; set; }
+
+  private string PrimaryButtonLabel =>
+    TotalCount > 1 && CurrentIndex < TotalCount
+      ? "Próxima conquista"
+      : "Continuar";
+
+  private Task DismissAsync() => OnDismiss.InvokeAsync();
+
+  private Task ViewAchievementsAsync() => OnViewAchievements.InvokeAsync();
+
+  private Task HandleKeyDownAsync(KeyboardEventArgs args)
+  {
+    if (string.Equals(args.Key, "Escape", StringComparison.Ordinal))
+    {
+      return DismissAsync();
+    }
+
+    return Task.CompletedTask;
+  }
+}

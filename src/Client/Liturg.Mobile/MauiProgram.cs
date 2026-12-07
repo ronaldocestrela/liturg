@@ -36,10 +36,12 @@ public static class MauiProgram
     builder.Services.AddSingleton<IRosaryProgressStore, SqliteRosaryProgressStore>();
     builder.Services.AddSingleton<IFavoritesStore, SqliteFavoritesStore>();
     builder.Services.AddSingleton<IRosaryCompletionStore, SqliteRosaryCompletionStore>();
+    builder.Services.AddSingleton<IAchievementCelebrationStore, SqliteAchievementCelebrationStore>();
     builder.Services.AddSingleton<IAccountSessionStore, SqliteAccountSessionStore>();
 
     builder.Services.AddSingleton<IClock, SystemClock>();
     builder.Services.AddSingleton<SettingsPanelService>();
+    builder.Services.AddSingleton<AchievementCelebrationService>();
     builder.Services.AddSingleton<IShareService, MauiShareService>();
     builder.Services.AddSingleton<IHapticFeedbackService, MauiHapticFeedbackService>();
 
