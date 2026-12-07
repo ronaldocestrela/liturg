@@ -14,9 +14,11 @@ namespace Liturg.Client.Shared.Services;
 /// </summary>
 public sealed class AccountApiClient
 {
+  private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(6);
   private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
   private readonly HttpClient _http;
+  private readonly Uri _baseUri;
   private readonly IAccountSessionStore _session;
 
   /// <summary>
@@ -27,8 +29,7 @@ public sealed class AccountApiClient
     var baseUrl = configuration["Api:BaseUrl"]
       ?? throw new InvalidOperationException("Api:BaseUrl não configurada.");
     _http = http;
-    _http.Timeout = TimeSpan.FromSeconds(6);
-    _http.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+    _baseUri = new Uri(baseUrl.TrimEnd('/') + "/");
     _session = session;
   }
 
@@ -60,10 +61,11 @@ public sealed class AccountApiClient
   /// <returns>Lista de provedores suportados em <see cref="Result{T}"/>.</returns>
   public async Task<Result<IReadOnlyList<ExternalProviderOptionJson>>> GetExternalProvidersAsync(CancellationToken ct)
   {
+    using var timeoutCts = CreateTimeoutCts(ct);
     HttpResponseMessage response;
     try
     {
-      response = await _http.GetAsync("conta/provedores", ct);
+      response = await _http.GetAsync(BuildUri("conta/provedores"), timeoutCts.Token);
     }
     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
     {
@@ -116,10 +118,11 @@ public sealed class AccountApiClient
   /// </summary>
   public async Task<FavoritesJson?> GetFavoritesAsync(CancellationToken ct)
   {
+    using var timeoutCts = CreateTimeoutCts(ct);
     using var request = CreateAuthenticatedRequest(HttpMethod.Get, "conta/favoritos");
-    var response = await _http.SendAsync(request, ct);
+    var response = await _http.SendAsync(request, timeoutCts.Token);
     return response.IsSuccessStatusCode
-      ? await response.Content.ReadFromJsonAsync<FavoritesJson>(JsonOptions, ct)
+      ? await response.Content.ReadFromJsonAsync<FavoritesJson>(JsonOptions, timeoutCts.Token)
       : null;
   }
 
@@ -131,9 +134,10 @@ public sealed class AccountApiClient
     IReadOnlyList<string> prayerIds,
     CancellationToken ct)
   {
+    using var timeoutCts = CreateTimeoutCts(ct);
     using var request = CreateAuthenticatedRequest(HttpMethod.Put, "conta/favoritos");
     request.Content = JsonContent.Create(new { version, prayerIds }, options: JsonOptions);
-    return await _http.SendAsync(request, ct);
+    return await _http.SendAsync(request, timeoutCts.Token);
   }
 
   /// <summary>
@@ -145,9 +149,10 @@ public sealed class AccountApiClient
     decimal readingScale,
     CancellationToken ct)
   {
+    using var timeoutCts = CreateTimeoutCts(ct);
     using var request = CreateAuthenticatedRequest(HttpMethod.Put, "conta/preferencias");
     request.Content = JsonContent.Create(new { version, appearance, readingScale }, options: JsonOptions);
-    return await _http.SendAsync(request, ct);
+    return await _http.SendAsync(request, timeoutCts.Token);
   }
 
   /// <summary>
@@ -161,11 +166,12 @@ public sealed class AccountApiClient
     bool isCompleted,
     CancellationToken ct)
   {
+    using var timeoutCts = CreateTimeoutCts(ct);
     using var request = CreateAuthenticatedRequest(
       HttpMethod.Put,
       $"conta/terco/{tipo}/{conjunto}/progresso");
     request.Content = JsonContent.Create(new { version, stepIndex, isCompleted }, options: JsonOptions);
-    return await _http.SendAsync(request, ct);
+    return await _http.SendAsync(request, timeoutCts.Token);
   }
 
   /// <summary>
@@ -200,10 +206,11 @@ public sealed class AccountApiClient
     HttpRequestMessage request,
     CancellationToken ct)
   {
+    using var timeoutCts = CreateTimeoutCts(ct);
     HttpResponseMessage response;
     try
     {
-      response = await _http.SendAsync(request, ct);
+      response = await _http.SendAsync(request, timeoutCts.Token);
     }
     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
     {
@@ -263,10 +270,11 @@ public sealed class AccountApiClient
     bool isExternal,
     CancellationToken ct)
   {
+    using var timeoutCts = CreateTimeoutCts(ct);
     HttpResponseMessage response;
     try
     {
-      response = await _http.PostAsJsonAsync(path, body, JsonOptions, ct);
+      response = await _http.PostAsJsonAsync(BuildUri(path), body, JsonOptions, timeoutCts.Token);
     }
     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
     {
@@ -370,9 +378,18 @@ public sealed class AccountApiClient
       ErrorType.ExternalFailure)
   };
 
+  private Uri BuildUri(string relativeUrl) => new(_baseUri, relativeUrl);
+
+  private static CancellationTokenSource CreateTimeoutCts(CancellationToken ct)
+  {
+    var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+    timeoutCts.CancelAfter(RequestTimeout);
+    return timeoutCts;
+  }
+
   private HttpRequestMessage CreateAuthenticatedRequest(HttpMethod method, string relativeUrl)
   {
-    var request = new HttpRequestMessage(method, relativeUrl);
+    var request = new HttpRequestMessage(method, BuildUri(relativeUrl));
     if (!string.IsNullOrEmpty(_session.AccessToken))
     {
       request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _session.AccessToken);
