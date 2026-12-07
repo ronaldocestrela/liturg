@@ -129,9 +129,162 @@ public sealed class AccountSessionServiceTests
     Assert.True(changed);
   }
 
+  /// <summary>
+  /// Entrada social com Google, Microsoft e Apple obtém id token, autentica na API e salva sessão.
+  /// </summary>
+  [Theory]
+  [InlineData("google", "google-client-id", "maria@liturg.test", "Maria")]
+  [InlineData("microsoft", "ms-client-id", "jose@liturg.test", "José")]
+  [InlineData("apple", "apple-client-id", "teresa@liturg.test", "Teresa")]
+  public async Task SignInWithExternalAsync_saves_session_for_supported_providers(
+    string provider,
+    string clientId,
+    string email,
+    string displayName)
+  {
+    var store = new InMemoryAccountSessionStore();
+    var externalAuth = new FakeExternalAuthProviderClient((_, _) =>
+      Task.FromResult(Result.Success("fake-id-token")));
+
+    var providersJson =
+      $$"""{"providers":[{"provider":"{{provider}}","enabled":true,"clientId":"{{clientId}}"}]}""";
+    var sessionJson =
+      $$"""{"accessToken":"acc-ext","refreshToken":"ref-ext","expiresInSeconds":900,"email":"{{email}}","displayName":"{{displayName}}"}""";
+
+    var service = CreateService(
+      store,
+      req =>
+      {
+        var path = req.RequestUri!.AbsolutePath;
+        if (path.EndsWith("/conta/provedores", StringComparison.Ordinal))
+        {
+          return JsonOk(providersJson);
+        }
+
+        if (path.EndsWith($"/conta/entrar/{provider}", StringComparison.Ordinal))
+        {
+          return JsonOk(sessionJson);
+        }
+
+        return JsonOk("""{"version":1,"prayerIds":[]}""");
+      },
+      externalAuth);
+
+    var result = await service.SignInWithExternalAsync(provider, CancellationToken.None);
+
+    Assert.True(result.IsSuccess);
+    Assert.True(store.IsAuthenticated);
+    Assert.Equal(email, store.Email);
+    Assert.Equal(displayName, store.DisplayName);
+    Assert.Equal(provider, externalAuth.LastProvider);
+    Assert.Equal(clientId, externalAuth.LastClientId);
+  }
+
+  /// <summary>
+  /// Provedor desabilitado no servidor retorna account.provider_unavailable sem abrir popup externo.
+  /// </summary>
+  [Fact]
+  public async Task SignInWithExternalAsync_returns_provider_unavailable_when_disabled()
+  {
+    var store = new InMemoryAccountSessionStore();
+    var externalCalled = false;
+    var externalAuth = new FakeExternalAuthProviderClient((_, _) =>
+    {
+      externalCalled = true;
+      return Task.FromResult(Result.Success("token"));
+    });
+
+    var service = CreateService(
+      store,
+      _ => JsonOk("""{"providers":[{"provider":"google","enabled":false,"clientId":null}]}"""),
+      externalAuth);
+
+    var result = await service.SignInWithExternalAsync("google", CancellationToken.None);
+
+    Assert.True(result.IsFailure);
+    Assert.Equal("account.provider_unavailable", result.Error.Code);
+    Assert.False(externalCalled);
+    Assert.False(store.IsAuthenticated);
+  }
+
+  /// <summary>
+  /// Cancelamento pelo usuário retorna account.external_cancelled sem chamar o endpoint de entrada.
+  /// </summary>
+  [Fact]
+  public async Task SignInWithExternalAsync_returns_cancelled_when_user_aborts()
+  {
+    var store = new InMemoryAccountSessionStore();
+    var externalAuth = new FakeExternalAuthProviderClient((_, _) =>
+      Task.FromResult(Result.Failure<string>(new Error(
+        "account.external_cancelled",
+        "Entrada cancelada.",
+        ErrorType.Validation))));
+
+    var service = CreateService(
+      store,
+      _ => JsonOk("""{"providers":[{"provider":"apple","enabled":true,"clientId":"apple-id"}]}"""),
+      externalAuth);
+
+    var result = await service.SignInWithExternalAsync("apple", CancellationToken.None);
+
+    Assert.True(result.IsFailure);
+    Assert.Equal("account.external_cancelled", result.Error.Code);
+    Assert.False(store.IsAuthenticated);
+  }
+
+  /// <summary>
+  /// Ausência de rede ao consultar provedores retorna account.offline.
+  /// </summary>
+  [Fact]
+  public async Task SignInWithExternalAsync_returns_offline_when_network_unavailable()
+  {
+    var store = new InMemoryAccountSessionStore();
+    var service = CreateService(store, _ => throw new HttpRequestException("Sem conexão"));
+
+    var result = await service.SignInWithExternalAsync("microsoft", CancellationToken.None);
+
+    Assert.True(result.IsFailure);
+    Assert.Equal("account.offline", result.Error.Code);
+  }
+
+  /// <summary>
+  /// Token rejeitado pelo servidor retorna account.provider_token_invalid.
+  /// </summary>
+  [Fact]
+  public async Task SignInWithExternalAsync_returns_token_invalid_when_api_rejects()
+  {
+    var store = new InMemoryAccountSessionStore();
+    var externalAuth = new FakeExternalAuthProviderClient((_, _) =>
+      Task.FromResult(Result.Success("invalid-jwt")));
+
+    var service = CreateService(
+      store,
+      req => req.RequestUri!.AbsolutePath.EndsWith("/conta/provedores", StringComparison.Ordinal)
+        ? JsonOk("""{"providers":[{"provider":"google","enabled":true,"clientId":"g-id"}]}""")
+        : new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+          Content = new StringContent(
+            """{"title":"Não foi possível validar a entrada social.","code":"account.provider_token_invalid","errorType":"Validation"}""",
+            Encoding.UTF8,
+            "application/problem+json")
+        },
+      externalAuth);
+
+    var result = await service.SignInWithExternalAsync("google", CancellationToken.None);
+
+    Assert.True(result.IsFailure);
+    Assert.Equal("account.provider_token_invalid", result.Error.Code);
+  }
+
+  private static HttpResponseMessage JsonOk(string json) => new(HttpStatusCode.OK)
+  {
+    Content = new StringContent(json, Encoding.UTF8, "application/json")
+  };
+
   private static AccountSessionService CreateService(
     IAccountSessionStore store,
-    Func<HttpRequestMessage, HttpResponseMessage> handler)
+    Func<HttpRequestMessage, HttpResponseMessage> handler,
+    IExternalAuthProviderClient? externalAuth = null)
   {
     var http = new HttpClient(new StubHttpMessageHandler(handler));
     var config = new ConfigurationBuilder()
@@ -144,7 +297,29 @@ public sealed class AccountSessionServiceTests
       new InMemoryFavoritesStore(),
       new InMemoryPreferencesStore(),
       new AccountConflictState());
-    return new AccountSessionService(store, api, sync);
+    return new AccountSessionService(
+      store,
+      api,
+      sync,
+      externalAuth ?? new FakeExternalAuthProviderClient((_, _) =>
+        Task.FromResult(Result.Failure<string>(new Error("account.provider_unavailable", "Indisponível.", ErrorType.ExternalFailure)))));
+  }
+
+  private sealed class FakeExternalAuthProviderClient(
+    Func<string, string, Task<Result<string>>> onAcquire) : IExternalAuthProviderClient
+  {
+    public string? LastProvider { get; private set; }
+    public string? LastClientId { get; private set; }
+
+    public Task<Result<string>> AcquireIdTokenAsync(
+      string provider,
+      string clientId,
+      CancellationToken cancellationToken)
+    {
+      LastProvider = provider;
+      LastClientId = clientId;
+      return onAcquire(provider, clientId);
+    }
   }
 
   private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler)

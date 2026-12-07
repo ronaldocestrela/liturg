@@ -147,4 +147,86 @@ public sealed class AccountScreenTests
     Assert.Contains("Manter aparelho", cut.Markup, StringComparison.Ordinal);
     Assert.Contains("Manter conta", cut.Markup, StringComparison.Ordinal);
   }
+
+  /// <summary>
+  /// Quando não autenticado, exibe opções de login social para Google, Microsoft e Apple em ambos os modos.
+  /// </summary>
+  [Fact]
+  public void Exibe_opcoes_de_login_social_google_microsoft_e_apple_quando_nao_autenticado()
+  {
+    using var ctx = new BunitContext();
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, new AccountScreenModel(IsAuthenticated: false)));
+
+    Assert.NotNull(cut.Find("[data-account-social=\"google\"]"));
+    Assert.NotNull(cut.Find("[data-account-social=\"microsoft\"]"));
+    Assert.NotNull(cut.Find("[data-account-social=\"apple\"]"));
+    Assert.Contains("Continuar com Google", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Continuar com Microsoft", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Continuar com Apple", cut.Markup, StringComparison.Ordinal);
+
+    cut.Find("[data-account-mode=\"register\"]").Click();
+    Assert.NotNull(cut.Find("[data-account-social=\"google\"]"));
+    Assert.NotNull(cut.Find("[data-account-social=\"microsoft\"]"));
+    Assert.NotNull(cut.Find("[data-account-social=\"apple\"]"));
+  }
+
+  /// <summary>
+  /// Oculta botões de login social quando o usuário já está autenticado.
+  /// </summary>
+  [Fact]
+  public void Oculta_opcoes_de_login_social_quando_autenticado()
+  {
+    using var ctx = new BunitContext();
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, new AccountScreenModel(IsAuthenticated: true, DisplayName: "Devoto", Email: "d@liturg.test")));
+
+    Assert.Empty(cut.FindAll("[data-account-social]"));
+  }
+
+  /// <summary>
+  /// Dispara OnExternalSignIn com o identificador correto ao clicar em Google, Microsoft e Apple.
+  /// </summary>
+  [Theory]
+  [InlineData("google")]
+  [InlineData("microsoft")]
+  [InlineData("apple")]
+  public void Dispara_on_external_sign_in_para_cada_provedor(string provider)
+  {
+    using var ctx = new BunitContext();
+    string? received = null;
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, new AccountScreenModel(IsAuthenticated: false))
+      .Add(p => p.OnExternalSignIn, p => received = p));
+
+    cut.Find($"[data-account-social=\"{provider}\"]").Click();
+
+    Assert.Equal(provider, received);
+  }
+
+  /// <summary>
+  /// Bloqueia botões sociais e exibe status no provedor ativo durante autenticação.
+  /// </summary>
+  [Fact]
+  public void Bloqueia_botoes_sociais_quando_ocupado()
+  {
+    using var ctx = new BunitContext();
+    var model = new AccountScreenModel(
+      IsAuthenticated: false,
+      IsBusy: true,
+      BusySocialProvider: "google");
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model));
+
+    var googleBtn = cut.Find("[data-account-social=\"google\"]");
+    var msBtn = cut.Find("[data-account-social=\"microsoft\"]");
+    var appleBtn = cut.Find("[data-account-social=\"apple\"]");
+
+    Assert.True(googleBtn.HasAttribute("disabled"));
+    Assert.True(msBtn.HasAttribute("disabled"));
+    Assert.True(appleBtn.HasAttribute("disabled"));
+    Assert.Contains("Conectando com Google…", googleBtn.TextContent, StringComparison.Ordinal);
+  }
 }

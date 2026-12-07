@@ -1646,6 +1646,61 @@ body:has(.liturg-aparencia-vigilia) {
   font-weight: 600;
 }
 
+.account-social-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 14px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--liturg-text-muted);
+}
+
+.account-social-divider::before,
+.account-social-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--liturg-border);
+}
+
+.account-social-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.account-social-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 16px;
+  border-radius: var(--liturg-radius-md);
+  border: 1px solid var(--liturg-border);
+  background: var(--liturg-surface-mid);
+  color: var(--liturg-text-primary);
+  font-weight: 600;
+  font-size: 14px;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.account-social-btn:hover:not(:disabled) {
+  background: var(--liturg-surface-high);
+  border-color: var(--liturg-primary);
+}
+
+.account-social-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.account-social-icon {
+  flex-shrink: 0;
+}
+
 .account-offline-note {
   margin: 16px 4px 0;
   font-size: 13px;

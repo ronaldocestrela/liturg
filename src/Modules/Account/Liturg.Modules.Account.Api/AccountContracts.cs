@@ -28,6 +28,20 @@ public sealed record RefreshRequest(string RefreshToken);
 public sealed record ExternalSignInRequest(string IdToken);
 
 /// <summary>
+/// Metadado público de um provedor de login social disponível no servidor.
+/// </summary>
+/// <param name="Provider">Identificador do provedor (<c>google</c>, <c>microsoft</c> ou <c>apple</c>).</param>
+/// <param name="Enabled">Indica se o provedor está habilitado para uso neste ambiente.</param>
+/// <param name="ClientId">Identificador público OAuth (Client ID) quando habilitado; nunca inclui segredos.</param>
+public sealed record ExternalProviderOptionContract(string Provider, bool Enabled, string? ClientId);
+
+/// <summary>
+/// Lista pública de provedores de login social suportados pela API.
+/// </summary>
+/// <param name="Providers">Provedores suportados e seus respectivos estados de configuração.</param>
+public sealed record ExternalProvidersResponse(IReadOnlyList<ExternalProviderOptionContract> Providers);
+
+/// <summary>
 /// Resposta de sessão.
 /// </summary>
 public sealed record SessionResponseContract(

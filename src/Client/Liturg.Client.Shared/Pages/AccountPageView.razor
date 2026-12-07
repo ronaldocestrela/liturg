@@ -13,6 +13,7 @@
 <AccountScreen Model="@BuildModel()"
                OnSignIn="SignInAsync"
                OnRegister="RegisterAsync"
+               OnExternalSignIn="SignInExternalAsync"
                OnSignOut="SignOutAsync"
                OnKeepDevice="KeepDeviceAsync"
                OnKeepAccount="KeepAccountAsync"
@@ -20,6 +21,7 @@
 
 @code {
   private bool _isBusy;
+  private string? _busySocialProvider;
   private string? _errorMessage;
 
   /// <inheritdoc />
@@ -40,7 +42,8 @@
     ConflictDeviceSummary: Conflict.DeviceSummary,
     ConflictAccountSummary: Conflict.AccountSummary,
     IsBusy: _isBusy,
-    ErrorMessage: _errorMessage);
+    ErrorMessage: _errorMessage,
+    BusySocialProvider: _busySocialProvider);
 
   private void OnStateChanged() => InvokeAsync(StateHasChanged);
 
@@ -88,6 +91,35 @@
     finally
     {
       _isBusy = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task SignInExternalAsync(string provider)
+  {
+    _isBusy = true;
+    _busySocialProvider = provider;
+    _errorMessage = null;
+    StateHasChanged();
+
+    try
+    {
+      var result = await AccountSession.SignInWithExternalAsync(provider, CancellationToken.None);
+      if (result.IsFailure)
+      {
+        _errorMessage = result.Error.Code == "account.external_cancelled"
+          ? null
+          : result.Error.Message;
+      }
+      else
+      {
+        await Favorites.LoadAsync();
+      }
+    }
+    finally
+    {
+      _isBusy = false;
+      _busySocialProvider = null;
       StateHasChanged();
     }
   }

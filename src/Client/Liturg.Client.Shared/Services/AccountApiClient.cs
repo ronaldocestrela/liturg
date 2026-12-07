@@ -54,13 +54,62 @@ public sealed class AccountApiClient
   }
 
   /// <summary>
-  /// Entrada social (id token).
+  /// Consulta a disponibilidade e os identificadores públicos dos provedores de login social.
   /// </summary>
-  public async Task<SessionJson?> SignInExternalAsync(string provider, string idToken, CancellationToken ct)
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Lista de provedores suportados em <see cref="Result{T}"/>.</returns>
+  public async Task<Result<IReadOnlyList<ExternalProviderOptionJson>>> GetExternalProvidersAsync(CancellationToken ct)
   {
-    var result = await PostSessionResultAsync($"conta/entrar/{provider}", new { idToken }, isRegister: false, ct);
-    return result.IsSuccess ? result.Value : null;
+    HttpResponseMessage response;
+    try
+    {
+      response = await _http.GetAsync("conta/provedores", ct);
+    }
+    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+    {
+      return Result.Failure<IReadOnlyList<ExternalProviderOptionJson>>(new Error(
+        "account.offline",
+        "Sem conexão com o servidor no momento. Tente novamente quando estiver online.",
+        ErrorType.ExternalFailure));
+    }
+
+    using (response)
+    {
+      if (response.IsSuccessStatusCode)
+      {
+        var payload = await response.Content.ReadFromJsonAsync<ExternalProvidersJson>(JsonOptions, ct);
+        return payload?.Providers is not null
+          ? Result.Success<IReadOnlyList<ExternalProviderOptionJson>>(payload.Providers)
+          : Result.Failure<IReadOnlyList<ExternalProviderOptionJson>>(new Error(
+              "account.invalid_response",
+              "Resposta inesperada do servidor. Tente novamente.",
+              ErrorType.ExternalFailure));
+      }
+
+      if (response.StatusCode == HttpStatusCode.TooManyRequests)
+      {
+        return Result.Failure<IReadOnlyList<ExternalProviderOptionJson>>(new Error(
+          "account.rate_limited",
+          "Muitas tentativas em sequência. Aguarde um instante e tente novamente.",
+          ErrorType.RateLimit));
+      }
+
+      return Result.Failure<IReadOnlyList<ExternalProviderOptionJson>>(new Error(
+        "account.provider_unavailable",
+        "Entrada social indisponível no momento.",
+        ErrorType.ExternalFailure));
+    }
   }
+
+  /// <summary>
+  /// Entrada social (id token) com retorno estruturado em <see cref="Result{T}"/>.
+  /// </summary>
+  /// <param name="provider">Identificador do provedor (<c>google</c>, <c>microsoft</c> ou <c>apple</c>).</param>
+  /// <param name="idToken">Id token OIDC emitido pelo provedor.</param>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Sessão autenticada ou falha previsível.</returns>
+  public Task<Result<SessionJson>> SignInExternalAsync(string provider, string idToken, CancellationToken ct) =>
+    PostSessionResultAsync($"conta/entrar/{provider}", new { idToken }, isRegister: false, isExternal: true, ct);
 
   /// <summary>
   /// Lê favoritos.
@@ -123,6 +172,14 @@ public sealed class AccountApiClient
     string path,
     object body,
     bool isRegister,
+    CancellationToken ct) =>
+    await PostSessionResultAsync(path, body, isRegister, isExternal: false, ct);
+
+  private async Task<Result<SessionJson>> PostSessionResultAsync(
+    string path,
+    object body,
+    bool isRegister,
+    bool isExternal,
     CancellationToken ct)
   {
     HttpResponseMessage response;
@@ -151,11 +208,50 @@ public sealed class AccountApiClient
               ErrorType.ExternalFailure));
       }
 
-      return Result.Failure<SessionJson>(MapSessionError(response.StatusCode, isRegister));
+      var problemError = await TryReadProblemErrorAsync(response, ct);
+      return Result.Failure<SessionJson>(problemError ?? MapSessionError(response.StatusCode, isRegister, isExternal));
     }
   }
 
-  private static Error MapSessionError(HttpStatusCode statusCode, bool isRegister) => statusCode switch
+  private static async Task<Error?> TryReadProblemErrorAsync(HttpResponseMessage response, CancellationToken ct)
+  {
+    try
+    {
+      var raw = await response.Content.ReadAsStringAsync(ct);
+      if (string.IsNullOrWhiteSpace(raw))
+      {
+        return null;
+      }
+
+      using var doc = JsonDocument.Parse(raw);
+      var root = doc.RootElement;
+      if (!root.TryGetProperty("code", out var codeEl))
+      {
+        return null;
+      }
+
+      var code = codeEl.GetString();
+      if (string.IsNullOrWhiteSpace(code))
+      {
+        return null;
+      }
+
+      var message = root.TryGetProperty("title", out var titleEl) && !string.IsNullOrWhiteSpace(titleEl.GetString())
+        ? titleEl.GetString()!
+        : "Não foi possível concluir a autenticação.";
+      var errorType = root.TryGetProperty("errorType", out var typeEl)
+        && Enum.TryParse<ErrorType>(typeEl.GetString(), ignoreCase: true, out var parsed)
+          ? parsed
+          : ErrorType.Validation;
+      return new Error(code, message, errorType);
+    }
+    catch (JsonException)
+    {
+      return null;
+    }
+  }
+
+  private static Error MapSessionError(HttpStatusCode statusCode, bool isRegister, bool isExternal) => statusCode switch
   {
     HttpStatusCode.Unauthorized => new Error(
       "account.invalid_credentials",
@@ -165,6 +261,10 @@ public sealed class AccountApiClient
       "account.email_taken",
       "Já existe uma conta cadastrada com este e-mail.",
       ErrorType.Conflict),
+    HttpStatusCode.BadRequest when isExternal => new Error(
+      "account.provider_token_invalid",
+      "Não foi possível validar a entrada social.",
+      ErrorType.Validation),
     HttpStatusCode.BadRequest => new Error(
       "account.validation",
       isRegister
@@ -175,11 +275,17 @@ public sealed class AccountApiClient
       "account.rate_limited",
       "Muitas tentativas em sequência. Aguarde um instante e tente novamente.",
       ErrorType.RateLimit),
+    HttpStatusCode.BadGateway when isExternal => new Error(
+      "account.provider_unavailable",
+      "Entrada social indisponível no momento.",
+      ErrorType.ExternalFailure),
     _ => new Error(
-      "account.unavailable",
-      isRegister
-        ? "Não foi possível criar a conta no momento."
-        : "Não foi possível entrar no momento.",
+      isExternal ? "account.provider_unavailable" : "account.unavailable",
+      isExternal
+        ? "Entrada social indisponível no momento."
+        : isRegister
+          ? "Não foi possível criar a conta no momento."
+          : "Não foi possível entrar no momento.",
       ErrorType.ExternalFailure)
   };
 

@@ -13,6 +13,7 @@ namespace Liturg.UI.Razor.Models;
 /// <param name="ConflictAccountSummary">Resumo da cópia armazenada na conta.</param>
 /// <param name="IsBusy">Indica operação de autenticação em andamento.</param>
 /// <param name="ErrorMessage">Mensagem amigável de erro exibida no formulário.</param>
+/// <param name="BusySocialProvider">Provedor social atualmente em autenticação (<c>google</c>, <c>microsoft</c> ou <c>apple</c>), se houver.</param>
 public sealed record AccountScreenModel(
   bool IsAuthenticated,
   string? DisplayName = null,
@@ -23,4 +24,5 @@ public sealed record AccountScreenModel(
   string? ConflictDeviceSummary = null,
   string? ConflictAccountSummary = null,
   bool IsBusy = false,
-  string? ErrorMessage = null);
+  string? ErrorMessage = null,
+  string? BusySocialProvider = null);

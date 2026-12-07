@@ -1,4 +1,4 @@
-﻿using Liturg.Client.Device.Storage;
+using Liturg.Client.Device.Storage;
 using Liturg.Client.Shared;
 using Liturg.Client.Shared.Abstractions;
 using Liturg.Client.Shared.Services;
@@ -72,6 +72,7 @@ public static class MauiProgram
     builder.Services.AddSingleton<LiturgApiClient>();
     builder.Services.AddSingleton<LiturgContentService>();
     builder.Services.AddSingleton<IAccountConflictState, AccountConflictState>();
+    builder.Services.AddSingleton<IExternalAuthProviderClient, MauiExternalAuthProviderClient>();
     builder.Services.AddSingleton<AccountApiClient>();
     builder.Services.AddSingleton<AccountSyncService>();
     builder.Services.AddSingleton<AccountSessionService>();

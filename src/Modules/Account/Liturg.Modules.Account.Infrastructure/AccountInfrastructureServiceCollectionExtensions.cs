@@ -34,6 +34,9 @@ public static class AccountInfrastructureServiceCollectionExtensions
     services.AddScoped<IAccountRepository, SqlAccountRepository>();
     services.AddSingleton<IPasswordHasher, AccountPasswordHasher>();
     services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();
+    services.AddHttpClient(
+      ConfiguredExternalIdentityVerifier.OidcHttpClientName,
+      client => client.Timeout = TimeSpan.FromSeconds(5));
     services.AddSingleton<IExternalIdentityVerifier, ConfiguredExternalIdentityVerifier>();
 
     services.AddScoped<RegisterAccount>();

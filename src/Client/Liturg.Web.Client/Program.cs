@@ -29,6 +29,7 @@ builder.Services.AddScoped<SettingsPanelService>();
 builder.Services.AddScoped<IAccountSessionStore, WebAccountSessionStore>();
 builder.Services.AddScoped<IFavoritesStore, WebFavoritesStore>();
 builder.Services.AddSingleton<IAccountConflictState, AccountConflictState>();
+builder.Services.AddScoped<IExternalAuthProviderClient, WebExternalAuthProviderClient>();
 builder.Services.AddScoped<AccountApiClient>();
 builder.Services.AddScoped<AccountSyncService>();
 builder.Services.AddScoped<AccountSessionService>();

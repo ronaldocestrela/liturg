@@ -10,8 +10,13 @@ namespace Liturg.Client.Shared.Services;
 public sealed class AccountSessionService(
   IAccountSessionStore store,
   AccountApiClient api,
-  AccountSyncService sync)
+  AccountSyncService sync,
+  IExternalAuthProviderClient externalAuth)
 {
+  private static readonly HashSet<string> SupportedProviders =
+    new(["google", "microsoft", "apple"], StringComparer.OrdinalIgnoreCase);
+
+  private IReadOnlyList<ExternalProviderOptionJson>? _cachedProviders;
   /// <summary>
   /// Evento disparado após alteração do estado de sessão.
   /// </summary>
@@ -96,6 +101,66 @@ public sealed class AccountSessionService(
 
     var sessionResult = await api.SignInAsync(email.Trim(), password, ct);
     return await ApplySessionAsync(sessionResult, ct);
+  }
+
+  /// <summary>
+  /// Realiza entrada ou criação automática de conta via provedor social (Google, Microsoft ou Apple).
+  /// </summary>
+  /// <param name="provider">Identificador do provedor (<c>google</c>, <c>microsoft</c> ou <c>apple</c>).</param>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Um <see cref="Result"/> indicando sucesso ou falha previsível.</returns>
+  public async Task<Result> SignInWithExternalAsync(string provider, CancellationToken ct)
+  {
+    var normalized = provider?.Trim().ToLowerInvariant() ?? string.Empty;
+    if (!SupportedProviders.Contains(normalized))
+    {
+      return Result.Failure(new Error(
+        "account.provider_unknown",
+        "Provedor de entrada não suportado.",
+        ErrorType.Validation));
+    }
+
+    var providersResult = await ResolveProvidersAsync(ct);
+    if (providersResult.IsFailure)
+    {
+      return Result.Failure(providersResult.Error);
+    }
+
+    var option = providersResult.Value.FirstOrDefault(p =>
+      string.Equals(p.Provider, normalized, StringComparison.OrdinalIgnoreCase));
+
+    if (option is null || !option.Enabled || string.IsNullOrWhiteSpace(option.ClientId))
+    {
+      return Result.Failure(new Error(
+        "account.provider_unavailable",
+        "Entrada social indisponível no momento.",
+        ErrorType.ExternalFailure));
+    }
+
+    var tokenResult = await externalAuth.AcquireIdTokenAsync(normalized, option.ClientId, ct);
+    if (tokenResult.IsFailure)
+    {
+      return Result.Failure(tokenResult.Error);
+    }
+
+    var sessionResult = await api.SignInExternalAsync(normalized, tokenResult.Value, ct);
+    return await ApplySessionAsync(sessionResult, ct);
+  }
+
+  private async Task<Result<IReadOnlyList<ExternalProviderOptionJson>>> ResolveProvidersAsync(CancellationToken ct)
+  {
+    if (_cachedProviders is not null)
+    {
+      return Result.Success(_cachedProviders);
+    }
+
+    var loaded = await api.GetExternalProvidersAsync(ct);
+    if (loaded.IsSuccess)
+    {
+      _cachedProviders = loaded.Value;
+    }
+
+    return loaded;
   }
 
   /// <summary>
