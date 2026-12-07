@@ -1,3 +1,4 @@
+@using Liturg.Modules.Prayers.Domain
 @using Liturg.UI.Razor
 @using Liturg.UI.Razor.Models
 @using Liturg.UI.Razor.Screens
@@ -5,7 +6,9 @@
 @inject AccountSyncService AccountSync
 @inject IAccountConflictState Conflict
 @inject IFavoritesStore Favorites
+@inject IRosaryCompletionStore Completions
 @inject SettingsPanelService SettingsPanel
+@inject NavigationManager Navigation
 @implements IDisposable
 
 <PageTitle>@ProductMark.Name — Conta</PageTitle>
@@ -17,9 +20,14 @@
                OnSignOut="SignOutAsync"
                OnKeepDevice="KeepDeviceAsync"
                OnKeepAccount="KeepAccountAsync"
-               OnOpenSettings="OpenSettings" />
+               OnOpenSettings="OpenSettings"
+               OnTabSelected="SelectTab"
+               OnOpenPrayer="OpenPrayer"
+               OnRemoveFavorite="RemoveFavoriteAsync"
+               OnExplorePrayers="ExplorePrayers" />
 
 @code {
+  private AccountTabKind _selectedTab = AccountTabKind.Perfil;
   private bool _isBusy;
   private string? _busySocialProvider;
   private string? _errorMessage;
@@ -27,25 +35,112 @@
   /// <inheritdoc />
   protected override async Task OnInitializedAsync()
   {
-    await Favorites.LoadAsync();
+    _selectedTab = AccountTabNavigation.ParseFromUri(Navigation.Uri);
+    await ReloadLocalDataAsync();
     AccountSession.Changed += OnStateChanged;
     Conflict.Changed += OnStateChanged;
+    Navigation.LocationChanged += OnLocationChanged;
   }
 
-  private AccountScreenModel BuildModel() => new(
-    IsAuthenticated: AccountSession.IsAuthenticated,
-    DisplayName: AccountSession.DisplayName,
-    Email: AccountSession.Email,
-    FavoritesCount: Favorites.PrayerIds.Count,
-    HasSyncConflict: Conflict.HasConflict,
-    ConflictDocumentTitle: Conflict.DocumentTitle,
-    ConflictDeviceSummary: Conflict.DeviceSummary,
-    ConflictAccountSummary: Conflict.AccountSummary,
-    IsBusy: _isBusy,
-    ErrorMessage: _errorMessage,
-    BusySocialProvider: _busySocialProvider);
+  private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+  {
+    var parsed = AccountTabNavigation.ParseFromUri(e.Location);
+    if (parsed != _selectedTab)
+    {
+      _selectedTab = parsed;
+      InvokeAsync(StateHasChanged);
+    }
+  }
+
+  private AccountScreenModel BuildModel()
+  {
+    var favoriteItems = BuildFavoriteItems();
+    var achievements = AccountAchievementsEvaluator.Evaluate(Completions.Entries, Favorites.PrayerIds.Count);
+
+    return new AccountScreenModel(
+      IsAuthenticated: AccountSession.IsAuthenticated,
+      DisplayName: AccountSession.DisplayName,
+      Email: AccountSession.Email,
+      FavoritesCount: Favorites.PrayerIds.Count,
+      HasSyncConflict: Conflict.HasConflict,
+      ConflictDocumentTitle: Conflict.DocumentTitle,
+      ConflictDeviceSummary: Conflict.DeviceSummary,
+      ConflictAccountSummary: Conflict.AccountSummary,
+      IsBusy: _isBusy,
+      ErrorMessage: _errorMessage,
+      BusySocialProvider: _busySocialProvider,
+      SelectedTab: _selectedTab,
+      Favorites: favoriteItems,
+      Achievements: achievements,
+      CompletedRosariesCount: Completions.Entries.Count);
+  }
+
+  private IReadOnlyList<AccountFavoriteItemModel> BuildFavoriteItems()
+  {
+    if (Favorites.PrayerIds.Count == 0)
+    {
+      return [];
+    }
+
+    var catalogById = PrayerCatalog.AllPrayers
+      .ToDictionary(p => p.Id, StringComparer.OrdinalIgnoreCase);
+
+    var list = new List<AccountFavoriteItemModel>(Favorites.PrayerIds.Count);
+    foreach (var prayerId in Favorites.PrayerIds)
+    {
+      if (catalogById.TryGetValue(prayerId, out var prayer))
+      {
+        list.Add(new AccountFavoriteItemModel(
+          prayer.Id,
+          prayer.Category.GetDisplayLabel().ToUpperInvariant(),
+          prayer.Title,
+          prayer.LatinTitle));
+      }
+      else
+      {
+        list.Add(new AccountFavoriteItemModel(
+          prayerId,
+          "ORAÇÃO",
+          prayerId));
+      }
+    }
+
+    return list;
+  }
+
+  private async Task ReloadLocalDataAsync()
+  {
+    await Favorites.LoadAsync();
+    await Completions.LoadAsync();
+  }
 
   private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+  private void SelectTab(AccountTabKind tab)
+  {
+    _selectedTab = tab;
+    Navigation.NavigateTo(AccountTabNavigation.ToRoute(tab), replace: true);
+  }
+
+  private void OpenPrayer(string prayerId) =>
+    Navigation.NavigateTo($"/oracoes/{Uri.EscapeDataString(prayerId)}");
+
+  private void ExplorePrayers() => Navigation.NavigateTo("/oracoes");
+
+  private async Task RemoveFavoriteAsync(string prayerId)
+  {
+    await Favorites.ToggleAsync(prayerId);
+    try
+    {
+      await AccountSync.TrySyncFavoritesAsync(CancellationToken.None);
+    }
+    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+    {
+      // Em modo offline, a remoção permanece salva localmente até a próxima sincronização.
+    }
+
+    StateHasChanged();
+  }
 
   private async Task SignInAsync((string Email, string Password) credentials)
   {
@@ -59,7 +154,7 @@
       _errorMessage = result.IsFailure ? result.Error.Message : null;
       if (result.IsSuccess)
       {
-        await Favorites.LoadAsync();
+        await ReloadLocalDataAsync();
       }
     }
     finally
@@ -85,7 +180,7 @@
       _errorMessage = result.IsFailure ? result.Error.Message : null;
       if (result.IsSuccess)
       {
-        await Favorites.LoadAsync();
+        await ReloadLocalDataAsync();
       }
     }
     finally
@@ -113,7 +208,7 @@
       }
       else
       {
-        await Favorites.LoadAsync();
+        await ReloadLocalDataAsync();
       }
     }
     finally
@@ -144,14 +239,14 @@
   private async Task KeepDeviceAsync()
   {
     await AccountSync.ResolveKeepDeviceAsync(CancellationToken.None);
-    await Favorites.LoadAsync();
+    await ReloadLocalDataAsync();
     StateHasChanged();
   }
 
   private async Task KeepAccountAsync()
   {
     await AccountSync.ResolveKeepAccountAsync(CancellationToken.None);
-    await Favorites.LoadAsync();
+    await ReloadLocalDataAsync();
     StateHasChanged();
   }
 
@@ -162,5 +257,6 @@
   {
     AccountSession.Changed -= OnStateChanged;
     Conflict.Changed -= OnStateChanged;
+    Navigation.LocationChanged -= OnLocationChanged;
   }
 }

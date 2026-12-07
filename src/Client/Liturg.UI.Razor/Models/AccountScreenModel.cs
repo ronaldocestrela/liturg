@@ -14,6 +14,10 @@ namespace Liturg.UI.Razor.Models;
 /// <param name="IsBusy">Indica operação de autenticação em andamento.</param>
 /// <param name="ErrorMessage">Mensagem amigável de erro exibida no formulário.</param>
 /// <param name="BusySocialProvider">Provedor social atualmente em autenticação (<c>google</c>, <c>microsoft</c> ou <c>apple</c>), se houver.</param>
+/// <param name="SelectedTab">Aba atualmente selecionada na página de Conta.</param>
+/// <param name="Favorites">Lista de orações favoritas exibidas na aba Favoritos.</param>
+/// <param name="Achievements">Lista de marcos devocionais exibidos na aba Conquistas.</param>
+/// <param name="CompletedRosariesCount">Total de terços concluídos contabilizados localmente e na conta.</param>
 public sealed record AccountScreenModel(
   bool IsAuthenticated,
   string? DisplayName = null,
@@ -25,4 +29,8 @@ public sealed record AccountScreenModel(
   string? ConflictAccountSummary = null,
   bool IsBusy = false,
   string? ErrorMessage = null,
-  string? BusySocialProvider = null);
+  string? BusySocialProvider = null,
+  AccountTabKind SelectedTab = AccountTabKind.Perfil,
+  IReadOnlyList<AccountFavoriteItemModel>? Favorites = null,
+  IReadOnlyList<AccountAchievementModel>? Achievements = null,
+  int CompletedRosariesCount = 0);

@@ -28,10 +28,15 @@ public sealed class AccountSessionServiceTests
         {
           Content = new StringContent(json, Encoding.UTF8, "application/json")
         }
-        : new HttpResponseMessage(HttpStatusCode.OK)
-        {
-          Content = new StringContent("""{"version":1,"prayerIds":[]}""", Encoding.UTF8, "application/json")
-        });
+        : req.RequestUri!.AbsolutePath.EndsWith("/conta/terco/conclusoes", StringComparison.Ordinal)
+          ? new HttpResponseMessage(HttpStatusCode.OK)
+          {
+            Content = new StringContent("""{"version":1,"entries":[]}""", Encoding.UTF8, "application/json")
+          }
+          : new HttpResponseMessage(HttpStatusCode.OK)
+          {
+            Content = new StringContent("""{"version":1,"prayerIds":[]}""", Encoding.UTF8, "application/json")
+          });
 
     var result = await service.SignInAsync("devoto@liturg.test", "Senha123!", CancellationToken.None);
 
@@ -166,6 +171,11 @@ public sealed class AccountSessionServiceTests
           return JsonOk(sessionJson);
         }
 
+        if (path.EndsWith("/conta/terco/conclusoes", StringComparison.Ordinal))
+        {
+          return JsonOk("""{"version":1,"entries":[]}""");
+        }
+
         return JsonOk("""{"version":1,"prayerIds":[]}""");
       },
       externalAuth);
@@ -296,7 +306,8 @@ public sealed class AccountSessionServiceTests
       api,
       new InMemoryFavoritesStore(),
       new InMemoryPreferencesStore(),
-      new AccountConflictState());
+      new AccountConflictState(),
+      new InMemoryRosaryCompletionStore());
     return new AccountSessionService(
       store,
       api,
@@ -389,5 +400,37 @@ public sealed class AccountSessionServiceTests
     public bool HapticsEnabled => false;
     public Task LoadAsync() => Task.CompletedTask;
     public Task SaveAsync(decimal readingScale, LiturgAppearance appearance, bool hapticsEnabled) => Task.CompletedTask;
+  }
+
+  private sealed class InMemoryRosaryCompletionStore : IRosaryCompletionStore
+  {
+    private readonly List<LocalRosaryCompletion> _entries = [];
+    public long Version { get; private set; }
+    public IReadOnlyList<LocalRosaryCompletion> Entries => _entries;
+    public Task LoadAsync() => Task.CompletedTask;
+
+    public Task AddAsync(LocalRosaryCompletion entry)
+    {
+      if (_entries.All(e => e.Id != entry.Id))
+      {
+        _entries.Add(entry);
+      }
+
+      return Task.CompletedTask;
+    }
+
+    public Task MergeRemoteAsync(long version, IReadOnlyList<LocalRosaryCompletion> remoteEntries)
+    {
+      Version = Math.Max(Version, version);
+      foreach (var entry in remoteEntries)
+      {
+        if (_entries.All(e => e.Id != entry.Id))
+        {
+          _entries.Add(entry);
+        }
+      }
+
+      return Task.CompletedTask;
+    }
   }
 }

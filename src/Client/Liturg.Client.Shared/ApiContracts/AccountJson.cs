@@ -43,3 +43,23 @@ public sealed record ExternalProviderOptionJson(string Provider, bool Enabled, s
 /// </summary>
 /// <param name="Providers">Provedores suportados e respectivos estados.</param>
 public sealed record ExternalProvidersJson(List<ExternalProviderOptionJson> Providers);
+
+/// <summary>
+/// Entrada de conclusão de terço sincronizada com a API.
+/// </summary>
+/// <param name="Id">Identificador único gerado no cliente.</param>
+/// <param name="RosaryKind">Token do tipo de terço.</param>
+/// <param name="MysterySet">Token do conjunto de mistérios.</param>
+/// <param name="CompletedAtUtc">Instante da conclusão em UTC.</param>
+public sealed record RosaryCompletionEntryJson(
+  Guid Id,
+  string RosaryKind,
+  string MysterySet,
+  DateTimeOffset CompletedAtUtc);
+
+/// <summary>
+/// Log versionado de conclusões de terço retornado pela API.
+/// </summary>
+/// <param name="Version">Versão atual do log no servidor.</param>
+/// <param name="Entries">Entradas ordenadas por data de conclusão.</param>
+public sealed record CompletionsJson(long Version, List<RosaryCompletionEntryJson> Entries);

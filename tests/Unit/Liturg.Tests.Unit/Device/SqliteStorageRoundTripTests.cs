@@ -55,6 +55,19 @@ public sealed class SqliteStorageRoundTripTests
       var cached = await liturgyCache2.TryGetLiveAsync(new DateOnly(2026, 6, 7), CancellationToken.None);
       Assert.NotNull(cached);
       Assert.Equal("AoVivo", cached!.Origin);
+
+      var completionId = Guid.NewGuid();
+      var completionStore = new SqliteRosaryCompletionStore(database);
+      await completionStore.AddAsync(new LocalRosaryCompletion(
+        completionId,
+        "SANTO_TERCO",
+        "GOZOSOS",
+        new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero)));
+
+      var completionStore2 = new SqliteRosaryCompletionStore(database2);
+      await completionStore2.LoadAsync();
+      Assert.Single(completionStore2.Entries);
+      Assert.Equal(completionId, completionStore2.Entries[0].Id);
     }
     finally
     {

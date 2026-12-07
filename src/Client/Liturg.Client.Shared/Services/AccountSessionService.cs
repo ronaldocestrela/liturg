@@ -48,6 +48,7 @@ public sealed class AccountSessionService(
       try
       {
         await sync.TrySyncFavoritesAsync(CancellationToken.None);
+        await sync.TrySyncCompletionsAsync(CancellationToken.None);
       }
       catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
       {
@@ -189,6 +190,7 @@ public sealed class AccountSessionService(
     try
     {
       await sync.TrySyncFavoritesAsync(ct);
+      await sync.TrySyncCompletionsAsync(ct);
     }
     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
     {

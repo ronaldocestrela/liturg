@@ -229,4 +229,141 @@ public sealed class AccountScreenTests
     Assert.True(appleBtn.HasAttribute("disabled"));
     Assert.Contains("Conectando com Google…", googleBtn.TextContent, StringComparison.Ordinal);
   }
+
+  /// <summary>
+  /// Exibe as três abas de navegação (Informações, Favoritos e Conquistas) e dispara OnTabSelected ao clicar.
+  /// </summary>
+  [Theory]
+  [InlineData(false)]
+  [InlineData(true)]
+  public void Exibe_navegacao_de_abas_e_dispara_on_tab_selected(bool isAuthenticated)
+  {
+    using var ctx = new BunitContext();
+    AccountTabKind? selected = null;
+    var model = new AccountScreenModel(
+      IsAuthenticated: isAuthenticated,
+      DisplayName: isAuthenticated ? "Devota" : null,
+      Email: isAuthenticated ? "devota@liturg.test" : null,
+      SelectedTab: AccountTabKind.Perfil);
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnTabSelected, tab => selected = tab));
+
+    var perfilTab = cut.Find("[data-account-tab=\"perfil\"]");
+    var favoritosTab = cut.Find("[data-account-tab=\"favoritos\"]");
+    var conquistasTab = cut.Find("[data-account-tab=\"conquistas\"]");
+
+    Assert.Equal("true", perfilTab.GetAttribute("aria-selected"));
+    Assert.Equal("false", favoritosTab.GetAttribute("aria-selected"));
+    Assert.Equal("false", conquistasTab.GetAttribute("aria-selected"));
+
+    favoritosTab.Click();
+    Assert.Equal(AccountTabKind.Favoritos, selected);
+
+    conquistasTab.Click();
+    Assert.Equal(AccountTabKind.Conquistas, selected);
+  }
+
+  /// <summary>
+  /// Na aba Favoritos com lista preenchida, exibe as orações e aciona callbacks de abrir e remover.
+  /// </summary>
+  [Fact]
+  public void Aba_favoritos_exibe_oracoes_e_aciona_abrir_e_remover()
+  {
+    using var ctx = new BunitContext();
+    string? openedId = null;
+    string? removedId = null;
+    var model = new AccountScreenModel(
+      IsAuthenticated: true,
+      DisplayName: "Devota",
+      Email: "devota@liturg.test",
+      FavoritesCount: 1,
+      SelectedTab: AccountTabKind.Favoritos,
+      Favorites:
+      [
+        new AccountFavoriteItemModel("ave-maria", "MARIANAS", "Ave Maria", "Ave Maria")
+      ]);
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnOpenPrayer, id => openedId = id)
+      .Add(p => p.OnRemoveFavorite, id => removedId = id));
+
+    Assert.Contains("Ave Maria", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("MARIANAS", cut.Markup, StringComparison.Ordinal);
+
+    cut.Find("[data-favorite-open=\"ave-maria\"]").Click();
+    Assert.Equal("ave-maria", openedId);
+
+    cut.Find("[data-favorite-remove=\"ave-maria\"]").Click();
+    Assert.Equal("ave-maria", removedId);
+  }
+
+  /// <summary>
+  /// Na aba Favoritos sem itens salvos, exibe estado vazio e aciona navegação para orações.
+  /// </summary>
+  [Fact]
+  public void Aba_favoritos_vazia_exibe_estado_vazio_e_botao_explorar()
+  {
+    using var ctx = new BunitContext();
+    var explored = false;
+    var model = new AccountScreenModel(
+      IsAuthenticated: false,
+      SelectedTab: AccountTabKind.Favoritos,
+      Favorites: []);
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnExplorePrayers, () => explored = true));
+
+    Assert.Contains("Nenhuma oração favorita ainda", cut.Markup, StringComparison.Ordinal);
+    cut.Find("[data-account-action=\"explore-prayers\"]").Click();
+    Assert.True(explored);
+  }
+
+  /// <summary>
+  /// Na aba Conquistas, exibe resumo de marcos alcançados e cards de progresso.
+  /// </summary>
+  [Fact]
+  public void Aba_conquistas_exibe_marcos_alcancados_e_em_progresso()
+  {
+    using var ctx = new BunitContext();
+    var model = new AccountScreenModel(
+      IsAuthenticated: true,
+      DisplayName: "Devota",
+      Email: "devota@liturg.test",
+      SelectedTab: AccountTabKind.Conquistas,
+      CompletedRosariesCount: 2,
+      Achievements:
+      [
+        new AccountAchievementModel(
+          "primeiro-terco",
+          "Primeiro Terço",
+          "Conclua seu primeiro terço guiado completo no LITURG.",
+          1,
+          1,
+          true,
+          "Alcançada"),
+        new AccountAchievementModel(
+          "constancia-terco",
+          "Constância no Terço",
+          "Conclua 7 terços completos ao longo da sua caminhada.",
+          2,
+          7,
+          false,
+          "2 de 7")
+      ]);
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model));
+
+    Assert.Contains("1 de 2", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Primeiro Terço", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Alcançada", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Constância no Terço", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("2 de 7", cut.Markup, StringComparison.Ordinal);
+    Assert.NotNull(cut.Find("[data-achievement-id=\"primeiro-terco\"][data-achievement-unlocked=\"true\"]"));
+    Assert.NotNull(cut.Find("[data-achievement-id=\"constancia-terco\"][data-achievement-unlocked=\"false\"]"));
+  }
 }

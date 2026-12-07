@@ -168,6 +168,87 @@ public sealed class AccountApiClient
     return await _http.SendAsync(request, ct);
   }
 
+  /// <summary>
+  /// Obtém o histórico sincronizado de conclusões de terço com retorno estruturado em <see cref="Result{T}"/>.
+  /// </summary>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Log versionado de conclusões ou falha previsível.</returns>
+  public async Task<Result<CompletionsJson>> GetCompletionsAsync(CancellationToken ct)
+  {
+    using var request = CreateAuthenticatedRequest(HttpMethod.Get, "conta/terco/conclusoes");
+    return await SendCompletionsResultAsync(request, ct);
+  }
+
+  /// <summary>
+  /// Envia novas conclusões de terço de forma append-only com retorno estruturado em <see cref="Result{T}"/>.
+  /// </summary>
+  /// <param name="version">Versão conhecida pelo cliente.</param>
+  /// <param name="entries">Entradas locais a acrescentar.</param>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Log atualizado ou falha previsível (incluindo conflito de versão <c>422</c>).</returns>
+  public async Task<Result<CompletionsJson>> AppendCompletionsAsync(
+    long version,
+    IReadOnlyList<RosaryCompletionEntryJson> entries,
+    CancellationToken ct)
+  {
+    using var request = CreateAuthenticatedRequest(HttpMethod.Post, "conta/terco/conclusoes");
+    request.Content = JsonContent.Create(new { version, entries }, options: JsonOptions);
+    return await SendCompletionsResultAsync(request, ct);
+  }
+
+  private async Task<Result<CompletionsJson>> SendCompletionsResultAsync(
+    HttpRequestMessage request,
+    CancellationToken ct)
+  {
+    HttpResponseMessage response;
+    try
+    {
+      response = await _http.SendAsync(request, ct);
+    }
+    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+    {
+      return Result.Failure<CompletionsJson>(new Error(
+        "account.offline",
+        "Sem conexão com o servidor no momento.",
+        ErrorType.ExternalFailure));
+    }
+
+    using (response)
+    {
+      if (response.IsSuccessStatusCode)
+      {
+        var payload = await response.Content.ReadFromJsonAsync<CompletionsJson>(JsonOptions, ct);
+        return payload is not null
+          ? Result.Success(payload)
+          : Result.Failure<CompletionsJson>(new Error(
+              "account.invalid_response",
+              "Resposta inesperada do servidor.",
+              ErrorType.ExternalFailure));
+      }
+
+      if (response.StatusCode == HttpStatusCode.UnprocessableEntity)
+      {
+        return Result.Failure<CompletionsJson>(new Error(
+          "account.completions_conflict",
+          "O histórico de conclusões foi atualizado em outro dispositivo.",
+          ErrorType.Conflict));
+      }
+
+      if (response.StatusCode == HttpStatusCode.TooManyRequests)
+      {
+        return Result.Failure<CompletionsJson>(new Error(
+          "account.rate_limited",
+          "Muitas tentativas em sequência. Aguarde um instante.",
+          ErrorType.RateLimit));
+      }
+
+      return Result.Failure<CompletionsJson>(new Error(
+        "account.completions_unavailable",
+        "Não foi possível sincronizar o histórico de conclusões.",
+        ErrorType.ExternalFailure));
+    }
+  }
+
   private async Task<Result<SessionJson>> PostSessionResultAsync(
     string path,
     object body,
