@@ -344,7 +344,8 @@ public sealed class AccountScreenTests
           1,
           1,
           true,
-          "Alcançada"),
+          "Alcançada",
+          "Alcançada em 7 de dezembro de 2026"),
         new AccountAchievementModel(
           "constancia-terco",
           "Constância no Terço",
@@ -361,9 +362,12 @@ public sealed class AccountScreenTests
     Assert.Contains("1 de 2", cut.Markup, StringComparison.Ordinal);
     Assert.Contains("Primeiro Terço", cut.Markup, StringComparison.Ordinal);
     Assert.Contains("Alcançada", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Alcançada em 7 de dezembro de 2026", cut.Markup, StringComparison.Ordinal);
     Assert.Contains("Constância no Terço", cut.Markup, StringComparison.Ordinal);
     Assert.Contains("2 de 7", cut.Markup, StringComparison.Ordinal);
     Assert.NotNull(cut.Find("[data-achievement-id=\"primeiro-terco\"][data-achievement-unlocked=\"true\"]"));
+    Assert.NotNull(cut.Find("[data-achievement-date=\"primeiro-terco\"]"));
     Assert.NotNull(cut.Find("[data-achievement-id=\"constancia-terco\"][data-achievement-unlocked=\"false\"]"));
+    Assert.Empty(cut.FindAll("[data-achievement-date=\"constancia-terco\"]"));
   }
 }

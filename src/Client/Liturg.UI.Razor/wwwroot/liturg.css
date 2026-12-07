@@ -1965,6 +1965,13 @@ body:has(.liturg-aparencia-vigilia) {
   color: var(--liturg-text-secondary);
 }
 
+.account-achievement-date {
+  margin: -4px 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--liturg-tertiary);
+}
+
 .account-achievement-bar {
   height: 6px;
   border-radius: 999px;

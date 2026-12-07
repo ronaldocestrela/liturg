@@ -31,6 +31,11 @@ public interface IFavoritesStore
   IReadOnlyList<string> PrayerIds { get; }
 
   /// <summary>
+  /// Data civil em que o marco de 3 orações favoritas foi atingido pela primeira vez, quando aplicável.
+  /// </summary>
+  DateOnly? MilestoneReachedDate => null;
+
+  /// <summary>
   /// Aplica cópia vinda da conta.
   /// </summary>
   Task ApplyRemoteAsync(long version, IReadOnlyList<string> prayerIds);

@@ -365,6 +365,12 @@
                                             </span>
                                         </div>
                                         <p class="account-achievement-desc">@achievement.Description</p>
+                                        @if (achievement.IsUnlocked && !string.IsNullOrWhiteSpace(achievement.UnlockedAtLabel))
+                                        {
+                                            <p class="account-achievement-date" data-achievement-date="@achievement.Id">
+                                                @achievement.UnlockedAtLabel
+                                            </p>
+                                        }
                                         <div class="account-achievement-bar"
                                              role="progressbar"
                                              aria-valuenow="@achievement.CurrentProgress"

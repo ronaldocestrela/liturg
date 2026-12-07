@@ -74,6 +74,11 @@ public sealed class LiturgSqliteDatabase
         version INTEGER NOT NULL,
         entries_json TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS favorite_milestone (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        reached_date TEXT NULL
+      );
       """;
     command.ExecuteNonQuery();
     _initialized = true;

@@ -93,25 +93,36 @@ public sealed class AccountTabsAndAchievementsTests
       new(Guid.NewGuid(), "SANTO_TERCO", "GOZOSOS", now)
     };
 
-    var achievements = AccountAchievementsEvaluator.Evaluate(entries, favoritesCount: 3)
+    var achievements = AccountAchievementsEvaluator.Evaluate(
+        entries,
+        favoritesCount: 3,
+        favoritesMilestoneDate: new DateOnly(2026, 12, 5),
+        timeZone: TimeZoneInfo.Utc)
       .ToDictionary(a => a.Id, StringComparer.Ordinal);
 
     Assert.True(achievements["primeiro-terco"].IsUnlocked);
+    Assert.Equal("Alcançada em 1 de dezembro de 2026", achievements["primeiro-terco"].UnlockedAtLabel);
+
     Assert.True(achievements["constancia-terco"].IsUnlocked);
     Assert.Equal(7, achievements["constancia-terco"].CurrentProgress);
+    Assert.Equal("Alcançada em 7 de dezembro de 2026", achievements["constancia-terco"].UnlockedAtLabel);
 
     Assert.False(achievements["devocao-perseverante"].IsUnlocked);
     Assert.Equal(7, achievements["devocao-perseverante"].CurrentProgress);
     Assert.Equal(30, achievements["devocao-perseverante"].TargetProgress);
+    Assert.Null(achievements["devocao-perseverante"].UnlockedAtLabel);
 
     Assert.True(achievements["ciclo-misterios"].IsUnlocked);
     Assert.Equal(4, achievements["ciclo-misterios"].CurrentProgress);
+    Assert.Equal("Alcançada em 4 de dezembro de 2026", achievements["ciclo-misterios"].UnlockedAtLabel);
 
     Assert.True(achievements["caminho-devocoes"].IsUnlocked);
     Assert.Equal(2, achievements["caminho-devocoes"].CurrentProgress);
+    Assert.Equal("Alcançada em 5 de dezembro de 2026", achievements["caminho-devocoes"].UnlockedAtLabel);
 
     Assert.True(achievements["tesouro-oracoes"].IsUnlocked);
     Assert.Equal(3, achievements["tesouro-oracoes"].CurrentProgress);
+    Assert.Equal("Alcançada em 5 de dezembro de 2026", achievements["tesouro-oracoes"].UnlockedAtLabel);
   }
 
   /// <summary>
@@ -135,6 +146,27 @@ public sealed class AccountTabsAndAchievementsTests
 
     Assert.Equal(2, reloaded.Version);
     Assert.Equal(2, reloaded.Entries.Count);
+  }
+
+  /// <summary>
+  /// WebFavoritesStore grava e preserva a data em que o usuário alcança 3 orações favoritas.
+  /// </summary>
+  [Fact]
+  public async Task WebFavoritesStore_grava_data_do_marco_ao_atingir_tres_favoritos()
+  {
+    var js = new FakeLiturgStorageJsRuntime();
+    var store = new WebFavoritesStore(js);
+
+    await store.ToggleAsync("ave-maria");
+    await store.ToggleAsync("pai-nosso");
+    Assert.Null(store.MilestoneReachedDate);
+
+    await store.ToggleAsync("salve-rainha");
+    Assert.NotNull(store.MilestoneReachedDate);
+
+    var reloaded = new WebFavoritesStore(js);
+    await reloaded.LoadAsync();
+    Assert.Equal(store.MilestoneReachedDate, reloaded.MilestoneReachedDate);
   }
 
   /// <summary>
