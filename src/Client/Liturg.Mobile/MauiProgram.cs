@@ -1,4 +1,4 @@
-﻿using Liturg.Client.Device.Storage;
+using Liturg.Client.Device.Storage;
 using Liturg.Client.Shared;
 using Liturg.Client.Shared.Abstractions;
 using Liturg.Client.Shared.Services;
@@ -35,10 +35,13 @@ public static class MauiProgram
     builder.Services.AddSingleton<IUserPreferencesStore, SqliteUserPreferencesStore>();
     builder.Services.AddSingleton<IRosaryProgressStore, SqliteRosaryProgressStore>();
     builder.Services.AddSingleton<IFavoritesStore, SqliteFavoritesStore>();
+    builder.Services.AddSingleton<IRosaryCompletionStore, SqliteRosaryCompletionStore>();
+    builder.Services.AddSingleton<IAchievementCelebrationStore, SqliteAchievementCelebrationStore>();
     builder.Services.AddSingleton<IAccountSessionStore, SqliteAccountSessionStore>();
 
     builder.Services.AddSingleton<IClock, SystemClock>();
     builder.Services.AddSingleton<SettingsPanelService>();
+    builder.Services.AddSingleton<AchievementCelebrationService>();
     builder.Services.AddSingleton<IShareService, MauiShareService>();
     builder.Services.AddSingleton<IHapticFeedbackService, MauiHapticFeedbackService>();
 
@@ -72,6 +75,7 @@ public static class MauiProgram
     builder.Services.AddSingleton<LiturgApiClient>();
     builder.Services.AddSingleton<LiturgContentService>();
     builder.Services.AddSingleton<IAccountConflictState, AccountConflictState>();
+    builder.Services.AddSingleton<IExternalAuthProviderClient, MauiExternalAuthProviderClient>();
     builder.Services.AddSingleton<AccountApiClient>();
     builder.Services.AddSingleton<AccountSyncService>();
     builder.Services.AddSingleton<AccountSessionService>();

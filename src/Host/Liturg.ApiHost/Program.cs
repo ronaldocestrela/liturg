@@ -6,6 +6,7 @@ using Liturg.Modules.Liturgy.Api;
 using Liturg.Modules.Liturgy.Infrastructure;
 using Liturg.Modules.Account.Api;
 using Liturg.Modules.Account.Infrastructure;
+using Liturg.Modules.Account.Infrastructure.Identity;
 using Liturg.Modules.Prayers.Api;
 using Liturg.Modules.Prayers.Infrastructure;
 using Liturg.Modules.Rosary.Api;
@@ -14,6 +15,11 @@ using Microsoft.AspNetCore.RateLimiting;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+if (!builder.Environment.IsEnvironment("IntegrationTesting"))
+{
+  builder.Configuration.AddAccountDotEnv(builder.Environment.ContentRootPath);
+}
 
 builder.Services.AddOpenApi();
 

@@ -18,5 +18,10 @@ public enum NavigationDestination
   /// <summary>
   /// Lista e detalhe de orações.
   /// </summary>
-  Oracoes
+  Oracoes,
+
+  /// <summary>
+  /// Acesso, perfil e sincronização da conta.
+  /// </summary>
+  Conta
 }

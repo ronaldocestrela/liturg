@@ -1,0 +1,530 @@
+@namespace Liturg.UI.Razor.Screens
+@using Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+
+<section class="screen screen-account">
+    <div class="liturg-read-width account-container">
+        <header class="account-header">
+            <div>
+                <p class="account-kicker">PERFIL E SINCRONIZAÇÃO</p>
+                <h1 class="display-small account-page-title">Conta</h1>
+            </div>
+            <div class="account-header-actions">
+                <ThemeToggleButton Variant="surface" />
+                @if (OnOpenSettings.HasDelegate)
+                {
+                    <button type="button" class="icon-btn-surface" aria-label="Ajustes" @onclick="OnOpenSettings">
+                        <LiturgIcon Name="LiturgIconKind.Tune" Size="22" />
+                    </button>
+                }
+            </div>
+        </header>
+
+        <nav class="account-tabs" role="tablist" aria-label="Seções da conta">
+            <button type="button"
+                    id="account-tab-perfil"
+                    role="tab"
+                    aria-selected="@(Model.SelectedTab == AccountTabKind.Perfil ? "true" : "false")"
+                    aria-controls="account-panel-perfil"
+                    data-account-tab="perfil"
+                    class="account-tab @(Model.SelectedTab == AccountTabKind.Perfil ? "account-tab-selected" : "")"
+                    @onclick="() => SelectTabAsync(AccountTabKind.Perfil)">
+                <LiturgIcon Name="LiturgIconKind.Person" Size="18" />
+                <span>Informações</span>
+            </button>
+            <button type="button"
+                    id="account-tab-favoritos"
+                    role="tab"
+                    aria-selected="@(Model.SelectedTab == AccountTabKind.Favoritos ? "true" : "false")"
+                    aria-controls="account-panel-favoritos"
+                    data-account-tab="favoritos"
+                    class="account-tab @(Model.SelectedTab == AccountTabKind.Favoritos ? "account-tab-selected" : "")"
+                    @onclick="() => SelectTabAsync(AccountTabKind.Favoritos)">
+                <LiturgIcon Name="LiturgIconKind.Favorite" Size="18" />
+                <span>Favoritos</span>
+                @if (Model.FavoritesCount > 0)
+                {
+                    <span class="account-tab-count">@Model.FavoritesCount</span>
+                }
+            </button>
+            <button type="button"
+                    id="account-tab-conquistas"
+                    role="tab"
+                    aria-selected="@(Model.SelectedTab == AccountTabKind.Conquistas ? "true" : "false")"
+                    aria-controls="account-panel-conquistas"
+                    data-account-tab="conquistas"
+                    class="account-tab @(Model.SelectedTab == AccountTabKind.Conquistas ? "account-tab-selected" : "")"
+                    @onclick="() => SelectTabAsync(AccountTabKind.Conquistas)">
+                <LiturgIcon Name="LiturgIconKind.AutoAwesome" Size="18" />
+                <span>Conquistas</span>
+            </button>
+        </nav>
+
+        @if (Model.SelectedTab == AccountTabKind.Perfil)
+        {
+            <div id="account-panel-perfil" role="tabpanel" aria-labelledby="account-tab-perfil">
+        @if (Model.IsAuthenticated)
+        {
+            <article class="account-card account-profile-card" aria-label="Informações do usuário">
+                <div class="account-profile-head">
+                    <div class="account-avatar" aria-hidden="true">@ResolveInitials(Model.DisplayName, Model.Email)</div>
+                    <div class="account-identity">
+                        <h2 class="headline-small account-display-name">@ResolveDisplayName(Model.DisplayName, Model.Email)</h2>
+                        <p class="account-email">@Model.Email</p>
+                    </div>
+                </div>
+
+                <SacredOrnamentDivider />
+
+                <dl class="account-meta-list">
+                    <div class="account-meta-row">
+                        <dt class="account-meta-label">Sessão</dt>
+                        <dd class="account-meta-value">Conectada neste dispositivo</dd>
+                    </div>
+                    <div class="account-meta-row">
+                        <dt class="account-meta-label">Orações favoritas</dt>
+                        <dd class="account-meta-value">@FavoritesLabel(Model.FavoritesCount)</dd>
+                    </div>
+                    <div class="account-meta-row">
+                        <dt class="account-meta-label">Sincronização</dt>
+                        <dd class="account-meta-value">Favoritos, progresso dos terços e preferências de leitura</dd>
+                    </div>
+                </dl>
+
+                <div class="account-actions-row">
+                    <button type="button"
+                            class="account-secondary-btn"
+                            data-account-action="sign-out"
+                            disabled="@Model.IsBusy"
+                            @onclick="() => OnSignOut.InvokeAsync()">Sair da conta</button>
+                </div>
+            </article>
+
+            <SyncConflictPanel IsVisible="@Model.HasSyncConflict"
+                               DocumentTitle="@Model.ConflictDocumentTitle"
+                               DeviceSummary="@Model.ConflictDeviceSummary"
+                               AccountSummary="@Model.ConflictAccountSummary"
+                               OnKeepDevice="OnKeepDevice"
+                               OnKeepAccount="OnKeepAccount" />
+        }
+        else
+        {
+            <article class="account-card account-auth-card" aria-label="Opções de acesso">
+                <div class="settings-segmented account-mode-switch" role="tablist" aria-label="Modo de acesso">
+                    <button type="button"
+                            role="tab"
+                            aria-selected="@(!_isRegisterMode)"
+                            data-account-mode="signin"
+                            class="settings-segment @(!_isRegisterMode ? "settings-segment-selected" : "")"
+                            @onclick="SelectSignInMode">Entrar</button>
+                    <button type="button"
+                            role="tab"
+                            aria-selected="@_isRegisterMode"
+                            data-account-mode="register"
+                            class="settings-segment @(_isRegisterMode ? "settings-segment-selected" : "")"
+                            @onclick="SelectRegisterMode">Criar conta</button>
+                </div>
+
+                @if (_isRegisterMode)
+                {
+                    <div class="account-form">
+                        <h2 class="headline-small account-form-title">Criar conta no LITURG</h2>
+                        <p class="account-form-subtitle">Guarde suas orações favoritas, o progresso dos terços e suas preferências de leitura entre dispositivos.</p>
+
+                        <label class="settings-label" for="account-name">Nome</label>
+                        <input id="account-name"
+                               class="settings-input"
+                               type="text"
+                               @bind="_displayName"
+                               autocomplete="name"
+                               placeholder="Como gostaria de ser chamado" />
+
+                        <label class="settings-label" for="account-email">E-mail</label>
+                        <input id="account-email"
+                               class="settings-input"
+                               type="email"
+                               @bind="_email"
+                               autocomplete="username"
+                               placeholder="voce@exemplo.com" />
+
+                        <label class="settings-label" for="account-password">Senha</label>
+                        <input id="account-password"
+                               class="settings-input"
+                               type="password"
+                               @bind="_password"
+                               autocomplete="new-password"
+                               placeholder="Mínimo de 8 caracteres" />
+
+                        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+                        {
+                            <p class="settings-hint settings-error" role="alert">@Model.ErrorMessage</p>
+                        }
+
+                        <button type="button"
+                                class="account-primary-btn"
+                                data-account-action="submit-register"
+                                disabled="@Model.IsBusy"
+                                @onclick="SubmitRegisterAsync">@(Model.IsBusy ? "Criando conta…" : "Criar conta")</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="account-form">
+                        <h2 class="headline-small account-form-title">Entrar na sua conta</h2>
+                        <p class="account-form-subtitle">Acesse com seu e-mail e senha para sincronizar seus favoritos e preferências.</p>
+
+                        <label class="settings-label" for="account-email">E-mail</label>
+                        <input id="account-email"
+                               class="settings-input"
+                               type="email"
+                               @bind="_email"
+                               autocomplete="username"
+                               placeholder="voce@exemplo.com" />
+
+                        <label class="settings-label" for="account-password">Senha</label>
+                        <input id="account-password"
+                               class="settings-input"
+                               type="password"
+                               @bind="_password"
+                               autocomplete="current-password"
+                               placeholder="Sua senha" />
+
+                        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+                        {
+                            <p class="settings-hint settings-error" role="alert">@Model.ErrorMessage</p>
+                        }
+
+                        <button type="button"
+                                class="account-primary-btn"
+                                data-account-action="submit-signin"
+                                disabled="@Model.IsBusy"
+                                @onclick="SubmitSignInAsync">@(Model.IsBusy && string.IsNullOrWhiteSpace(Model.BusySocialProvider) ? "Entrando…" : "Entrar")</button>
+                    </div>
+                }
+
+                <div class="account-social-divider" aria-hidden="true">
+                    <span>ou continue com</span>
+                </div>
+
+                <div class="account-social-list" role="group" aria-label="Entrar com conta social">
+                    <button type="button"
+                            class="account-social-btn"
+                            data-account-social="google"
+                            disabled="@Model.IsBusy"
+                            aria-busy="@IsSocialProviderBusy("google")"
+                            @onclick='() => OnExternalSignIn.InvokeAsync("google")'>
+                        <svg class="account-social-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="currentColor" d="M21.35 11.1H12v2.98h5.35c-.24 1.4-1.64 4.1-5.35 4.1-3.22 0-5.85-2.67-5.85-5.95s2.63-5.95 5.85-5.95c1.83 0 3.06.78 3.76 1.45l2.56-2.47C16.68 3.73 14.55 2.8 12 2.8 6.92 2.8 2.8 6.92 2.8 12s4.12 9.2 9.2 9.2c5.31 0 8.83-3.73 8.83-8.98 0-.6-.07-1.06-.15-1.52z" />
+                        </svg>
+                        <span>@SocialButtonLabel("google", "Google")</span>
+                    </button>
+
+                    <button type="button"
+                            class="account-social-btn"
+                            data-account-social="microsoft"
+                            disabled="@Model.IsBusy"
+                            aria-busy="@IsSocialProviderBusy("microsoft")"
+                            @onclick='() => OnExternalSignIn.InvokeAsync("microsoft")'>
+                        <svg class="account-social-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="currentColor" d="M3 3h8.5v8.5H3V3zm9.5 0H21v8.5h-8.5V3zM3 12.5h8.5V21H3v-8.5zm9.5 0H21V21h-8.5v-8.5z" />
+                        </svg>
+                        <span>@SocialButtonLabel("microsoft", "Microsoft")</span>
+                    </button>
+
+                    <button type="button"
+                            class="account-social-btn"
+                            data-account-social="apple"
+                            disabled="@Model.IsBusy"
+                            aria-busy="@IsSocialProviderBusy("apple")"
+                            @onclick='() => OnExternalSignIn.InvokeAsync("apple")'>
+                        <svg class="account-social-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                            <path fill="currentColor" d="M16.37 12.68c-.02-2.06 1.68-3.05 1.76-3.1-.96-1.4-2.46-1.59-2.99-1.61-1.27-.13-2.49.75-3.14.75-.65 0-1.65-.73-2.72-.71-1.4.02-2.69.81-3.41 2.07-1.45 2.52-.37 6.26 1.04 8.31.69 1 1.51 2.13 2.59 2.09 1.04-.04 1.43-.67 2.69-.67 1.25 0 1.61.67 2.71.65 1.12-.02 1.83-1.02 2.51-2.02.79-1.16 1.12-2.29 1.14-2.35-.03-.01-2.16-.83-2.18-3.41zM14.32 6.53c.57-.69.96-1.66.85-2.63-.83.03-1.83.55-2.42 1.24-.53.61-.99 1.6-.87 2.54.92.07 1.87-.47 2.44-1.15z" />
+                        </svg>
+                        <span>@SocialButtonLabel("apple", "Apple")</span>
+                    </button>
+                </div>
+            </article>
+
+            <p class="account-offline-note">
+                A leitura da liturgia diária, dos terços e das orações tradicionais continua disponível mesmo sem conta e sem conexão com a internet.
+            </p>
+        }
+            </div>
+        }
+        else if (Model.SelectedTab == AccountTabKind.Favoritos)
+        {
+            <div id="account-panel-favoritos" role="tabpanel" aria-labelledby="account-tab-favoritos" class="account-panel">
+                @if (Model.Favorites is { Count: > 0 } favorites)
+                {
+                    <article class="account-card account-section-card" aria-label="Orações favoritas">
+                        <div class="account-section-head">
+                            <div>
+                                <p class="account-kicker">TESOURO PESSOAL</p>
+                                <h2 class="headline-small account-section-title">Orações favoritas</h2>
+                            </div>
+                            <span class="account-summary-pill">@FavoritesLabel(favorites.Count)</span>
+                        </div>
+
+                        <SacredOrnamentDivider />
+
+                        <ul class="account-favorites-list">
+                            @foreach (var item in favorites)
+                            {
+                                <li class="account-favorite-item">
+                                    <button type="button"
+                                            class="account-favorite-open"
+                                            data-favorite-open="@item.Id"
+                                            @onclick="() => OnOpenPrayer.InvokeAsync(item.Id)">
+                                        <span class="account-favorite-category">@item.CategoryLabel</span>
+                                        <span class="account-favorite-title">@item.Title</span>
+                                        @if (!string.IsNullOrWhiteSpace(item.LatinTitle))
+                                        {
+                                            <span class="account-favorite-latin">@item.LatinTitle</span>
+                                        }
+                                    </button>
+                                    <button type="button"
+                                            class="account-favorite-remove"
+                                            data-favorite-remove="@item.Id"
+                                            aria-label="Remover @item.Title dos favoritos"
+                                            title="Remover dos favoritos"
+                                            @onclick="() => OnRemoveFavorite.InvokeAsync(item.Id)">
+                                        <LiturgIcon Name="LiturgIconKind.Close" Size="18" />
+                                    </button>
+                                </li>
+                            }
+                        </ul>
+                    </article>
+                }
+                else
+                {
+                    <article class="account-card account-empty-card" aria-label="Favoritos vazios">
+                        <EmptyState Icon="LiturgIconKind.Favorite"
+                                    Title="Nenhuma oração favorita ainda"
+                                    Subtitle="Marque suas orações tradicionais preferidas para encontrá-las rapidamente aqui, mesmo sem conexão." />
+                        @if (OnExplorePrayers.HasDelegate)
+                        {
+                            <div class="account-empty-actions">
+                                <button type="button"
+                                        class="account-secondary-btn"
+                                        data-account-action="explore-prayers"
+                                        @onclick="() => OnExplorePrayers.InvokeAsync()">Explorar orações</button>
+                            </div>
+                        }
+                    </article>
+                }
+
+                @if (!Model.IsAuthenticated)
+                {
+                    <p class="account-offline-note">
+                        Seus favoritos ficam salvos neste aparelho. Entre na sua conta na aba Informações para sincronizá-los entre dispositivos.
+                    </p>
+                }
+            </div>
+        }
+        else if (Model.SelectedTab == AccountTabKind.Conquistas)
+        {
+            var achievements = Model.Achievements ?? [];
+            var unlockedCount = achievements.Count(a => a.IsUnlocked);
+
+            <div id="account-panel-conquistas" role="tabpanel" aria-labelledby="account-tab-conquistas" class="account-panel">
+                <article class="account-card account-section-card" aria-label="Resumo de conquistas">
+                    <div class="account-section-head">
+                        <div>
+                            <p class="account-kicker">CAMINHADA DE ORAÇÃO</p>
+                            <h2 class="headline-small account-section-title">Conquistas</h2>
+                        </div>
+                        <span class="account-summary-pill">@unlockedCount de @achievements.Count</span>
+                    </div>
+
+                    <p class="account-achievements-lead">
+                        @RosariesSummaryLabel(Model.CompletedRosariesCount)
+                    </p>
+
+                    <SacredOrnamentDivider />
+
+                    @if (achievements.Count > 0)
+                    {
+                        <ul class="account-achievements-list">
+                            @foreach (var achievement in achievements)
+                            {
+                                var percent = achievement.TargetProgress > 0
+                                    ? (int)Math.Round(100.0 * achievement.CurrentProgress / achievement.TargetProgress)
+                                    : 0;
+
+                                <li class="account-achievement-item @(achievement.IsUnlocked ? "account-achievement-unlocked" : "")"
+                                    data-achievement-id="@achievement.Id"
+                                    data-achievement-unlocked="@(achievement.IsUnlocked ? "true" : "false")">
+                                    <div class="account-achievement-icon" aria-hidden="true">
+                                        <LiturgIcon Name="@(achievement.IsUnlocked ? LiturgIconKind.CheckCircle : LiturgIconKind.AutoAwesome)" Size="20" />
+                                    </div>
+                                    <div class="account-achievement-body">
+                                        <div class="account-achievement-top">
+                                            <h3 class="account-achievement-title">@achievement.Title</h3>
+                                            <span class="account-achievement-status @(achievement.IsUnlocked ? "account-achievement-status-done" : "")">
+                                                @achievement.StatusLabel
+                                            </span>
+                                        </div>
+                                        <p class="account-achievement-desc">@achievement.Description</p>
+                                        @if (achievement.IsUnlocked && !string.IsNullOrWhiteSpace(achievement.UnlockedAtLabel))
+                                        {
+                                            <p class="account-achievement-date" data-achievement-date="@achievement.Id">
+                                                @achievement.UnlockedAtLabel
+                                            </p>
+                                        }
+                                        <div class="account-achievement-bar"
+                                             role="progressbar"
+                                             aria-valuenow="@achievement.CurrentProgress"
+                                             aria-valuemin="0"
+                                             aria-valuemax="@achievement.TargetProgress"
+                                             aria-label="Progresso de @achievement.Title">
+                                            <div class="account-achievement-bar-fill" style="width: @percent%"></div>
+                                        </div>
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    else
+                    {
+                        <EmptyState Icon="LiturgIconKind.AutoAwesome"
+                                    Title="Nenhum marco disponível"
+                                    Subtitle="Reze um terço guiado ou salve orações favoritas para acompanhar sua caminhada." />
+                    }
+                </article>
+
+                @if (!Model.IsAuthenticated)
+                {
+                    <p class="account-offline-note">
+                        Seu progresso de oração é guardado neste aparelho. Entre na sua conta na aba Informações para sincronizar suas conquistas entre dispositivos.
+                    </p>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+  private bool _isRegisterMode;
+  private string _email = string.Empty;
+  private string _password = string.Empty;
+  private string _displayName = string.Empty;
+
+  /// <summary>
+  /// Estado atual de autenticação, perfil e sincronização exibido na tela.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public AccountScreenModel Model { get; set; } = new(false);
+
+  /// <summary>
+  /// Callback acionado quando o usuário solicita entrada com e-mail e senha.
+  /// </summary>
+  [Parameter]
+  public EventCallback<(string Email, string Password)> OnSignIn { get; set; }
+
+  /// <summary>
+  /// Callback acionado quando o usuário solicita entrada via provedor social (<c>google</c>, <c>microsoft</c> ou <c>apple</c>).
+  /// </summary>
+  [Parameter]
+  public EventCallback<string> OnExternalSignIn { get; set; }
+
+  /// <summary>
+  /// Callback acionado quando o usuário solicita criação de nova conta.
+  /// </summary>
+  [Parameter]
+  public EventCallback<(string Email, string Password, string DisplayName)> OnRegister { get; set; }
+
+  /// <summary>
+  /// Callback acionado quando o usuário solicita encerramento da sessão.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnSignOut { get; set; }
+
+  /// <summary>
+  /// Callback acionado para manter a cópia local em caso de conflito de sincronização.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnKeepDevice { get; set; }
+
+  /// <summary>
+  /// Callback acionado para manter a cópia da conta em caso de conflito de sincronização.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnKeepAccount { get; set; }
+
+  /// <summary>
+  /// Callback acionado para abrir a gaveta de ajustes de leitura e aparência.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnOpenSettings { get; set; }
+
+  /// <summary>
+  /// Callback acionado quando o usuário seleciona uma das abas da página de Conta.
+  /// </summary>
+  [Parameter]
+  public EventCallback<AccountTabKind> OnTabSelected { get; set; }
+
+  /// <summary>
+  /// Callback acionado quando o usuário seleciona uma oração favorita para leitura.
+  /// </summary>
+  [Parameter]
+  public EventCallback<string> OnOpenPrayer { get; set; }
+
+  /// <summary>
+  /// Callback acionado quando o usuário remove uma oração da lista de favoritos.
+  /// </summary>
+  [Parameter]
+  public EventCallback<string> OnRemoveFavorite { get; set; }
+
+  /// <summary>
+  /// Callback acionado no estado vazio de favoritos para navegar ao catálogo de orações.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnExplorePrayers { get; set; }
+
+  private Task SelectTabAsync(AccountTabKind tab) => OnTabSelected.InvokeAsync(tab);
+
+  private void SelectSignInMode() => _isRegisterMode = false;
+
+  private void SelectRegisterMode() => _isRegisterMode = true;
+
+  private Task SubmitSignInAsync() => OnSignIn.InvokeAsync((_email, _password));
+
+  private Task SubmitRegisterAsync() => OnRegister.InvokeAsync((_email, _password, _displayName));
+
+  private bool IsSocialProviderBusy(string provider) =>
+    Model.IsBusy && string.Equals(Model.BusySocialProvider, provider, StringComparison.OrdinalIgnoreCase);
+
+  private string SocialButtonLabel(string provider, string displayName) =>
+    IsSocialProviderBusy(provider) ? $"Conectando com {displayName}…" : $"Continuar com {displayName}";
+
+  private static string ResolveDisplayName(string? displayName, string? email) =>
+    !string.IsNullOrWhiteSpace(displayName)
+      ? displayName.Trim()
+      : (!string.IsNullOrWhiteSpace(email) ? email.Trim() : "Conta LITURG");
+
+  private static string ResolveInitials(string? displayName, string? email)
+  {
+    var source = !string.IsNullOrWhiteSpace(displayName) ? displayName.Trim() : (email ?? "L").Trim();
+    var parts = source.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    if (parts.Length >= 2)
+    {
+      return string.Concat(char.ToUpperInvariant(parts[0][0]), char.ToUpperInvariant(parts[1][0]));
+    }
+
+    return source.Length > 0 ? char.ToUpperInvariant(source[0]).ToString() : "L";
+  }
+
+  private static string FavoritesLabel(int count) => count switch
+  {
+    0 => "Nenhuma oração marcada ainda",
+    1 => "1 oração salva",
+    _ => $"{count} orações salvas"
+  };
+
+  private static string RosariesSummaryLabel(int count) => count switch
+  {
+    0 => "Conclua terços guiados e salve orações para registrar seus marcos devocionais.",
+    1 => "1 terço concluído registrado na sua caminhada.",
+    _ => $"{count} terços concluídos registrados na sua caminhada."
+  };
+}

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Liturg.Client.Shared.Abstractions;
 using Liturg.Client.Shared.ApiContracts;
 using Liturg.Modules.Rosary.Domain;
+using Liturg.SharedKernel;
 using Liturg.UI.Razor.Theme;
 
 namespace Liturg.Client.Shared.Services;
@@ -16,7 +17,8 @@ public sealed class AccountSyncService(
   AccountApiClient api,
   IFavoritesStore favorites,
   IUserPreferencesStore preferences,
-  IAccountConflictState conflict)
+  IAccountConflictState conflict,
+  IRosaryCompletionStore completions)
 {
   private long _preferenceVersion;
   private readonly Dictionary<string, long> _progressVersions = new(StringComparer.Ordinal);
@@ -157,6 +159,59 @@ public sealed class AccountSyncService(
         _progressVersions[key] = body.Version;
       }
     }
+  }
+
+  /// <summary>
+  /// Sincroniza o histórico append-only de conclusões de terço com a conta autenticada.
+  /// </summary>
+  /// <param name="ct">Token de cancelamento.</param>
+  public async Task TrySyncCompletionsAsync(CancellationToken ct)
+  {
+    if (!session.IsAuthenticated)
+    {
+      return;
+    }
+
+    await completions.LoadAsync();
+    var localEntries = completions.Entries
+      .Select(e => new RosaryCompletionEntryJson(e.Id, e.RosaryKind, e.MysterySet, e.CompletedAtUtc))
+      .ToList();
+
+    var appendResult = await api.AppendCompletionsAsync(completions.Version, localEntries, ct);
+    if (appendResult.IsSuccess)
+    {
+      await ApplyCompletionsAsync(appendResult.Value);
+      return;
+    }
+
+    // Em conflito de versão (422), obtém o log mais recente do servidor, mescla append-only e reenvia.
+    if (appendResult.Error.ErrorType == ErrorType.Conflict)
+    {
+      var remoteResult = await api.GetCompletionsAsync(ct);
+      if (remoteResult.IsFailure)
+      {
+        return;
+      }
+
+      await ApplyCompletionsAsync(remoteResult.Value);
+
+      var mergedEntries = completions.Entries
+        .Select(e => new RosaryCompletionEntryJson(e.Id, e.RosaryKind, e.MysterySet, e.CompletedAtUtc))
+        .ToList();
+      var retryResult = await api.AppendCompletionsAsync(completions.Version, mergedEntries, ct);
+      if (retryResult.IsSuccess)
+      {
+        await ApplyCompletionsAsync(retryResult.Value);
+      }
+    }
+  }
+
+  private Task ApplyCompletionsAsync(CompletionsJson payload)
+  {
+    var remote = payload.Entries
+      .Select(e => new LocalRosaryCompletion(e.Id, e.RosaryKind, e.MysterySet, e.CompletedAtUtc))
+      .ToList();
+    return completions.MergeRemoteAsync(payload.Version, remote);
   }
 
   private static string RosaryKindToken(RosaryKind kind) => kind switch

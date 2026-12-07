@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>LITURG — Autenticação</title>
+</head>
+<body>
+  <script>
+    (function () {
+      var hash = window.location.hash ? window.location.hash.substring(1) : "";
+      var params = new URLSearchParams(hash || window.location.search);
+      var payload = {
+        type: "liturg:oidc-callback",
+        idToken: params.get("id_token"),
+        state: params.get("state"),
+        error: params.get("error")
+      };
+      if (window.opener && !window.opener.closed) {
+        window.opener.postMessage(payload, window.location.origin);
+      }
+      window.close();
+    })();
+  </script>
+</body>
+</html>

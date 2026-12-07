@@ -98,6 +98,52 @@ public sealed class AccountEndpointTests(SqlServerFixture sql)
     Assert.Equal("social@liturg.test", session!.Email);
   }
 
+  /// <summary>
+  /// Entrada social aceita Microsoft e Apple além de Google.
+  /// </summary>
+  [Theory]
+  [InlineData("microsoft", "ms@liturg.test", "Devoto Microsoft", "ms-subject-1")]
+  [InlineData("apple", "apple@liturg.test", "Devoto Apple", "apple-subject-1")]
+  public async Task Entrada_social_suporta_microsoft_e_apple(
+    string provedor,
+    string email,
+    string nome,
+    string subject)
+  {
+    await using var factory = new LiturgWebApplicationFactory(sql);
+    var client = factory.CreateClient();
+
+    var social = await client.PostAsJsonAsync(
+      $"/conta/entrar/{provedor}",
+      new { IdToken = $"test:{email}|{nome}|{subject}" });
+    social.EnsureSuccessStatusCode();
+    var session = await social.Content.ReadFromJsonAsync<SessionDto>();
+    Assert.Equal(email, session!.Email);
+    Assert.Equal(nome, session.DisplayName);
+  }
+
+  /// <summary>
+  /// Listagem de provedores retorna Google, Microsoft e Apple sem expor segredos.
+  /// </summary>
+  [Fact]
+  public async Task Provedores_sociais_expoe_disponibilidade_sem_vazar_segredos()
+  {
+    await using var factory = new LiturgWebApplicationFactory(sql);
+    var client = factory.CreateClient();
+
+    var response = await client.GetAsync("/conta/provedores");
+    response.EnsureSuccessStatusCode();
+    var raw = await response.Content.ReadAsStringAsync();
+    Assert.DoesNotContain("clientSecret", raw, StringComparison.OrdinalIgnoreCase);
+
+    var payload = await response.Content.ReadFromJsonAsync<ExternalProvidersDto>();
+    Assert.NotNull(payload);
+    Assert.Equal(3, payload!.Providers.Length);
+    Assert.Contains(payload.Providers, p => p.Provider == "google");
+    Assert.Contains(payload.Providers, p => p.Provider == "microsoft");
+    Assert.Contains(payload.Providers, p => p.Provider == "apple");
+  }
+
   private sealed record SessionDto(
     string AccessToken,
     string RefreshToken,
@@ -106,4 +152,8 @@ public sealed class AccountEndpointTests(SqlServerFixture sql)
     string DisplayName);
 
   private sealed record FavoritesDto(long Version, string[] PrayerIds);
+
+  private sealed record ExternalProviderDto(string Provider, bool Enabled, string? ClientId);
+
+  private sealed record ExternalProvidersDto(ExternalProviderDto[] Providers);
 }

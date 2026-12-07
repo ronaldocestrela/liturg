@@ -2,9 +2,11 @@
 @inject LiturgContentService Content
 @inject IClock Clock
 @inject IRosaryProgressStore ProgressStore
+@inject IRosaryCompletionStore CompletionStore
 @inject IUserPreferencesStore Preferences
 @inject IHapticFeedbackService Haptics
 @inject SettingsPanelService SettingsPanel
+@inject AchievementCelebrationService AchievementCelebration
 @inject AccountSyncService AccountSync
 @inject NavigationManager Navigation
 
@@ -63,9 +65,22 @@ else
       return;
     }
 
+    var wasCompleted = _progress.IsCompleted;
     _progress = _progress.Advance(_script.Steps.Count);
     await ProgressStore.SaveAsync(_progress);
     await AccountSync.TrySyncRosaryProgressAsync(_progress, CancellationToken.None);
+    if (!wasCompleted && _progress.IsCompleted)
+    {
+      var beforeUnlocked = await AchievementCelebration.CaptureUnlockedSnapshotAsync();
+      var completion = new LocalRosaryCompletion(
+        Guid.NewGuid(),
+        RosaryKindToken(_progress.RosaryKind),
+        _progress.MysterySet.ToString().ToUpperInvariant(),
+        DateTimeOffset.UtcNow);
+      await CompletionStore.AddAsync(completion);
+      await AchievementCelebration.CheckForNewAchievementsAsync(beforeUnlocked);
+      await AccountSync.TrySyncCompletionsAsync(CancellationToken.None);
+    }
     if (Haptics.IsSupported && Preferences.HapticsEnabled)
     {
       Haptics.PerformClick();
@@ -116,4 +131,11 @@ else
   }
 
   private void ExitToHub() => Navigation.NavigateTo("/tercos");
+
+  private static string RosaryKindToken(RosaryKind kind) => kind switch
+  {
+    RosaryKind.DivinaMisericordia => "DIVINA_MISERICORDIA",
+    RosaryKind.SaoJose => "SAO_JOSE",
+    _ => "SANTO_TERCO"
+  };
 }

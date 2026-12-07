@@ -13,12 +13,16 @@ public sealed class WebFavoritesStore(IJSRuntime js) : IFavoritesStore
 
   private List<string> _ids = [];
   private long _version;
+  private DateOnly? _milestoneReachedDate;
 
   /// <inheritdoc />
   public long Version => _version;
 
   /// <inheritdoc />
   public IReadOnlyList<string> PrayerIds => _ids;
+
+  /// <inheritdoc />
+  public DateOnly? MilestoneReachedDate => _milestoneReachedDate;
 
   /// <inheritdoc />
   public async Task LoadAsync()
@@ -39,11 +43,18 @@ public sealed class WebFavoritesStore(IJSRuntime js) : IFavoritesStore
 
       _ids = dto.PrayerIds ?? [];
       _version = dto.Version;
+      _milestoneReachedDate = dto.MilestoneReachedDate;
+      if (_ids.Count >= 3 && _milestoneReachedDate is null)
+      {
+        _milestoneReachedDate = DateOnly.FromDateTime(DateTime.Now);
+        await PersistAsync();
+      }
     }
     catch
     {
       _ids = [];
       _version = 0;
+      _milestoneReachedDate = null;
     }
   }
 
@@ -63,6 +74,11 @@ public sealed class WebFavoritesStore(IJSRuntime js) : IFavoritesStore
       _ids.Add(prayerId);
     }
 
+    if (_ids.Count >= 3 && _milestoneReachedDate is null)
+    {
+      _milestoneReachedDate = DateOnly.FromDateTime(DateTime.Now);
+    }
+
     await PersistAsync();
   }
 
@@ -71,6 +87,11 @@ public sealed class WebFavoritesStore(IJSRuntime js) : IFavoritesStore
   {
     _version = version;
     _ids = prayerIds.ToList();
+    if (_ids.Count >= 3 && _milestoneReachedDate is null)
+    {
+      _milestoneReachedDate = DateOnly.FromDateTime(DateTime.Now);
+    }
+
     await PersistAsync();
   }
 
@@ -83,9 +104,12 @@ public sealed class WebFavoritesStore(IJSRuntime js) : IFavoritesStore
 
   private async Task PersistAsync()
   {
-    var json = JsonSerializer.Serialize(new StoredFavorites(_version, _ids));
+    var json = JsonSerializer.Serialize(new StoredFavorites(_version, _ids, _milestoneReachedDate));
     await js.InvokeVoidAsync("liturgStorage.setItem", StorageKey, json);
   }
 
-  private sealed record StoredFavorites(long Version, List<string> PrayerIds);
+  private sealed record StoredFavorites(
+    long Version,
+    List<string> PrayerIds,
+    DateOnly? MilestoneReachedDate = null);
 }

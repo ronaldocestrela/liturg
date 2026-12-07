@@ -68,6 +68,21 @@ public sealed class LiturgSqliteDatabase
         id INTEGER PRIMARY KEY CHECK (id = 1),
         json TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS rosary_completion_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        version INTEGER NOT NULL,
+        entries_json TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS favorite_milestone (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        reached_date TEXT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS celebrated_achievements (
+        achievement_id TEXT PRIMARY KEY
+      );
       """;
     command.ExecuteNonQuery();
     _initialized = true;

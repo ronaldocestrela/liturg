@@ -150,7 +150,8 @@ public static class ShellPrecache
 
     if (route.StartsWith("liturgia", StringComparison.OrdinalIgnoreCase)
         || route.StartsWith("tercos", StringComparison.OrdinalIgnoreCase)
-        || route.StartsWith("oracoes", StringComparison.OrdinalIgnoreCase))
+        || route.StartsWith("oracoes", StringComparison.OrdinalIgnoreCase)
+        || route.StartsWith("conta", StringComparison.OrdinalIgnoreCase))
     {
       return true;
     }

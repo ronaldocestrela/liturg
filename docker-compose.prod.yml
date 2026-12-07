@@ -59,9 +59,13 @@ services:
       Account__External__Microsoft__Enabled: ${MICROSOFT_AUTH_ENABLED:-false}
       Account__External__Microsoft__ClientId: ${MICROSOFT_CLIENT_ID:-}
       Account__External__Microsoft__ClientSecret: ${MICROSOFT_CLIENT_SECRET:-}
+      Account__External__Microsoft__TenantId: ${MICROSOFT_TENANT_ID:-common}
       Account__External__Apple__Enabled: ${APPLE_AUTH_ENABLED:-false}
       Account__External__Apple__ClientId: ${APPLE_CLIENT_ID:-}
       Account__External__Apple__ClientSecret: ${APPLE_CLIENT_SECRET:-}
+      Account__External__Apple__TeamId: ${APPLE_TEAM_ID:-}
+      Account__External__Apple__KeyId: ${APPLE_KEY_ID:-}
+      Account__External__Apple__PrivateKey: ${APPLE_PRIVATE_KEY:-}
     ports:
       - "${API_BIND_ADDRESS:-0.0.0.0}:${API_HTTP_PORT:-8081}:8080"
     healthcheck:

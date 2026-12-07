@@ -11,7 +11,13 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Liturg.Mobile'">
-    <AndroidSdkDirectory>$(MSBuildThisFileDirectory).android-sdk</AndroidSdkDirectory>
-    <JavaSdkDirectory>$(MSBuildThisFileDirectory).tools/jdk-21.0.7+6</JavaSdkDirectory>
+    <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' and Exists('$(MSBuildThisFileDirectory).android-sdk')">$(MSBuildThisFileDirectory).android-sdk</AndroidSdkDirectory>
+    <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' and '$(ANDROID_HOME)' != '' and Exists('$(ANDROID_HOME)')">$(ANDROID_HOME)</AndroidSdkDirectory>
+    <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' and '$(ANDROID_SDK_ROOT)' != '' and Exists('$(ANDROID_SDK_ROOT)')">$(ANDROID_SDK_ROOT)</AndroidSdkDirectory>
+    <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' and Exists('/usr/lib/android-sdk')">/usr/lib/android-sdk</AndroidSdkDirectory>
+
+    <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' and Exists('$(MSBuildThisFileDirectory).tools/jdk-21.0.7+6')">$(MSBuildThisFileDirectory).tools/jdk-21.0.7+6</JavaSdkDirectory>
+    <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' and '$(JAVA_HOME)' != '' and Exists('$(JAVA_HOME)')">$(JAVA_HOME)</JavaSdkDirectory>
+    <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' and Exists('/usr/lib/jvm/java-21-openjdk-amd64')">/usr/lib/jvm/java-21-openjdk-amd64</JavaSdkDirectory>
   </PropertyGroup>
 </Project>

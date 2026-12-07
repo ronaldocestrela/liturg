@@ -10,12 +10,14 @@ namespace Liturg.Client.Shared.Services;
 /// </summary>
 public sealed class LiturgApiClient
 {
+  private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(6);
   private static readonly JsonSerializerOptions JsonOptions = new()
   {
     PropertyNameCaseInsensitive = true
   };
 
   private readonly HttpClient _http;
+  private readonly Uri _baseUri;
 
   /// <summary>
   /// Cria o cliente com base na configuração do WASM.
@@ -26,8 +28,7 @@ public sealed class LiturgApiClient
       ?? throw new InvalidOperationException("Api:BaseUrl não configurada.");
 
     _http = http;
-    _http.Timeout = TimeSpan.FromSeconds(6);
-    _http.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+    _baseUri = new Uri(baseUrl.TrimEnd('/') + "/");
   }
 
   /// <summary>
@@ -137,12 +138,15 @@ public sealed class LiturgApiClient
 
   private async Task<T?> GetJsonAsync<T>(string url, CancellationToken cancellationToken)
   {
-    var response = await _http.GetAsync(url, cancellationToken);
+    using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+    timeoutCts.CancelAfter(RequestTimeout);
+
+    var response = await _http.GetAsync(new Uri(_baseUri, url), timeoutCts.Token);
     if (!response.IsSuccessStatusCode)
     {
       return default;
     }
 
-    return await response.Content.ReadFromJsonAsync<T>(JsonOptions, cancellationToken);
+    return await response.Content.ReadFromJsonAsync<T>(JsonOptions, timeoutCts.Token);
   }
 }

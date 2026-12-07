@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 
 namespace Liturg.Modules.Account.Api;
 
@@ -64,6 +65,25 @@ public static class AccountEndpoints
       .ProducesProblem(StatusCodes.Status400BadRequest)
       .RequireRateLimiting("credencial");
 
+    conta.MapGet(
+        "/provedores",
+        (IConfiguration configuration) =>
+        {
+          var providers = new[]
+          {
+            ReadProviderOption(configuration, "google", "Google"),
+            ReadProviderOption(configuration, "microsoft", "Microsoft"),
+            ReadProviderOption(configuration, "apple", "Apple")
+          };
+          return Results.Ok(new ExternalProvidersResponse(providers));
+        })
+      .WithName("ListarProvedoresConta")
+      .WithSummary("Lista provedores de login social configurados")
+      .WithDescription("Retorna disponibilidade e Client ID público para Google, Microsoft e Apple, sem expor segredos.")
+      .Produces<ExternalProvidersResponse>(StatusCodes.Status200OK)
+      .ProducesProblem(StatusCodes.Status429TooManyRequests)
+      .RequireRateLimiting("anonimo");
+
     conta.MapPost(
         "/entrar/{provedor}",
         async (
@@ -83,8 +103,11 @@ public static class AccountEndpoints
         })
       .WithName("EntrarContaProvedor")
       .WithSummary("Entra com Google, Microsoft ou Apple")
+      .WithDescription("Valida o id token OIDC do provedor informado e retorna uma sessão JWT do LITURG.")
       .Produces<SessionResponseContract>(StatusCodes.Status200OK)
       .ProducesProblem(StatusCodes.Status400BadRequest)
+      .ProducesProblem(StatusCodes.Status429TooManyRequests)
+      .ProducesProblem(StatusCodes.Status502BadGateway)
       .RequireRateLimiting("credencial");
 
     var auth = conta.MapGroup("").RequireAuthorization().RequireRateLimiting("autenticado");
@@ -294,6 +317,21 @@ public static class AccountEndpoints
   }
 
   private static Guid? RequireUser(HttpContext http) => AccountHttpUser.TryGetUserId(http.User);
+
+  private static ExternalProviderOptionContract ReadProviderOption(
+    IConfiguration configuration,
+    string providerKey,
+    string sectionName)
+  {
+    var section = configuration.GetSection($"Account:External:{sectionName}");
+    var enabled = section.GetValue("Enabled", false);
+    var clientId = section["ClientId"]?.Trim();
+    var hasClientId = !string.IsNullOrWhiteSpace(clientId);
+    return new ExternalProviderOptionContract(
+      providerKey,
+      Enabled: enabled && hasClientId,
+      ClientId: enabled && hasClientId ? clientId : null);
+  }
 
   private static SessionResponseContract ToSession(SessionResponse response) =>
     new(

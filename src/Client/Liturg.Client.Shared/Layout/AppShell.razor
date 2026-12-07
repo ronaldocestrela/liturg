@@ -4,10 +4,10 @@
 @using Liturg.UI.Razor.Theme
 @inject IUserPreferencesStore Preferences
 @inject SettingsPanelService SettingsPanel
+@inject AchievementCelebrationService AchievementCelebration
 @inject IHapticFeedbackService Haptics
 @inject AccountSessionService AccountSession
 @inject AccountSyncService AccountSync
-@inject IAccountConflictState Conflict
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @implements IDisposable
@@ -26,19 +26,6 @@
         {
             <div class="settings-overlay" @onclick="SettingsPanel.Close">
                 <div class="settings-sheet" @onclick:stopPropagation="true">
-                    <SyncConflictPanel IsVisible="@Conflict.HasConflict"
-                                       DocumentTitle="@Conflict.DocumentTitle"
-                                       DeviceSummary="@Conflict.DeviceSummary"
-                                       AccountSummary="@Conflict.AccountSummary"
-                                       OnKeepDevice="KeepDeviceAsync"
-                                       OnKeepAccount="KeepAccountAsync" />
-                    <AccountSettingsSection IsAuthenticated="@AccountSession.IsAuthenticated"
-                                            Email="@AccountSession.Email"
-                                            DisplayName="@AccountSession.DisplayName"
-                                            ErrorMessage="@_accountError"
-                                            OnSignIn="SignInAsync"
-                                            OnRegister="RegisterAsync"
-                                            OnSignOut="SignOutAsync" />
                     <SettingsPanel SelectedScale="@Preferences.ReadingScale"
                                    SelectedAppearance="@Preferences.Appearance"
                                    ShowHapticsToggle="Haptics.IsSupported"
@@ -53,12 +40,19 @@
                 </div>
             </div>
         }
+        @if (AchievementCelebration.Current is { } currentAchievement)
+        {
+            <AchievementCelebrationModal Achievement="@currentAchievement"
+                                         CurrentIndex="@AchievementCelebration.CurrentIndex"
+                                         TotalCount="@AchievementCelebration.TotalInBatch"
+                                         OnDismiss="OnDismissAchievement"
+                                         OnViewAchievements="OnViewAchievements" />
+        }
     </div>
 </LiturgTheme>
 </CascadingValue>
 
 @code {
-  private string? _accountError;
   private string? _cookieChoice;
 
   private string CookieSummary => _cookieChoice switch
@@ -91,8 +85,7 @@
     await Preferences.LoadAsync();
     await AccountSession.InitializeAsync();
     SettingsPanel.Changed += OnSettingsChanged;
-    AccountSession.Changed += OnAccountChanged;
-    Conflict.Changed += OnAccountChanged;
+    AchievementCelebration.Changed += OnAchievementCelebrationChanged;
     Navigation.LocationChanged += OnLocationChanged;
   }
 
@@ -159,6 +152,24 @@
     StateHasChanged();
   });
 
+  private void OnAchievementCelebrationChanged() => InvokeAsync(() =>
+  {
+    if (AchievementCelebration.Current is not null && Haptics.IsSupported && Preferences.HapticsEnabled)
+    {
+      Haptics.PerformClick();
+    }
+
+    StateHasChanged();
+  });
+
+  private void OnDismissAchievement() => AchievementCelebration.DismissCurrent();
+
+  private void OnViewAchievements()
+  {
+    AchievementCelebration.ClearAll();
+    Navigation.NavigateTo(AccountTabNavigation.ToRoute(AccountTabKind.Conquistas));
+  }
+
   private async Task RefreshCookieChoiceAsync()
   {
     try
@@ -187,8 +198,6 @@
     SettingsPanel.Close();
   }
 
-  private void OnAccountChanged() => InvokeAsync(StateHasChanged);
-
   private async Task OnScaleSelected(decimal scale)
   {
     await Preferences.SaveAsync(scale, Preferences.Appearance, Preferences.HapticsEnabled);
@@ -209,50 +218,11 @@
     StateHasChanged();
   }
 
-  private async Task SignInAsync((string Email, string Password) credentials)
-  {
-    _accountError = null;
-    var ok = await AccountSession.SignInAsync(credentials.Email, credentials.Password, CancellationToken.None);
-    _accountError = ok ? null : "Não foi possível entrar. Verifique e-mail e senha.";
-    StateHasChanged();
-  }
-
-  private async Task RegisterAsync((string Email, string Password, string DisplayName) credentials)
-  {
-    _accountError = null;
-    var ok = await AccountSession.RegisterAsync(
-      credentials.Email,
-      credentials.Password,
-      credentials.DisplayName,
-      CancellationToken.None);
-    _accountError = ok ? null : "Não foi possível criar a conta.";
-    StateHasChanged();
-  }
-
-  private async Task SignOutAsync()
-  {
-    await AccountSession.SignOutAsync();
-    StateHasChanged();
-  }
-
-  private async Task KeepDeviceAsync()
-  {
-    await AccountSync.ResolveKeepDeviceAsync(CancellationToken.None);
-    StateHasChanged();
-  }
-
-  private async Task KeepAccountAsync()
-  {
-    await AccountSync.ResolveKeepAccountAsync(CancellationToken.None);
-    StateHasChanged();
-  }
-
   /// <inheritdoc />
   public void Dispose()
   {
     SettingsPanel.Changed -= OnSettingsChanged;
-    AccountSession.Changed -= OnAccountChanged;
-    Conflict.Changed -= OnAccountChanged;
+    AchievementCelebration.Changed -= OnAchievementCelebrationChanged;
     Navigation.LocationChanged -= OnLocationChanged;
   }
 }
