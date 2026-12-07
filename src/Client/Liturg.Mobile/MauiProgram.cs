@@ -74,7 +74,6 @@ public static class MauiProgram
 
     builder.Services.AddSingleton<LiturgApiClient>();
     builder.Services.AddSingleton<LiturgContentService>();
-    builder.Services.AddSingleton<IAccountConflictState, AccountConflictState>();
     builder.Services.AddSingleton<IExternalAuthProviderClient, MauiExternalAuthProviderClient>();
     builder.Services.AddSingleton<AccountApiClient>();
     builder.Services.AddSingleton<AccountSyncService>();

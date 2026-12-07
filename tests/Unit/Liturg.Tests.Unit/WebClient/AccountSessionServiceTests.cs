@@ -33,10 +33,15 @@ public sealed class AccountSessionServiceTests
           {
             Content = new StringContent("""{"version":1,"entries":[]}""", Encoding.UTF8, "application/json")
           }
-          : new HttpResponseMessage(HttpStatusCode.OK)
-          {
-            Content = new StringContent("""{"version":1,"prayerIds":[]}""", Encoding.UTF8, "application/json")
-          });
+          : req.RequestUri!.AbsolutePath.EndsWith("/conta/preferencias", StringComparison.Ordinal)
+            ? new HttpResponseMessage(HttpStatusCode.OK)
+            {
+              Content = new StringContent("""{"version":1,"appearance":"pergaminho","readingScale":1.0}""", Encoding.UTF8, "application/json")
+            }
+            : new HttpResponseMessage(HttpStatusCode.OK)
+            {
+              Content = new StringContent("""{"version":1,"prayerIds":[]}""", Encoding.UTF8, "application/json")
+            });
 
     var result = await service.SignInAsync("devoto@liturg.test", "Senha123!", CancellationToken.None);
 
@@ -176,6 +181,11 @@ public sealed class AccountSessionServiceTests
           return JsonOk("""{"version":1,"entries":[]}""");
         }
 
+        if (path.EndsWith("/conta/preferencias", StringComparison.Ordinal))
+        {
+          return JsonOk("""{"version":1,"appearance":"pergaminho","readingScale":1.0}""");
+        }
+
         return JsonOk("""{"version":1,"prayerIds":[]}""");
       },
       externalAuth);
@@ -306,7 +316,6 @@ public sealed class AccountSessionServiceTests
       api,
       new InMemoryFavoritesStore(),
       new InMemoryPreferencesStore(),
-      new AccountConflictState(),
       new InMemoryRosaryCompletionStore());
     return new AccountSessionService(
       store,

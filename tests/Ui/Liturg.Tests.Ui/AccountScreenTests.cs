@@ -126,27 +126,24 @@ public sealed class AccountScreenTests
   }
 
   /// <summary>
-  /// Exibe painel de conflito de sincronização quando há conflito pendente na conta autenticada.
+  /// Quando autenticado, não exibe painel manual de conflito de sincronização.
   /// </summary>
   [Fact]
-  public void Exibe_conflito_de_sincronizacao_quando_presente()
+  public void Nao_exibe_painel_de_conflito_de_sincronizacao_quando_autenticado()
   {
     using var ctx = new BunitContext();
     var model = new AccountScreenModel(
       IsAuthenticated: true,
       DisplayName: "Devota",
       Email: "devota@liturg.test",
-      HasSyncConflict: true,
-      ConflictDocumentTitle: "Favoritos",
-      ConflictDeviceSummary: "2 orações neste aparelho",
-      ConflictAccountSummary: "4 orações na conta");
+      FavoritesCount: 4);
 
     var cut = ctx.Render<AccountScreen>(parameters => parameters
       .Add(p => p.Model, model));
 
-    Assert.Contains("Favoritos", cut.Markup, StringComparison.Ordinal);
-    Assert.Contains("Manter aparelho", cut.Markup, StringComparison.Ordinal);
-    Assert.Contains("Manter conta", cut.Markup, StringComparison.Ordinal);
+    Assert.Empty(cut.FindAll(".sync-conflict-panel"));
+    Assert.DoesNotContain("Manter aparelho", cut.Markup, StringComparison.Ordinal);
+    Assert.DoesNotContain("Manter conta", cut.Markup, StringComparison.Ordinal);
   }
 
   /// <summary>

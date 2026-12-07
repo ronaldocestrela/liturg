@@ -1,6 +1,4 @@
-using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json;
 using Liturg.Client.Shared.Abstractions;
 using Liturg.Client.Shared.ApiContracts;
 using Liturg.Modules.Rosary.Domain;
@@ -10,128 +8,135 @@ using Liturg.UI.Razor.Theme;
 namespace Liturg.Client.Shared.Services;
 
 /// <summary>
-/// Envia e recebe documentos sincronizados quando há sessão.
+/// Sincroniza favoritos, preferências, progresso e conclusões de terço com a conta autenticada,
+/// convergindo automaticamente para os dados mais recentes sem exigir resolução manual de conflitos.
 /// </summary>
 public sealed class AccountSyncService(
   IAccountSessionStore session,
   AccountApiClient api,
   IFavoritesStore favorites,
   IUserPreferencesStore preferences,
-  IAccountConflictState conflict,
   IRosaryCompletionStore completions)
 {
   private long _preferenceVersion;
   private readonly Dictionary<string, long> _progressVersions = new(StringComparer.Ordinal);
 
   /// <summary>
-  /// Tenta sincronizar favoritos.
+  /// Atualiza o dispositivo para os dados mais recentes da conta ao autenticar ou restaurar sessão.
   /// </summary>
-  public async Task TrySyncFavoritesAsync(CancellationToken ct)
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Um <see cref="Result"/> indicando sucesso ou falha previsível de rede/servidor.</returns>
+  public async Task<Result> SyncLatestOnSessionAsync(CancellationToken ct)
   {
     if (!session.IsAuthenticated)
     {
-      return;
+      return Result.Success();
+    }
+
+    var favoritesResult = await SyncLatestFavoritesAsync(ct);
+    if (favoritesResult.IsFailure && favoritesResult.Error.Code == "account.offline")
+    {
+      return favoritesResult;
+    }
+
+    var preferencesResult = await SyncLatestPreferencesAsync(ct);
+    var completionsResult = await TrySyncCompletionsAsync(ct);
+
+    if (favoritesResult.IsFailure)
+    {
+      return favoritesResult;
+    }
+
+    if (preferencesResult.IsFailure)
+    {
+      return preferencesResult;
+    }
+
+    return completionsResult;
+  }
+
+  /// <summary>
+  /// Envia alterações locais de favoritos; em conflito de versão (<c>422</c>), adota automaticamente
+  /// a versão mais recente armazenada no servidor.
+  /// </summary>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Um <see cref="Result"/> indicando sucesso ou falha previsível.</returns>
+  public async Task<Result> TrySyncFavoritesAsync(CancellationToken ct)
+  {
+    if (!session.IsAuthenticated)
+    {
+      return Result.Success();
     }
 
     await favorites.LoadAsync();
-    var response = await api.PutFavoritesAsync(favorites.Version, favorites.PrayerIds, ct);
-    if (response.StatusCode == HttpStatusCode.UnprocessableEntity)
+    var putResult = await api.PutFavoritesAsync(favorites.Version, favorites.PrayerIds, ct);
+    if (putResult.IsSuccess)
     {
-      await HandleFavoritesConflictAsync(response, ct);
-      return;
+      await favorites.SetVersionAsync(putResult.Value.Version);
+      return Result.Success();
     }
 
-    if (response.IsSuccessStatusCode)
+    // Em conflito de versão (422), o servidor está à frente: aplica automaticamente a cópia mais recente.
+    if (putResult.Error.ErrorType == ErrorType.Conflict)
     {
-      var body = await response.Content.ReadFromJsonAsync<FavoritesJson>(cancellationToken: ct);
-      if (body is not null)
+      var remoteResult = await api.GetFavoritesAsync(ct);
+      if (remoteResult.IsFailure)
       {
-        await favorites.SetVersionAsync(body.Version);
+        return Result.Failure(remoteResult.Error);
       }
+
+      await favorites.ApplyRemoteAsync(remoteResult.Value.Version, remoteResult.Value.PrayerIds);
+      return Result.Success();
     }
+
+    return Result.Failure(putResult.Error);
   }
 
   /// <summary>
-  /// Resolve conflito mantendo cópia do aparelho e reenvia.
+  /// Envia preferências (tema e escala, preservando háptica local); em conflito de versão (<c>422</c>),
+  /// adota automaticamente a versão mais recente do servidor.
   /// </summary>
-  public async Task ResolveKeepDeviceAsync(CancellationToken ct)
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Um <see cref="Result"/> indicando sucesso ou falha previsível.</returns>
+  public async Task<Result> TrySyncPreferencesAsync(CancellationToken ct)
   {
     if (!session.IsAuthenticated)
     {
-      return;
-    }
-
-    var remote = await api.GetFavoritesAsync(ct);
-    if (remote is null)
-    {
-      conflict.Clear();
-      return;
-    }
-
-    await favorites.SetVersionAsync(remote.Version);
-    conflict.Clear();
-    await TrySyncFavoritesAsync(ct);
-  }
-
-  /// <summary>
-  /// Resolve conflito aplicando cópia da conta.
-  /// </summary>
-  public async Task ResolveKeepAccountAsync(CancellationToken ct)
-  {
-    var remote = await api.GetFavoritesAsync(ct);
-    if (remote is null)
-    {
-      conflict.Clear();
-      return;
-    }
-
-    await favorites.ApplyRemoteAsync(remote.Version, remote.PrayerIds);
-    conflict.Clear();
-  }
-
-  /// <summary>
-  /// Envia preferências (tema e escala, sem háptica).
-  /// </summary>
-  public async Task TrySyncPreferencesAsync(CancellationToken ct)
-  {
-    if (!session.IsAuthenticated)
-    {
-      return;
+      return Result.Success();
     }
 
     var appearance = AppearanceToken(preferences.Appearance);
-    var response = await api.PutPreferencesAsync(
+    var putResult = await api.PutPreferencesAsync(
       _preferenceVersion,
       appearance,
       preferences.ReadingScale,
       ct);
-    if (response.IsSuccessStatusCode)
+    if (putResult.IsSuccess)
     {
-      var body = await response.Content.ReadFromJsonAsync<PreferencesJson>(cancellationToken: ct);
-      if (body is not null)
+      _preferenceVersion = putResult.Value.Version;
+      return Result.Success();
+    }
+
+    if (putResult.Error.ErrorType == ErrorType.Conflict)
+    {
+      var remoteResult = await api.GetPreferencesAsync(ct);
+      if (remoteResult.IsFailure)
       {
-        _preferenceVersion = body.Version;
+        return Result.Failure(remoteResult.Error);
       }
-    }
-  }
 
-  private async Task HandleFavoritesConflictAsync(HttpResponseMessage response, CancellationToken ct)
-  {
-    using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-    var root = doc.RootElement;
-    var device = favorites.PrayerIds;
-    List<string> account = [];
-    if (root.TryGetProperty("servidor", out var server) && server.TryGetProperty("prayerIds", out var ids))
-    {
-      account = ids.Deserialize<List<string>>() ?? [];
+      await ApplyRemotePreferencesAsync(remoteResult.Value);
+      return Result.Success();
     }
 
-    conflict.SetFavoritesConflict(device, account);
+    return Result.Failure(putResult.Error);
   }
 
   /// <summary>
   /// Envia progresso do terço atual.
   /// </summary>
+  /// <param name="progress">Estado atual do terço em andamento.</param>
+  /// <param name="ct">Token de cancelamento.</param>
   public async Task TrySyncRosaryProgressAsync(RosaryProgress progress, CancellationToken ct)
   {
     if (!session.IsAuthenticated)
@@ -165,11 +170,12 @@ public sealed class AccountSyncService(
   /// Sincroniza o histórico append-only de conclusões de terço com a conta autenticada.
   /// </summary>
   /// <param name="ct">Token de cancelamento.</param>
-  public async Task TrySyncCompletionsAsync(CancellationToken ct)
+  /// <returns>Um <see cref="Result"/> indicando sucesso ou falha previsível.</returns>
+  public async Task<Result> TrySyncCompletionsAsync(CancellationToken ct)
   {
     if (!session.IsAuthenticated)
     {
-      return;
+      return Result.Success();
     }
 
     await completions.LoadAsync();
@@ -181,7 +187,7 @@ public sealed class AccountSyncService(
     if (appendResult.IsSuccess)
     {
       await ApplyCompletionsAsync(appendResult.Value);
-      return;
+      return Result.Success();
     }
 
     // Em conflito de versão (422), obtém o log mais recente do servidor, mescla append-only e reenvia.
@@ -190,7 +196,7 @@ public sealed class AccountSyncService(
       var remoteResult = await api.GetCompletionsAsync(ct);
       if (remoteResult.IsFailure)
       {
-        return;
+        return Result.Failure(remoteResult.Error);
       }
 
       await ApplyCompletionsAsync(remoteResult.Value);
@@ -202,8 +208,67 @@ public sealed class AccountSyncService(
       if (retryResult.IsSuccess)
       {
         await ApplyCompletionsAsync(retryResult.Value);
+        return Result.Success();
       }
+
+      return Result.Failure(retryResult.Error);
     }
+
+    return Result.Failure(appendResult.Error);
+  }
+
+  private async Task<Result> SyncLatestFavoritesAsync(CancellationToken ct)
+  {
+    await favorites.LoadAsync();
+    var remoteResult = await api.GetFavoritesAsync(ct);
+    if (remoteResult.IsFailure)
+    {
+      return Result.Failure(remoteResult.Error);
+    }
+
+    var remote = remoteResult.Value;
+    if (remote.Version > favorites.Version)
+    {
+      await favorites.ApplyRemoteAsync(remote.Version, remote.PrayerIds);
+      return Result.Success();
+    }
+
+    // Conta recém-criada (versão 0 no servidor): preserva favoritos já salvos offline no aparelho.
+    if (remote.Version == 0 && favorites.PrayerIds.Count > 0)
+    {
+      return await TrySyncFavoritesAsync(ct);
+    }
+
+    return Result.Success();
+  }
+
+  private async Task<Result> SyncLatestPreferencesAsync(CancellationToken ct)
+  {
+    await preferences.LoadAsync();
+    var remoteResult = await api.GetPreferencesAsync(ct);
+    if (remoteResult.IsFailure)
+    {
+      return Result.Failure(remoteResult.Error);
+    }
+
+    var remote = remoteResult.Value;
+    if (remote.Version > 0)
+    {
+      await ApplyRemotePreferencesAsync(remote);
+      return Result.Success();
+    }
+
+    _preferenceVersion = 0;
+    return await TrySyncPreferencesAsync(ct);
+  }
+
+  private async Task ApplyRemotePreferencesAsync(PreferencesJson remote)
+  {
+    _preferenceVersion = remote.Version;
+    var appearance = ParseAppearance(remote.Appearance);
+    var scale = remote.ReadingScale > 0 ? remote.ReadingScale : preferences.ReadingScale;
+    // Háptica permanece estritamente local no aparelho conforme ADR-0019.
+    await preferences.SaveAsync(scale, appearance, preferences.HapticsEnabled);
   }
 
   private Task ApplyCompletionsAsync(CompletionsJson payload)
@@ -226,5 +291,12 @@ public sealed class AccountSyncService(
     LiturgAppearance.Sistema => "sistema",
     LiturgAppearance.Vigilia => "vigilia",
     _ => "pergaminho"
+  };
+
+  private static LiturgAppearance ParseAppearance(string? token) => token?.Trim().ToLowerInvariant() switch
+  {
+    "sistema" => LiturgAppearance.Sistema,
+    "vigilia" => LiturgAppearance.Vigilia,
+    _ => LiturgAppearance.Pergaminho
   };
 }

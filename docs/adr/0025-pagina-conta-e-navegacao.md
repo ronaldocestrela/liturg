@@ -13,7 +13,7 @@ Anteriormente, a seção de login e conta (`AccountSettingsSection`) e a resolu�
 - Promover a área de conta para uma página dedicada na rota **`/conta`**, compartilhada entre Web (`Liturg.Web.Client`) e Mobile (`Liturg.Client.Shared`) por meio de `AccountPageView` e do componente visual `AccountScreen` em `Liturg.UI.Razor`.
 - Adicionar **`Conta`** como 4º destino da navegação principal (`NavigationDestination.Conta` em `LiturgNavigation` e `AppShellNavigation`).
 - Quando o usuário não está autenticado, `/conta` exibe as opções de acesso (**Entrar** e **Criar conta**), reforçando que a leitura básica de liturgia, terços e orações continua livre sem login e offline.
-- Quando autenticado, `/conta` exibe as informações da conta (nome de exibição, e-mail, resumo de sincronização e eventuais conflitos via `SyncConflictPanel`) e a ação de encerrar sessão (**Sair**).
+- Quando autenticado, `/conta` exibe as informações da conta (nome de exibição, e-mail, resumo de sincronização e eventuais conflitos via `SyncConflictPanel` — *removido no [ADR-0029](0029-sincronizacao-automatica-mais-recente-no-login.md) em favor da atualização automática para os dados mais recentes*) e a ação de encerrar sessão (**Sair**).
 - Evoluir `AccountApiClient` e `AccountSessionService` para retornar `Result` (`Liturg.SharedKernel`), tratando falhas de validação, credenciais, conflito e ausência de rede/modo offline sem exceções de controle de fluxo.
 - Marcar `/conta` com `noindex, nofollow` no `PageMetadataResolver` e `Disallow: /conta` em `robots.txt`.
 
