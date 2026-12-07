@@ -28,6 +28,7 @@ public sealed class AccountScreenTests
     Assert.NotNull(cut.Find("input[type=\"email\"]"));
     Assert.NotNull(cut.Find("input[type=\"password\"]"));
     Assert.Empty(cut.FindAll("[data-account-action=\"sign-out\"]"));
+    Assert.Empty(cut.FindAll("[data-account-tab]"));
   }
 
   /// <summary>
@@ -231,19 +232,48 @@ public sealed class AccountScreenTests
   }
 
   /// <summary>
-  /// Exibe as três abas de navegação (Informações, Favoritos e Conquistas) e dispara OnTabSelected ao clicar.
+  /// Quando o usuário não está autenticado, oculta as abas da conta e exibe somente as opções de login,
+  /// independentemente da aba selecionada no modelo.
   /// </summary>
   [Theory]
-  [InlineData(false)]
-  [InlineData(true)]
-  public void Exibe_navegacao_de_abas_e_dispara_on_tab_selected(bool isAuthenticated)
+  [InlineData(AccountTabKind.Perfil)]
+  [InlineData(AccountTabKind.Favoritos)]
+  [InlineData(AccountTabKind.Conquistas)]
+  public void Oculta_abas_e_exibe_somente_login_quando_nao_autenticado(AccountTabKind selectedTab)
+  {
+    using var ctx = new BunitContext();
+    var model = new AccountScreenModel(
+      IsAuthenticated: false,
+      SelectedTab: selectedTab,
+      FavoritesCount: 1,
+      Favorites: [new AccountFavoriteItemModel("ave-maria", "MARIANAS", "Ave Maria", "Ave Maria")],
+      CompletedRosariesCount: 1);
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model));
+
+    Assert.Empty(cut.FindAll("[data-account-tab]"));
+    Assert.Empty(cut.FindAll("#account-panel-favoritos"));
+    Assert.Empty(cut.FindAll("#account-panel-conquistas"));
+    Assert.NotNull(cut.Find("[data-account-mode=\"signin\"]"));
+    Assert.NotNull(cut.Find("[data-account-mode=\"register\"]"));
+    Assert.NotNull(cut.Find("[data-account-social=\"google\"]"));
+    Assert.NotNull(cut.Find("input[type=\"email\"]"));
+    Assert.NotNull(cut.Find("input[type=\"password\"]"));
+  }
+
+  /// <summary>
+  /// Quando autenticado, exibe as três abas de navegação (Informações, Favoritos e Conquistas) e dispara OnTabSelected ao clicar.
+  /// </summary>
+  [Fact]
+  public void Exibe_navegacao_de_abas_e_dispara_on_tab_selected_quando_autenticado()
   {
     using var ctx = new BunitContext();
     AccountTabKind? selected = null;
     var model = new AccountScreenModel(
-      IsAuthenticated: isAuthenticated,
-      DisplayName: isAuthenticated ? "Devota" : null,
-      Email: isAuthenticated ? "devota@liturg.test" : null,
+      IsAuthenticated: true,
+      DisplayName: "Devota",
+      Email: "devota@liturg.test",
       SelectedTab: AccountTabKind.Perfil);
 
     var cut = ctx.Render<AccountScreen>(parameters => parameters
@@ -309,7 +339,9 @@ public sealed class AccountScreenTests
     using var ctx = new BunitContext();
     var explored = false;
     var model = new AccountScreenModel(
-      IsAuthenticated: false,
+      IsAuthenticated: true,
+      DisplayName: "Devota",
+      Email: "devota@liturg.test",
       SelectedTab: AccountTabKind.Favoritos,
       Favorites: []);
 
