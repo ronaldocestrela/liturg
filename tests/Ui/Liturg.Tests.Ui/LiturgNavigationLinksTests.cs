@@ -11,7 +11,7 @@ namespace Liturg.Tests.Ui;
 public sealed class LiturgNavigationLinksTests
 {
   /// <summary>
-  /// Destinos apontam para /liturgia, /tercos e /oracoes.
+  /// Destinos apontam para /liturgia, /tercos, /oracoes e /conta.
   /// </summary>
   [Fact]
   public void Navigation_uses_real_hrefs()
@@ -21,8 +21,10 @@ public sealed class LiturgNavigationLinksTests
       parameters.Add(p => p.Selected, NavigationDestination.Liturgia));
 
     var links = cut.FindAll("a.liturg-nav-item");
+    Assert.Equal(4, links.Count);
     Assert.Equal("/liturgia", links[0].GetAttribute("href"));
     Assert.Equal("/tercos", links[1].GetAttribute("href"));
     Assert.Equal("/oracoes", links[2].GetAttribute("href"));
+    Assert.Equal("/conta", links[3].GetAttribute("href"));
   }
 }

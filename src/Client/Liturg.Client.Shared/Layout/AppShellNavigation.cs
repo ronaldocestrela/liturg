@@ -48,6 +48,11 @@ public static class AppShellNavigation
       return NavigationDestination.Oracoes;
     }
 
+    if (path.StartsWith("conta", StringComparison.Ordinal))
+    {
+      return NavigationDestination.Conta;
+    }
+
     return NavigationDestination.Liturgia;
   }
 }

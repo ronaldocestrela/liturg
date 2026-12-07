@@ -26,5 +26,7 @@ public enum LiturgIconKind
   VibrationOutlined,
   KeyboardArrowRight,
   DarkMode,
-  LightMode
+  LightMode,
+  Person,
+  PersonOutlined
 }

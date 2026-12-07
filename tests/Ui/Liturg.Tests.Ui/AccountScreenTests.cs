@@ -1,0 +1,150 @@
+using AngleSharp.Dom;
+using Bunit;
+using Liturg.UI.Razor.Models;
+using Liturg.UI.Razor.Screens;
+using Xunit;
+
+namespace Liturg.Tests.Ui;
+
+/// <summary>
+/// Testes de interface da tela dedicada de Conta.
+/// </summary>
+public sealed class AccountScreenTests
+{
+  /// <summary>
+  /// Quando o usuário não está logado, exibe opções de login e oculta dados de perfil.
+  /// </summary>
+  [Fact]
+  public void Exibe_opcoes_de_login_quando_nao_autenticado()
+  {
+    using var ctx = new BunitContext();
+    var model = new AccountScreenModel(IsAuthenticated: false);
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model));
+
+    Assert.Contains("Entrar", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Criar conta", cut.Markup, StringComparison.Ordinal);
+    Assert.NotNull(cut.Find("input[type=\"email\"]"));
+    Assert.NotNull(cut.Find("input[type=\"password\"]"));
+    Assert.Empty(cut.FindAll("[data-account-action=\"sign-out\"]"));
+  }
+
+  /// <summary>
+  /// Permite alternar para o modo de cadastro e dispara OnRegister com os dados preenchidos.
+  /// </summary>
+  [Fact]
+  public void Alterna_para_criar_conta_e_dispara_on_register()
+  {
+    using var ctx = new BunitContext();
+    (string Email, string Password, string DisplayName)? received = null;
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, new AccountScreenModel(IsAuthenticated: false))
+      .Add(p => p.OnRegister, args => received = args));
+
+    cut.Find("[data-account-mode=\"register\"]").Click();
+    cut.Find("input[autocomplete=\"name\"]").Change("Maria Clara");
+    cut.Find("input[type=\"email\"]").Change("maria@liturg.test");
+    cut.Find("input[type=\"password\"]").Change("Segredo123!");
+    cut.Find("[data-account-action=\"submit-register\"]").Click();
+
+    Assert.NotNull(received);
+    Assert.Equal("maria@liturg.test", received.Value.Email);
+    Assert.Equal("Segredo123!", received.Value.Password);
+    Assert.Equal("Maria Clara", received.Value.DisplayName);
+  }
+
+  /// <summary>
+  /// Dispara OnSignIn no modo Entrar com e-mail e senha informados.
+  /// </summary>
+  [Fact]
+  public void Dispara_on_sign_in_no_modo_entrar()
+  {
+    using var ctx = new BunitContext();
+    (string Email, string Password)? received = null;
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, new AccountScreenModel(IsAuthenticated: false))
+      .Add(p => p.OnSignIn, args => received = args));
+
+    cut.Find("input[type=\"email\"]").Change("devoto@liturg.test");
+    cut.Find("input[type=\"password\"]").Change("SenhaSegura1!");
+    cut.Find("[data-account-action=\"submit-signin\"]").Click();
+
+    Assert.NotNull(received);
+    Assert.Equal("devoto@liturg.test", received.Value.Email);
+    Assert.Equal("SenhaSegura1!", received.Value.Password);
+  }
+
+  /// <summary>
+  /// Exibe mensagem de erro e desabilita submissão enquanto estiver ocupado.
+  /// </summary>
+  [Fact]
+  public void Exibe_erro_e_bloqueia_botao_quando_ocupado()
+  {
+    using var ctx = new BunitContext();
+    var model = new AccountScreenModel(
+      IsAuthenticated: false,
+      IsBusy: true,
+      ErrorMessage: "Sem conexão com o servidor.");
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model));
+
+    Assert.Contains("Sem conexão com o servidor.", cut.Markup, StringComparison.Ordinal);
+    var submit = cut.Find("[data-account-action=\"submit-signin\"]");
+    Assert.True(submit.HasAttribute("disabled"));
+  }
+
+  /// <summary>
+  /// Quando o usuário está logado, exibe nome, e-mail, resumo de sincronização e botão Sair.
+  /// </summary>
+  [Fact]
+  public void Exibe_informacoes_do_usuario_quando_autenticado()
+  {
+    using var ctx = new BunitContext();
+    var signedOut = false;
+    var model = new AccountScreenModel(
+      IsAuthenticated: true,
+      DisplayName: "Devota",
+      Email: "devota@liturg.test",
+      FavoritesCount: 3);
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnSignOut, () => signedOut = true));
+
+    Assert.Contains("Devota", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("devota@liturg.test", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("3", cut.Markup, StringComparison.Ordinal);
+    Assert.Empty(cut.FindAll("input[type=\"password\"]"));
+
+    cut.Find("[data-account-action=\"sign-out\"]").Click();
+    Assert.True(signedOut);
+  }
+
+  /// <summary>
+  /// Exibe painel de conflito de sincronização quando há conflito pendente na conta autenticada.
+  /// </summary>
+  [Fact]
+  public void Exibe_conflito_de_sincronizacao_quando_presente()
+  {
+    using var ctx = new BunitContext();
+    var model = new AccountScreenModel(
+      IsAuthenticated: true,
+      DisplayName: "Devota",
+      Email: "devota@liturg.test",
+      HasSyncConflict: true,
+      ConflictDocumentTitle: "Favoritos",
+      ConflictDeviceSummary: "2 orações neste aparelho",
+      ConflictAccountSummary: "4 orações na conta");
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model));
+
+    Assert.Contains("Favoritos", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Manter aparelho", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Manter conta", cut.Markup, StringComparison.Ordinal);
+  }
+}

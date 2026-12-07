@@ -1,0 +1,26 @@
+namespace Liturg.UI.Razor.Models;
+
+/// <summary>
+/// Modelo imutável de estado para a tela dedicada de Conta.
+/// </summary>
+/// <param name="IsAuthenticated">Indica se há sessão de conta ativa.</param>
+/// <param name="DisplayName">Nome de exibição do usuário autenticado.</param>
+/// <param name="Email">E-mail principal da conta autenticada.</param>
+/// <param name="FavoritesCount">Quantidade de orações favoritas sincronizadas no dispositivo.</param>
+/// <param name="HasSyncConflict">Indica se existe conflito de sincronização pendente de escolha.</param>
+/// <param name="ConflictDocumentTitle">Título do documento em conflito.</param>
+/// <param name="ConflictDeviceSummary">Resumo da cópia local no aparelho.</param>
+/// <param name="ConflictAccountSummary">Resumo da cópia armazenada na conta.</param>
+/// <param name="IsBusy">Indica operação de autenticação em andamento.</param>
+/// <param name="ErrorMessage">Mensagem amigável de erro exibida no formulário.</param>
+public sealed record AccountScreenModel(
+  bool IsAuthenticated,
+  string? DisplayName = null,
+  string? Email = null,
+  int FavoritesCount = 0,
+  bool HasSyncConflict = false,
+  string? ConflictDocumentTitle = null,
+  string? ConflictDeviceSummary = null,
+  string? ConflictAccountSummary = null,
+  bool IsBusy = false,
+  string? ErrorMessage = null);

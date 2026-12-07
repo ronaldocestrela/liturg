@@ -1,0 +1,134 @@
+@using Liturg.UI.Razor
+@using Liturg.UI.Razor.Models
+@using Liturg.UI.Razor.Screens
+@inject AccountSessionService AccountSession
+@inject AccountSyncService AccountSync
+@inject IAccountConflictState Conflict
+@inject IFavoritesStore Favorites
+@inject SettingsPanelService SettingsPanel
+@implements IDisposable
+
+<PageTitle>@ProductMark.Name — Conta</PageTitle>
+
+<AccountScreen Model="@BuildModel()"
+               OnSignIn="SignInAsync"
+               OnRegister="RegisterAsync"
+               OnSignOut="SignOutAsync"
+               OnKeepDevice="KeepDeviceAsync"
+               OnKeepAccount="KeepAccountAsync"
+               OnOpenSettings="OpenSettings" />
+
+@code {
+  private bool _isBusy;
+  private string? _errorMessage;
+
+  /// <inheritdoc />
+  protected override async Task OnInitializedAsync()
+  {
+    await Favorites.LoadAsync();
+    AccountSession.Changed += OnStateChanged;
+    Conflict.Changed += OnStateChanged;
+  }
+
+  private AccountScreenModel BuildModel() => new(
+    IsAuthenticated: AccountSession.IsAuthenticated,
+    DisplayName: AccountSession.DisplayName,
+    Email: AccountSession.Email,
+    FavoritesCount: Favorites.PrayerIds.Count,
+    HasSyncConflict: Conflict.HasConflict,
+    ConflictDocumentTitle: Conflict.DocumentTitle,
+    ConflictDeviceSummary: Conflict.DeviceSummary,
+    ConflictAccountSummary: Conflict.AccountSummary,
+    IsBusy: _isBusy,
+    ErrorMessage: _errorMessage);
+
+  private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+  private async Task SignInAsync((string Email, string Password) credentials)
+  {
+    _isBusy = true;
+    _errorMessage = null;
+    StateHasChanged();
+
+    try
+    {
+      var result = await AccountSession.SignInAsync(credentials.Email, credentials.Password, CancellationToken.None);
+      _errorMessage = result.IsFailure ? result.Error.Message : null;
+      if (result.IsSuccess)
+      {
+        await Favorites.LoadAsync();
+      }
+    }
+    finally
+    {
+      _isBusy = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task RegisterAsync((string Email, string Password, string DisplayName) credentials)
+  {
+    _isBusy = true;
+    _errorMessage = null;
+    StateHasChanged();
+
+    try
+    {
+      var result = await AccountSession.RegisterAsync(
+        credentials.Email,
+        credentials.Password,
+        credentials.DisplayName,
+        CancellationToken.None);
+      _errorMessage = result.IsFailure ? result.Error.Message : null;
+      if (result.IsSuccess)
+      {
+        await Favorites.LoadAsync();
+      }
+    }
+    finally
+    {
+      _isBusy = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task SignOutAsync()
+  {
+    _isBusy = true;
+    _errorMessage = null;
+    StateHasChanged();
+
+    try
+    {
+      await AccountSession.SignOutAsync();
+    }
+    finally
+    {
+      _isBusy = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task KeepDeviceAsync()
+  {
+    await AccountSync.ResolveKeepDeviceAsync(CancellationToken.None);
+    await Favorites.LoadAsync();
+    StateHasChanged();
+  }
+
+  private async Task KeepAccountAsync()
+  {
+    await AccountSync.ResolveKeepAccountAsync(CancellationToken.None);
+    await Favorites.LoadAsync();
+    StateHasChanged();
+  }
+
+  private void OpenSettings() => SettingsPanel.Open();
+
+  /// <inheritdoc />
+  public void Dispose()
+  {
+    AccountSession.Changed -= OnStateChanged;
+    Conflict.Changed -= OnStateChanged;
+  }
+}

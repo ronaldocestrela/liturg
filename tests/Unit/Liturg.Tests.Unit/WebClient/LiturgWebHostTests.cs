@@ -241,6 +241,7 @@ public sealed class LiturgWebHostTests : IClassFixture<WebApplicationFactory<Lit
   /// Rotas internas e de erro emitem robots noindex e título único.
   /// </summary>
   [Theory]
+  [InlineData("/conta")]
   [InlineData("/preview")]
   [InlineData("/not-found")]
   public async Task Internal_and_not_found_routes_emit_noindex_and_single_title(string path)
@@ -276,6 +277,7 @@ public sealed class LiturgWebHostTests : IClassFixture<WebApplicationFactory<Lit
     var body = await response.Content.ReadAsStringAsync();
 
     Assert.Contains("User-agent: *", body, StringComparison.Ordinal);
+    Assert.Contains("Disallow: /conta", body, StringComparison.Ordinal);
     Assert.Contains("Disallow: /preview", body, StringComparison.Ordinal);
     Assert.Contains("Disallow: /Error", body, StringComparison.Ordinal);
     Assert.Contains("Disallow: /not-found", body, StringComparison.Ordinal);

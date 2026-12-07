@@ -1,8 +1,10 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Liturg.Client.Shared.ApiContracts;
 using Liturg.Client.Shared.Abstractions;
+using Liturg.SharedKernel;
 using Microsoft.Extensions.Configuration;
 
 namespace Liturg.Client.Shared.Services;
@@ -31,37 +33,34 @@ public sealed class AccountApiClient
   }
 
   /// <summary>
-  /// Cadastro.
+  /// Cadastro com retorno estruturado em <see cref="Result{T}"/>.
   /// </summary>
-  public Task<SessionJson?> RegisterAsync(string email, string password, string displayName, CancellationToken ct) =>
-    PostSessionAsync("conta/cadastro", new { email, password, displayName }, ct);
+  public Task<Result<SessionJson>> RegisterAsync(string email, string password, string displayName, CancellationToken ct) =>
+    PostSessionResultAsync("conta/cadastro", new { email, password, displayName }, isRegister: true, ct);
 
   /// <summary>
-  /// Entrada por senha.
+  /// Entrada por senha com retorno estruturado em <see cref="Result{T}"/>.
   /// </summary>
-  public Task<SessionJson?> SignInAsync(string email, string password, CancellationToken ct) =>
-    PostSessionAsync("conta/entrar", new { email, password }, ct);
+  public Task<Result<SessionJson>> SignInAsync(string email, string password, CancellationToken ct) =>
+    PostSessionResultAsync("conta/entrar", new { email, password }, isRegister: false, ct);
 
   /// <summary>
   /// Refresh.
   /// </summary>
   public async Task<SessionJson?> RefreshAsync(string refreshToken, CancellationToken ct)
   {
-    try
-    {
-      return await PostSessionAsync("conta/atualizar-token", new { refreshToken }, ct);
-    }
-    catch
-    {
-      return null;
-    }
+    var result = await PostSessionResultAsync("conta/atualizar-token", new { refreshToken }, isRegister: false, ct);
+    return result.IsSuccess ? result.Value : null;
   }
 
   /// <summary>
   /// Entrada social (id token).
   /// </summary>
-  public Task<SessionJson?> SignInExternalAsync(string provider, string idToken, CancellationToken ct) =>
-    PostSessionAsync($"conta/entrar/{provider}", new { idToken }, ct);
+  public async Task<SessionJson?> SignInExternalAsync(string provider, string idToken, CancellationToken ct)
+  {
+    var result = await PostSessionResultAsync($"conta/entrar/{provider}", new { idToken }, isRegister: false, ct);
+    return result.IsSuccess ? result.Value : null;
+  }
 
   /// <summary>
   /// Lê favoritos.
@@ -120,16 +119,69 @@ public sealed class AccountApiClient
     return await _http.SendAsync(request, ct);
   }
 
-  private async Task<SessionJson?> PostSessionAsync(string path, object body, CancellationToken ct)
+  private async Task<Result<SessionJson>> PostSessionResultAsync(
+    string path,
+    object body,
+    bool isRegister,
+    CancellationToken ct)
   {
-    var response = await _http.PostAsJsonAsync(path, body, JsonOptions, ct);
-    if (!response.IsSuccessStatusCode)
+    HttpResponseMessage response;
+    try
     {
-      return null;
+      response = await _http.PostAsJsonAsync(path, body, JsonOptions, ct);
+    }
+    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+    {
+      return Result.Failure<SessionJson>(new Error(
+        "account.offline",
+        "Sem conexão com o servidor no momento. Tente novamente quando estiver online.",
+        ErrorType.ExternalFailure));
     }
 
-    return await response.Content.ReadFromJsonAsync<SessionJson>(JsonOptions, ct);
+    using (response)
+    {
+      if (response.IsSuccessStatusCode)
+      {
+        var session = await response.Content.ReadFromJsonAsync<SessionJson>(JsonOptions, ct);
+        return session is not null
+          ? Result.Success(session)
+          : Result.Failure<SessionJson>(new Error(
+              "account.invalid_response",
+              "Resposta inesperada do servidor. Tente novamente.",
+              ErrorType.ExternalFailure));
+      }
+
+      return Result.Failure<SessionJson>(MapSessionError(response.StatusCode, isRegister));
+    }
   }
+
+  private static Error MapSessionError(HttpStatusCode statusCode, bool isRegister) => statusCode switch
+  {
+    HttpStatusCode.Unauthorized => new Error(
+      "account.invalid_credentials",
+      "E-mail ou senha incorretos.",
+      ErrorType.Validation),
+    HttpStatusCode.UnprocessableEntity when isRegister => new Error(
+      "account.email_taken",
+      "Já existe uma conta cadastrada com este e-mail.",
+      ErrorType.Conflict),
+    HttpStatusCode.BadRequest => new Error(
+      "account.validation",
+      isRegister
+        ? "Verifique os dados informados para criar a conta."
+        : "Não foi possível entrar. Verifique e-mail e senha.",
+      ErrorType.Validation),
+    HttpStatusCode.TooManyRequests => new Error(
+      "account.rate_limited",
+      "Muitas tentativas em sequência. Aguarde um instante e tente novamente.",
+      ErrorType.RateLimit),
+    _ => new Error(
+      "account.unavailable",
+      isRegister
+        ? "Não foi possível criar a conta no momento."
+        : "Não foi possível entrar no momento.",
+      ErrorType.ExternalFailure)
+  };
 
   private HttpRequestMessage CreateAuthenticatedRequest(HttpMethod method, string relativeUrl)
   {

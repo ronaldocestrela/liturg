@@ -153,6 +153,20 @@ public sealed class PageMetadataResolverTests
   }
 
   /// <summary>
+  /// Rota de conta retorna título específico e bloqueia indexação.
+  /// </summary>
+  [Fact]
+  public void Resolve_account_route_returns_account_metadata_with_noindex()
+  {
+    var meta = PageMetadataResolver.Resolve("/conta");
+
+    Assert.Equal("LITURG — Conta", meta.Title);
+    Assert.Equal("/conta", meta.CanonicalPath);
+    Assert.Equal("website", meta.OgType);
+    Assert.Equal("noindex, nofollow", meta.Robots);
+  }
+
+  /// <summary>
   /// Rotas internas ou de erro bloqueiam indexação.
   /// </summary>
   [Theory]

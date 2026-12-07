@@ -1486,3 +1486,170 @@ body:has(.liturg-aparencia-vigilia) {
 .prayer-detail-text {
   white-space: pre-wrap;
 }
+
+.screen-account .account-container {
+  padding-top: 24px;
+  padding-bottom: 32px;
+}
+
+.account-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.account-kicker {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--liturg-secondary);
+}
+
+.account-page-title {
+  margin: 0;
+  color: var(--liturg-text-primary);
+}
+
+.account-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-card {
+  background: var(--liturg-surface-low);
+  border: 1px solid var(--liturg-border);
+  border-radius: var(--liturg-radius-xl, 24px);
+  padding: 24px;
+}
+
+.account-profile-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.account-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--liturg-primary-container);
+  color: var(--liturg-primary);
+  border: 1px solid var(--liturg-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 24px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.account-identity {
+  min-width: 0;
+}
+
+.account-display-name {
+  margin: 0 0 2px;
+  color: var(--liturg-text-primary);
+}
+
+.account-email {
+  margin: 0;
+  font-size: 14px;
+  color: var(--liturg-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.account-meta-list {
+  margin: 16px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.account-meta-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: var(--liturg-radius-md);
+  background: var(--liturg-surface-mid);
+  border: 1px solid var(--liturg-border);
+}
+
+.account-meta-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--liturg-text-muted);
+}
+
+.account-meta-value {
+  margin: 0;
+  font-size: 14px;
+  color: var(--liturg-text-primary);
+}
+
+.account-actions-row {
+  margin-top: 20px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.account-mode-switch {
+  margin-bottom: 20px;
+}
+
+.account-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.account-form-title {
+  margin: 0 0 6px;
+  color: var(--liturg-text-primary);
+}
+
+.account-form-subtitle {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--liturg-text-secondary);
+}
+
+.account-primary-btn {
+  margin-top: 16px;
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: var(--liturg-radius-md);
+  border: 1px solid var(--liturg-primary);
+  background: var(--liturg-primary);
+  color: #FFFDF9;
+  font-weight: 600;
+}
+
+.account-primary-btn:disabled,
+.account-secondary-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.account-secondary-btn {
+  padding: 10px 18px;
+  border-radius: var(--liturg-radius-md);
+  border: 1px solid var(--liturg-border);
+  background: var(--liturg-surface-mid);
+  color: var(--liturg-primary);
+  font-weight: 600;
+}
+
+.account-offline-note {
+  margin: 16px 4px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--liturg-text-muted);
+  text-align: center;
+}

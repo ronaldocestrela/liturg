@@ -59,6 +59,10 @@ public static class PageMetadataResolver
       "liturgia" => ResolveLiturgy(segments),
       "tercos" => ResolveRosary(segments, mysterySetQuery),
       "oracoes" => ResolvePrayers(segments),
+      "conta" => CreateInternalMetadata(
+        $"{ProductMark.Name} — Conta",
+        "Acesse sua conta LITURG ou consulte seus dados para sincronizar orações favoritas, progresso dos terços e preferências de leitura.",
+        "/conta"),
       "preview" => CreateInternalMetadata(
         $"{ProductMark.Name} — Pré-visualização",
         "Amostra interna da biblioteca visual do LITURG.",

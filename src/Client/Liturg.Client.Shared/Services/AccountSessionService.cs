@@ -1,10 +1,11 @@
 using Liturg.Client.Shared.Abstractions;
 using Liturg.Client.Shared.ApiContracts;
+using Liturg.SharedKernel;
 
 namespace Liturg.Client.Shared.Services;
 
 /// <summary>
-/// Orquestra login, logout e restauração de sessão.
+/// Orquestra login, cadastro, logout e restauração de sessão de conta.
 /// </summary>
 public sealed class AccountSessionService(
   IAccountSessionStore store,
@@ -12,7 +13,7 @@ public sealed class AccountSessionService(
   AccountSyncService sync)
 {
   /// <summary>
-  /// Evento após alteração de sessão.
+  /// Evento disparado após alteração do estado de sessão.
   /// </summary>
   public event Action? Changed;
 
@@ -32,33 +33,70 @@ public sealed class AccountSessionService(
   public string? DisplayName => store.DisplayName;
 
   /// <summary>
-  /// Restaura sessão e sincroniza.
+  /// Restaura sessão salva localmente e sincroniza favoritos quando autenticado.
   /// </summary>
   public async Task InitializeAsync()
   {
     await store.LoadAsync();
     if (store.IsAuthenticated)
     {
-      await sync.TrySyncFavoritesAsync(CancellationToken.None);
+      try
+      {
+        await sync.TrySyncFavoritesAsync(CancellationToken.None);
+      }
+      catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+      {
+        // Em modo offline, mantém a sessão local sem interromper a inicialização da UI.
+      }
     }
 
     Changed?.Invoke();
   }
 
   /// <summary>
-  /// Cadastro.
+  /// Realiza cadastro de nova conta com e-mail, senha e nome de exibição.
   /// </summary>
-  public async Task<bool> RegisterAsync(string email, string password, string displayName, CancellationToken ct)
+  /// <param name="email">Endereço de e-mail da conta.</param>
+  /// <param name="password">Senha escolhida pelo usuário.</param>
+  /// <param name="displayName">Nome de exibição na conta.</param>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Um <see cref="Result"/> indicando sucesso ou falha previsível.</returns>
+  public async Task<Result> RegisterAsync(string email, string password, string displayName, CancellationToken ct)
   {
-    var session = await api.RegisterAsync(email, password, displayName, ct);
-    return await ApplySessionAsync(session, ct);
+    if (string.IsNullOrWhiteSpace(displayName)
+        || string.IsNullOrWhiteSpace(email)
+        || string.IsNullOrWhiteSpace(password))
+    {
+      return Result.Failure(new Error(
+        "account.validation",
+        "Preencha nome, e-mail e senha para criar sua conta.",
+        ErrorType.Validation));
+    }
+
+    var sessionResult = await api.RegisterAsync(email.Trim(), password, displayName.Trim(), ct);
+    return await ApplySessionAsync(sessionResult, ct);
   }
 
   /// <summary>
-  /// Entrada por senha.
+  /// Realiza entrada por e-mail e senha.
   /// </summary>
-  public async Task<bool> SignInAsync(string email, string password, CancellationToken ct) =>
-    await ApplySessionAsync(await api.SignInAsync(email, password, ct), ct);
+  /// <param name="email">Endereço de e-mail cadastrado.</param>
+  /// <param name="password">Senha da conta.</param>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Um <see cref="Result"/> indicando sucesso ou falha previsível.</returns>
+  public async Task<Result> SignInAsync(string email, string password, CancellationToken ct)
+  {
+    if (string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
+    {
+      return Result.Failure(new Error(
+        "account.validation",
+        "Informe seu e-mail e sua senha para entrar.",
+        ErrorType.Validation));
+    }
+
+    var sessionResult = await api.SignInAsync(email.Trim(), password, ct);
+    return await ApplySessionAsync(sessionResult, ct);
+  }
 
   /// <summary>
   /// Encerra sessão localmente.
@@ -69,20 +107,30 @@ public sealed class AccountSessionService(
     Changed?.Invoke();
   }
 
-  private async Task<bool> ApplySessionAsync(SessionJson? session, CancellationToken ct)
+  private async Task<Result> ApplySessionAsync(Result<SessionJson> sessionResult, CancellationToken ct)
   {
-    if (session is null)
+    if (sessionResult.IsFailure)
     {
-      return false;
+      return Result.Failure(sessionResult.Error);
     }
 
+    var session = sessionResult.Value;
     await store.SaveSessionAsync(
       session.AccessToken,
       session.RefreshToken,
       session.Email,
       session.DisplayName);
-    await sync.TrySyncFavoritesAsync(ct);
+
+    try
+    {
+      await sync.TrySyncFavoritesAsync(ct);
+    }
+    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+    {
+      // A sessão já foi autenticada; a sincronização de favoritos será retomada na próxima conexão.
+    }
+
     Changed?.Invoke();
-    return true;
+    return Result.Success();
   }
 }
