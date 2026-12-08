@@ -58,13 +58,13 @@ builder.Services.AddCors(options =>
 });
 
 var permitLimit = builder.Configuration.GetValue("RateLimiting:PermitLimit", 60);
+var assistantPermitLimit = builder.Configuration.GetValue("RateLimiting:AssistantPermitLimit", 15);
 builder.Services.AddRateLimiter(options =>
 {
   options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
   options.OnRejected = async (context, cancellationToken) =>
   {
     context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-    context.HttpContext.Response.ContentType = "application/problem+json";
     await context.HttpContext.Response.WriteAsJsonAsync(
       new
       {
@@ -74,7 +74,9 @@ builder.Services.AddRateLimiter(options =>
         code = "rate_limit.exceeded",
         errorType = nameof(Liturg.SharedKernel.ErrorType.RateLimit)
       },
-      cancellationToken);
+      options: null,
+      contentType: "application/problem+json",
+      cancellationToken: cancellationToken);
   };
 
   options.AddPolicy(
@@ -124,6 +126,26 @@ builder.Services.AddRateLimiter(options =>
         _ => new FixedWindowRateLimiterOptions
         {
           PermitLimit = 60,
+          Window = TimeSpan.FromMinutes(1),
+          QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+          QueueLimit = 0,
+          AutoReplenishment = true
+        });
+    });
+
+  options.AddPolicy(
+    "assistente",
+    httpContext =>
+    {
+      var userId = httpContext.User.FindFirst("sub")?.Value
+        ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+        ?? httpContext.Connection.RemoteIpAddress?.ToString()
+        ?? "desconhecido";
+      return RateLimitPartition.GetFixedWindowLimiter(
+        userId,
+        _ => new FixedWindowRateLimiterOptions
+        {
+          PermitLimit = assistantPermitLimit,
           Window = TimeSpan.FromMinutes(1),
           QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
           QueueLimit = 0,

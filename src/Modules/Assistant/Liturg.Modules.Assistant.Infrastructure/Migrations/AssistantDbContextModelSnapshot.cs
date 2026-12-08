@@ -24,6 +24,77 @@ namespace Liturg.Modules.Assistant.Infrastructure.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("Liturg.Modules.Assistant.Infrastructure.Persistence.ChatMessageEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CitationsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("TokensUsed")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId", "CreatedAtUtc")
+                        .HasDatabaseName("IX_chat_messages_session_created");
+
+                    b.HasIndex("UserId", "Role", "CreatedAtUtc")
+                        .HasDatabaseName("IX_chat_messages_user_role_created");
+
+                    b.ToTable("chat_messages", "assistant");
+                });
+
+            modelBuilder.Entity("Liturg.Modules.Assistant.Infrastructure.Persistence.ChatSessionEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("LastMessageAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "LastMessageAtUtc")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("IX_chat_sessions_user_last_message");
+
+                    b.ToTable("chat_sessions", "assistant");
+                });
+
             modelBuilder.Entity("Liturg.Modules.Assistant.Infrastructure.Persistence.KnowledgeChunkEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -133,6 +204,22 @@ namespace Liturg.Modules.Assistant.Infrastructure.Migrations
                         .HasDatabaseName("IX_KnowledgeChunks_BibleLookup");
 
                     b.ToTable("KnowledgeChunks", "assistant");
+                });
+
+            modelBuilder.Entity("Liturg.Modules.Assistant.Infrastructure.Persistence.ChatMessageEntity", b =>
+                {
+                    b.HasOne("Liturg.Modules.Assistant.Infrastructure.Persistence.ChatSessionEntity", "Session")
+                        .WithMany("Messages")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+                });
+
+            modelBuilder.Entity("Liturg.Modules.Assistant.Infrastructure.Persistence.ChatSessionEntity", b =>
+                {
+                    b.Navigation("Messages");
                 });
 #pragma warning restore 612, 618
         }

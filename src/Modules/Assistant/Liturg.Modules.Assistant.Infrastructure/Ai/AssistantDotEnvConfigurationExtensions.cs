@@ -12,10 +12,14 @@ public static class AssistantDotEnvConfigurationExtensions
     {
       ["ASSISTANT_AI_PROVIDER"] = "Assistant:Ai:Provider",
       ["ASSISTANT_AI_CHAT_MODEL"] = "Assistant:Ai:ChatModel",
+      ["ASSISTANT_AI_CHAT_BASE_URL"] = "Assistant:Ai:ChatBaseUrl",
+      ["ASSISTANT_AI_CHAT_API_KEY"] = "Assistant:Ai:ChatApiKey",
       ["ASSISTANT_AI_EMBEDDING_MODEL"] = "Assistant:Ai:EmbeddingModel",
       ["ASSISTANT_AI_EMBEDDING_BASE_URL"] = "Assistant:Ai:EmbeddingBaseUrl",
       ["ASSISTANT_AI_EMBEDDING_API_KEY"] = "Assistant:Ai:EmbeddingApiKey",
-      ["ASSISTANT_AI_MIN_SIMILARITY"] = "Assistant:Ai:MinimumSimilarityThreshold"
+      ["ASSISTANT_AI_MIN_SIMILARITY"] = "Assistant:Ai:MinimumSimilarityThreshold",
+      ["ASSISTANT_QUOTA_DAILY_MESSAGES"] = "Assistant:Ai:DailyMessageQuotaPerUser",
+      ["ASSISTANT_QUOTA_MONTHLY_TOKENS"] = "Assistant:Ai:MonthlyTokenQuotaPerUser"
     };
 
   /// <summary>

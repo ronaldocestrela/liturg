@@ -1,0 +1,412 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using Liturg.Modules.Assistant.Application.Knowledge;
+using Liturg.Modules.Assistant.Application.Options;
+using Liturg.Modules.Assistant.Domain.Chat;
+using Liturg.Modules.Subscriptions.Application.Contracts;
+using Liturg.SharedKernel;
+using Microsoft.Extensions.AI;
+using AiChatMessage = Microsoft.Extensions.AI.ChatMessage;
+using AiChatRole = Microsoft.Extensions.AI.ChatRole;
+
+namespace Liturg.Modules.Assistant.Application.Chat;
+
+/// <summary>
+/// Contexto validado antes da abertura do stream SSE (ADR-0035 e ADR-0038).
+/// </summary>
+/// <param name="Session">Sessão conversacional carregada e verificada para o assinante.</param>
+/// <param name="SanitizedQuestion">Pergunta sanitizada do assinante.</param>
+public sealed record PreparedAssistantReply(
+  ChatSession Session,
+  string SanitizedQuestion);
+
+/// <summary>
+/// Orquestrador RAG conversacional em duas fases (validação pré-stream + geração progressiva SSE), conforme ADRs 0032, 0034, 0035 e 0038.
+/// </summary>
+public sealed class StreamAssistantReplyQuery(
+  ISubscriptionAccessService subscriptionAccessService,
+  IChatSessionRepository sessionRepository,
+  SearchKnowledgeQuery searchKnowledgeQuery,
+  IChatClient chatClient,
+  AssistantAiOptions options,
+  TimeProvider timeProvider)
+{
+  /// <summary>
+  /// Fase 1 (pré-stream): valida assinatura ativa, sanitiza a pergunta, carrega a sessão e verifica cotas diária e mensal.
+  /// Falhas retornam <see cref="Result{T}"/> para tradução em <c>ProblemDetails</c> antes de abrir o stream HTTP.
+  /// </summary>
+  /// <param name="userId">Identificador do usuário autenticado.</param>
+  /// <param name="sessionId">Identificador da sessão conversacional.</param>
+  /// <param name="question">Pergunta enviada pelo assinante.</param>
+  /// <param name="cancellationToken">Token de cancelamento.</param>
+  /// <returns><see cref="Result{T}"/> com o contexto pronto para streaming ou erro previsível.</returns>
+  public async Task<Result<PreparedAssistantReply>> PrepareAsync(
+    Guid userId,
+    Guid sessionId,
+    string? question,
+    CancellationToken cancellationToken = default)
+  {
+    if (userId == Guid.Empty)
+    {
+      return Result.Failure<PreparedAssistantReply>(ChatErrors.InvalidUserId);
+    }
+
+    // 1. Validação de assinatura ativa (defesa em profundidade além da política HTTP).
+    var accessResult = await subscriptionAccessService.HasActiveSubscriptionAsync(userId, cancellationToken);
+    if (accessResult.IsFailure)
+    {
+      return Result.Failure<PreparedAssistantReply>(accessResult.Error);
+    }
+
+    if (!accessResult.Value.HasActiveAccess)
+    {
+      return Result.Failure<PreparedAssistantReply>(ChatErrors.InactiveSubscription);
+    }
+
+    // 2. Sanitização e validação de tamanho da pergunta.
+    var sanitizedResult = AssistantPromptBuilder.SanitizeAndValidateQuestion(question, options.MaxQuestionLength);
+    if (sanitizedResult.IsFailure)
+    {
+      return Result.Failure<PreparedAssistantReply>(sanitizedResult.Error);
+    }
+
+    if (sessionId == Guid.Empty)
+    {
+      return Result.Failure<PreparedAssistantReply>(ChatErrors.SessionNotFound);
+    }
+
+    // 3. Carregamento e validação de posse da sessão.
+    var sessionResult = await sessionRepository.GetByIdWithMessagesAsync(sessionId, userId, cancellationToken);
+    if (sessionResult.IsFailure)
+    {
+      return Result.Failure<PreparedAssistantReply>(sessionResult.Error);
+    }
+
+    if (sessionResult.Value is null || !sessionResult.Value.BelongsTo(userId))
+    {
+      return Result.Failure<PreparedAssistantReply>(ChatErrors.SessionNotFound);
+    }
+
+    // 4. Verificação de cotas diária (mensagens) e mensal (tokens) por assinante.
+    var nowUtc = timeProvider.GetUtcNow();
+    var dayStartUtc = new DateTimeOffset(nowUtc.Year, nowUtc.Month, nowUtc.Day, 0, 0, 0, TimeSpan.Zero);
+    var monthStartUtc = new DateTimeOffset(nowUtc.Year, nowUtc.Month, 1, 0, 0, 0, TimeSpan.Zero);
+
+    var usageResult = await sessionRepository.GetUsageSummaryAsync(userId, dayStartUtc, monthStartUtc, cancellationToken);
+    if (usageResult.IsFailure)
+    {
+      return Result.Failure<PreparedAssistantReply>(usageResult.Error);
+    }
+
+    if (options.DailyMessageQuotaPerUser > 0
+        && usageResult.Value.DailyMessageCount >= options.DailyMessageQuotaPerUser)
+    {
+      return Result.Failure<PreparedAssistantReply>(ChatErrors.DailyMessageQuotaExceeded);
+    }
+
+    if (options.MonthlyTokenQuotaPerUser > 0
+        && usageResult.Value.MonthlyTokensUsed >= options.MonthlyTokenQuotaPerUser)
+    {
+      return Result.Failure<PreparedAssistantReply>(ChatErrors.MonthlyTokenQuotaExceeded);
+    }
+
+    return Result.Success(new PreparedAssistantReply(sessionResult.Value, sanitizedResult.Value));
+  }
+
+  /// <summary>
+  /// Fase 2 (stream): executa reescrita opcional de consulta, busca híbrida, geração progressiva via <see cref="IChatClient"/>,
+  /// verificação de citações e persistência exclusiva de respostas concluídas.
+  /// </summary>
+  /// <param name="prepared">Contexto validado produzido por <see cref="PrepareAsync"/>.</param>
+  /// <param name="cancellationToken">Token de cancelamento propagado do <c>HttpContext.RequestAborted</c>.</param>
+  /// <returns>Sequência assíncrona de eventos SSE (<c>delta</c>, <c>citations</c>, <c>completed</c> ou <c>error</c>).</returns>
+  public async IAsyncEnumerable<AssistantStreamEvent> StreamAsync(
+    PreparedAssistantReply prepared,
+    [EnumeratorCancellation] CancellationToken cancellationToken = default)
+  {
+    ArgumentNullException.ThrowIfNull(prepared);
+
+    var session = prepared.Session;
+    var question = prepared.SanitizedQuestion;
+    var recentHistory = TakeRecentHistory(session.Messages, options.MaxHistoryMessages);
+
+    // 1. Reescrita/expansão de consulta quando há histórico recente de acompanhamento.
+    var effectiveSearchQuery = question;
+    if (options.EnableQueryRewrite && recentHistory.Count > 0)
+    {
+      effectiveSearchQuery = await TryRewriteQueryAsync(question, recentHistory, cancellationToken);
+    }
+
+    // 2. Busca híbrida (lookup exato por referência canônica + similaridade vetorial no SQL Server 2025).
+    var searchResult = await searchKnowledgeQuery.ExecuteAsync(
+      effectiveSearchQuery,
+      cancellationToken: cancellationToken);
+
+    if (searchResult.IsFailure)
+    {
+      yield return AssistantStreamEvent.FromError(searchResult.Error.Code, searchResult.Error.Message);
+      yield break;
+    }
+
+    var searchResponse = searchResult.Value;
+
+    // 3. Caminho fail-closed determinístico (ADR-0032 / ADR-0038): sem trechos confiáveis, abstém-se sem invocar LLM.
+    if (!searchResponse.HasSufficientGround)
+    {
+      var abstention = AssistantPromptBuilder.InsufficientGroundAbstentionMessage;
+      yield return AssistantStreamEvent.FromDelta(abstention);
+
+      var abstentionPersist = await PersistCompletedExchangeAsync(
+        session,
+        question,
+        abstention,
+        [],
+        tokensUsed: 0,
+        cancellationToken);
+
+      if (abstentionPersist.IsFailure)
+      {
+        yield return AssistantStreamEvent.FromError(abstentionPersist.Error.Code, abstentionPersist.Error.Message);
+        yield break;
+      }
+
+      yield return AssistantStreamEvent.FromCitations([]);
+      yield return AssistantStreamEvent.FromCompleted(
+        abstentionPersist.Value.Id,
+        0,
+        session.Title);
+      yield break;
+    }
+
+    // 4. Montagem do prompt doutrinário com grounding estrito e consumo em streaming do IChatClient.
+    var aiMessages = BuildAiMessages(question, recentHistory, searchResponse.Hits);
+    var chatOptions = new ChatOptions
+    {
+      ModelId = string.IsNullOrWhiteSpace(options.ChatModel) ? null : options.ChatModel.Trim(),
+      Temperature = options.ChatTemperature,
+      MaxOutputTokens = options.ChatMaxOutputTokens
+    };
+
+    var answerBuilder = new StringBuilder();
+    var reportedTokens = 0;
+    Error? streamError = null;
+
+    IAsyncEnumerator<ChatResponseUpdate>? enumerator = null;
+    try
+    {
+      enumerator = chatClient
+        .GetStreamingResponseAsync(aiMessages, chatOptions, cancellationToken)
+        .GetAsyncEnumerator(cancellationToken);
+
+      while (true)
+      {
+        bool hasNext;
+        try
+        {
+          hasNext = await enumerator.MoveNextAsync();
+        }
+        catch (OperationCanceledException)
+        {
+          // ADR-0035: cancelamento cooperativo interrompe imediatamente sem persistir resposta parcial.
+          yield break;
+        }
+        catch
+        {
+          streamError = ChatErrors.ChatProviderUnavailable;
+          break;
+        }
+
+        if (!hasNext)
+        {
+          break;
+        }
+
+        var update = enumerator.Current;
+        if (!string.IsNullOrEmpty(update.Text))
+        {
+          answerBuilder.Append(update.Text);
+          yield return AssistantStreamEvent.FromDelta(update.Text);
+        }
+
+        if (update.Contents is not null)
+        {
+          foreach (var content in update.Contents)
+          {
+            if (content is UsageContent usage && usage.Details?.TotalTokenCount is { } totalTokens)
+            {
+              reportedTokens = (int)Math.Clamp(totalTokens, 0, int.MaxValue);
+            }
+          }
+        }
+      }
+    }
+    finally
+    {
+      if (enumerator is not null)
+      {
+        await enumerator.DisposeAsync();
+      }
+    }
+
+    if (streamError is { } err)
+    {
+      yield return AssistantStreamEvent.FromError(err.Code, err.Message);
+      yield break;
+    }
+
+    if (cancellationToken.IsCancellationRequested)
+    {
+      yield break;
+    }
+
+    var finalAnswer = answerBuilder.ToString().Trim();
+    if (string.IsNullOrWhiteSpace(finalAnswer))
+    {
+      yield return AssistantStreamEvent.FromError(
+        ChatErrors.ChatProviderUnavailable.Code,
+        ChatErrors.ChatProviderUnavailable.Message);
+      yield break;
+    }
+
+    // 5. Extração de citações verificadas exclusivamente contra os trechos recuperados.
+    var verifiedCitations = SourceCitationExtractor.ExtractVerifiedCitations(finalAnswer, searchResponse.Hits);
+    var effectiveTokens = reportedTokens > 0
+      ? reportedTokens
+      : EstimateFallbackTokens(question, finalAnswer);
+
+    // 6. Persistência exclusiva de respostas concluídas.
+    var persistResult = await PersistCompletedExchangeAsync(
+      session,
+      question,
+      finalAnswer,
+      verifiedCitations,
+      effectiveTokens,
+      cancellationToken);
+
+    if (persistResult.IsFailure)
+    {
+      yield return AssistantStreamEvent.FromError(persistResult.Error.Code, persistResult.Error.Message);
+      yield break;
+    }
+
+    var citationDtos = verifiedCitations.Select(SourceCitationDto.FromDomain).ToArray();
+    yield return AssistantStreamEvent.FromCitations(citationDtos);
+    yield return AssistantStreamEvent.FromCompleted(
+      persistResult.Value.Id,
+      effectiveTokens,
+      session.Title);
+  }
+
+  private async Task<string> TryRewriteQueryAsync(
+    string question,
+    IReadOnlyList<Domain.Chat.ChatMessage> recentHistory,
+    CancellationToken cancellationToken)
+  {
+    try
+    {
+      var rewritePrompt = AssistantPromptBuilder.BuildQueryRewritePrompt(question, recentHistory);
+      var rewriteOptions = new ChatOptions
+      {
+        ModelId = string.IsNullOrWhiteSpace(options.ChatModel) ? null : options.ChatModel.Trim(),
+        Temperature = 0.0f,
+        MaxOutputTokens = 128
+      };
+
+      var response = await chatClient.GetResponseAsync(
+        [new AiChatMessage(AiChatRole.User, rewritePrompt)],
+        rewriteOptions,
+        cancellationToken);
+
+      var rewritten = response.Text?.Trim();
+      if (!string.IsNullOrWhiteSpace(rewritten) && rewritten.Length <= options.MaxQuestionLength)
+      {
+        return rewritten;
+      }
+    }
+    catch (OperationCanceledException)
+    {
+      throw;
+    }
+    catch
+    {
+      // Fallback seguro: se a reescrita falhar, prossegue com a pergunta original do usuário.
+    }
+
+    return question;
+  }
+
+  private async Task<Result<Domain.Chat.ChatMessage>> PersistCompletedExchangeAsync(
+    ChatSession session,
+    string question,
+    string finalAnswer,
+    IReadOnlyList<SourceCitation> citations,
+    int tokensUsed,
+    CancellationToken cancellationToken)
+  {
+    var exchangeResult = session.RecordCompletedExchange(
+      question,
+      finalAnswer,
+      citations,
+      tokensUsed,
+      timeProvider.GetUtcNow());
+
+    if (exchangeResult.IsFailure)
+    {
+      return Result.Failure<Domain.Chat.ChatMessage>(exchangeResult.Error);
+    }
+
+    var saveResult = await sessionRepository.AppendExchangeAsync(
+      session,
+      exchangeResult.Value.UserMessage,
+      exchangeResult.Value.AssistantMessage,
+      cancellationToken);
+
+    if (saveResult.IsFailure)
+    {
+      return Result.Failure<Domain.Chat.ChatMessage>(saveResult.Error);
+    }
+
+    return Result.Success(exchangeResult.Value.AssistantMessage);
+  }
+
+  private static IReadOnlyList<Domain.Chat.ChatMessage> TakeRecentHistory(
+    IReadOnlyList<Domain.Chat.ChatMessage> messages,
+    int maxHistoryMessages)
+  {
+    if (messages.Count == 0 || maxHistoryMessages <= 0)
+    {
+      return [];
+    }
+
+    return messages.Count <= maxHistoryMessages
+      ? messages
+      : messages.Skip(messages.Count - maxHistoryMessages).ToArray();
+  }
+
+  private static List<AiChatMessage> BuildAiMessages(
+    string question,
+    IReadOnlyList<Domain.Chat.ChatMessage> recentHistory,
+    IReadOnlyList<Domain.Knowledge.KnowledgeSearchHit> hits)
+  {
+    var result = new List<AiChatMessage>(recentHistory.Count + 2)
+    {
+      new(AiChatRole.System, AssistantPromptBuilder.BuildSystemPrompt())
+    };
+
+    foreach (var message in recentHistory)
+    {
+      var role = message.Role == ChatMessageRole.User ? AiChatRole.User : AiChatRole.Assistant;
+      result.Add(new AiChatMessage(role, message.Content));
+    }
+
+    result.Add(new AiChatMessage(AiChatRole.User, AssistantPromptBuilder.BuildGroundedUserPrompt(question, hits)));
+    return result;
+  }
+
+  private static int EstimateFallbackTokens(string question, string answer)
+  {
+    // Estimativa conservadora (~4 caracteres/token) usada apenas quando o provedor não informa UsageContent.
+    var totalChars = question.Length + answer.Length;
+    return Math.Max(1, (int)Math.Ceiling(totalChars / 4.0));
+  }
+}

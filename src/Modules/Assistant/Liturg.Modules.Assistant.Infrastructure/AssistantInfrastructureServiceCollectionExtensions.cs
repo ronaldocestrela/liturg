@@ -1,5 +1,7 @@
+using Liturg.Modules.Assistant.Application.Chat;
 using Liturg.Modules.Assistant.Application.Knowledge;
 using Liturg.Modules.Assistant.Application.Options;
+using Liturg.Modules.Assistant.Domain.Chat;
 using Liturg.Modules.Assistant.Domain.Knowledge;
 using Liturg.Modules.Assistant.Infrastructure.Ai;
 using Liturg.Modules.Assistant.Infrastructure.Persistence;
@@ -48,14 +50,28 @@ public static class AssistantInfrastructureServiceCollectionExtensions
       OpenAiCompatibleEmbeddingGenerator.HttpClientName,
       client => client.Timeout = TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 5, 120)));
 
+    services.AddHttpClient(
+      OpenAiCompatibleChatClient.HttpClientName,
+      client => client.Timeout = TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 15, 180)));
+
     services.TryAddSingleton<IEmbeddingGenerator<string, Embedding<float>>, OpenAiCompatibleEmbeddingGenerator>();
+    services.TryAddSingleton<IChatClient, OpenAiCompatibleChatClient>();
+
     services.AddScoped<IKnowledgeChunkRepository, SqlKnowledgeChunkRepository>();
     services.AddScoped<IKnowledgeSearchRepository, SqlKnowledgeSearchRepository>();
+    services.AddScoped<IChatSessionRepository, SqlChatSessionRepository>();
 
     services.AddScoped<ValidateKnowledgeCorpusQuery>();
     services.AddScoped<IngestKnowledgeCorpusCommand>();
     services.AddScoped<SearchKnowledgeQuery>();
     services.AddScoped<EvaluateKnowledgeRetrievalCommand>();
+
+    services.AddScoped<CreateChatSessionCommand>();
+    services.AddScoped<ListUserSessionsQuery>();
+    services.AddScoped<GetSessionMessagesQuery>();
+    services.AddScoped<DeleteChatSessionCommand>();
+    services.AddScoped<StreamAssistantReplyQuery>();
+    services.AddScoped<AskAssistantCommand>();
 
     return services;
   }

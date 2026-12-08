@@ -13,6 +13,16 @@ public sealed class AssistantDbContext(DbContextOptions<AssistantDbContext> opti
   /// </summary>
   public DbSet<KnowledgeChunkEntity> KnowledgeChunks => Set<KnowledgeChunkEntity>();
 
+  /// <summary>
+  /// Sessões conversacionais dos assinantes com o Assistente.
+  /// </summary>
+  public DbSet<ChatSessionEntity> ChatSessions => Set<ChatSessionEntity>();
+
+  /// <summary>
+  /// Mensagens individuais e citações persistidas nas sessões do Assistente.
+  /// </summary>
+  public DbSet<ChatMessageEntity> ChatMessages => Set<ChatMessageEntity>();
+
   /// <inheritdoc />
   protected override void OnModelCreating(ModelBuilder modelBuilder)
   {

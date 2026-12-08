@@ -56,8 +56,55 @@ public sealed class AssistantAiOptions
   public int IngestionBatchSize { get; init; } = 32;
 
   /// <summary>
-  /// Tempo máximo em segundos para chamadas HTTP ao provedor externo de embeddings.
+  /// Tempo máximo em segundos para chamadas HTTP ao provedor externo de embeddings e chat.
   /// </summary>
   public int HttpTimeoutSeconds { get; init; } = 30;
+
+  /// <summary>
+  /// URL base opcional para endpoints compatíveis com <c>/v1/chat/completions</c>.
+  /// Quando vazia, utiliza <see cref="EmbeddingBaseUrl"/> como fallback quando configurado.
+  /// </summary>
+  public string ChatBaseUrl { get; init; } = string.Empty;
+
+  /// <summary>
+  /// Chave de API opcional para o provedor de geração de chat.
+  /// Quando vazia, utiliza <see cref="EmbeddingApiKey"/> como fallback quando configurado.
+  /// </summary>
+  public string ChatApiKey { get; init; } = string.Empty;
+
+  /// <summary>
+  /// Temperatura aplicada à geração de respostas (valor baixo favorece fidelidade doutrinária).
+  /// </summary>
+  public float ChatTemperature { get; init; } = 0.2f;
+
+  /// <summary>
+  /// Limite máximo de tokens de saída gerados por resposta do Assistente.
+  /// </summary>
+  public int ChatMaxOutputTokens { get; init; } = 1024;
+
+  /// <summary>
+  /// Comprimento máximo em caracteres permitido para a pergunta enviada pelo assinante.
+  /// </summary>
+  public int MaxQuestionLength { get; init; } = 2000;
+
+  /// <summary>
+  /// Quantidade máxima de mensagens recentes da sessão consideradas na reescrita de consulta e no contexto conversacional.
+  /// </summary>
+  public int MaxHistoryMessages { get; init; } = 6;
+
+  /// <summary>
+  /// Habilita a reescrita/expansão automática de perguntas de acompanhamento quando houver histórico na sessão.
+  /// </summary>
+  public bool EnableQueryRewrite { get; init; } = true;
+
+  /// <summary>
+  /// Cota diária máxima de perguntas concluídas por assinante (ADR-0038).
+  /// </summary>
+  public int DailyMessageQuotaPerUser { get; init; } = 50;
+
+  /// <summary>
+  /// Cota mensal máxima de tokens consumidos por assinante (ADR-0038).
+  /// </summary>
+  public long MonthlyTokenQuotaPerUser { get; init; } = 200_000;
 }
 
