@@ -8,6 +8,8 @@
 @inject IHapticFeedbackService Haptics
 @inject AccountSessionService AccountSession
 @inject AccountSyncService AccountSync
+@inject SubscriptionStateService SubscriptionState
+@inject IAdSuppressionService AdSuppression
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @implements IDisposable
@@ -58,6 +60,8 @@
 
   private string CookieSummary => _cookieChoice switch
   {
+    "analytics" when SubscriptionState.HasActiveAccess =>
+      "Análise permitida neste navegador. Anúncios ocultos pela sua assinatura ativa.",
     "analytics" => "Análise e anúncios permitidos neste navegador.",
     "necessary" => "Apenas os cookies necessários. Análise e anúncios estão desligados.",
     _ => string.Empty
@@ -88,6 +92,7 @@
     SettingsPanel.Changed += OnSettingsChanged;
     AchievementCelebration.Changed += OnAchievementCelebrationChanged;
     AccountSession.Changed += OnAccountSessionChanged;
+    SubscriptionState.Changed += OnSubscriptionStateChanged;
     Navigation.LocationChanged += OnLocationChanged;
   }
 
@@ -98,6 +103,7 @@
     {
       await RefreshCookieChoiceAsync();
       await SyncPageMetadataAsync();
+      await SyncSubscriptionAndAdsAsync();
     }
   }
 
@@ -220,7 +226,27 @@
     StateHasChanged();
   }
 
-  private void OnAccountSessionChanged() => InvokeAsync(StateHasChanged);
+  private void OnAccountSessionChanged() => InvokeAsync(async () =>
+  {
+    await SyncSubscriptionAndAdsAsync();
+    StateHasChanged();
+  });
+
+  private void OnSubscriptionStateChanged() => InvokeAsync(async () =>
+  {
+    await AdSuppression.SetAdsSuppressedAsync(SubscriptionState.HasActiveAccess);
+    StateHasChanged();
+  });
+
+  private async Task SyncSubscriptionAndAdsAsync()
+  {
+    if (AccountSession.IsAuthenticated && !SubscriptionState.IsLoaded)
+    {
+      await SubscriptionState.RefreshAsync(CancellationToken.None);
+    }
+
+    await AdSuppression.SetAdsSuppressedAsync(AccountSession.IsAuthenticated && SubscriptionState.HasActiveAccess);
+  }
 
   /// <inheritdoc />
   public void Dispose()
@@ -228,6 +254,7 @@
     SettingsPanel.Changed -= OnSettingsChanged;
     AchievementCelebration.Changed -= OnAchievementCelebrationChanged;
     AccountSession.Changed -= OnAccountSessionChanged;
+    SubscriptionState.Changed -= OnSubscriptionStateChanged;
     Navigation.LocationChanged -= OnLocationChanged;
   }
 }

@@ -32,6 +32,14 @@ public static class ChatErrors
     ErrorType.Validation);
 
   /// <summary>
+  /// Tentativa explícita de alterar instruções internas ou contornar o escopo doutrinário do Assistente (ADR-0040).
+  /// </summary>
+  public static readonly Error PromptInjectionDetected = new(
+    "assistant.chat.prompt_injection_detected",
+    "Sua mensagem contém instruções que fogem ao escopo do Assistente Bíblico e Catequético. Reformule a pergunta sobre a Bíblia Católica ou o Catecismo da Igreja Católica.",
+    ErrorType.Validation);
+
+  /// <summary>
   /// Título de sessão inválido ou acima do tamanho permitido.
   /// </summary>
   public static readonly Error InvalidSessionTitle = new(

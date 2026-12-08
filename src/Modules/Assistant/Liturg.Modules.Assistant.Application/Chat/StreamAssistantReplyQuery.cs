@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using Liturg.Modules.Assistant.Application.Knowledge;
+using Liturg.Modules.Assistant.Application.Observability;
 using Liturg.Modules.Assistant.Application.Options;
 using Liturg.Modules.Assistant.Domain.Chat;
 using Liturg.Modules.Subscriptions.Application.Contracts;
@@ -12,16 +13,21 @@ using AiChatRole = Microsoft.Extensions.AI.ChatRole;
 namespace Liturg.Modules.Assistant.Application.Chat;
 
 /// <summary>
-/// Contexto validado antes da abertura do stream SSE (ADR-0035 e ADR-0038).
+/// Contexto validado antes da abertura do stream SSE (ADR-0035, ADR-0038 e ADR-0040).
 /// </summary>
 /// <param name="Session">Sessão conversacional carregada e verificada para o assinante.</param>
 /// <param name="SanitizedQuestion">Pergunta sanitizada do assinante.</param>
+/// <param name="DailyMessagesBeforeRequest">Contagem diária de mensagens concluídas antes desta requisição.</param>
+/// <param name="MonthlyTokensBeforeRequest">Total mensal de tokens consumidos antes desta requisição.</param>
 public sealed record PreparedAssistantReply(
   ChatSession Session,
-  string SanitizedQuestion);
+  string SanitizedQuestion,
+  int DailyMessagesBeforeRequest = 0,
+  long MonthlyTokensBeforeRequest = 0);
 
 /// <summary>
-/// Orquestrador RAG conversacional em duas fases (validação pré-stream + geração progressiva SSE), conforme ADRs 0032, 0034, 0035 e 0038.
+/// Orquestrador RAG conversacional em duas fases (validação pré-stream + geração progressiva SSE),
+/// com guarda-corpos contra prompt injection, telemetria nativa e controle de custos (ADRs 0032, 0034, 0035, 0038 e 0040).
 /// </summary>
 public sealed class StreamAssistantReplyQuery(
   ISubscriptionAccessService subscriptionAccessService,
@@ -29,10 +35,14 @@ public sealed class StreamAssistantReplyQuery(
   SearchKnowledgeQuery searchKnowledgeQuery,
   IChatClient chatClient,
   AssistantAiOptions options,
-  TimeProvider timeProvider)
+  TimeProvider timeProvider,
+  AssistantTelemetry? telemetry = null,
+  IAssistantObservabilityLogger? observabilityLogger = null)
 {
+  private readonly IAssistantObservabilityLogger _logger = observabilityLogger ?? NullAssistantObservabilityLogger.Instance;
+
   /// <summary>
-  /// Fase 1 (pré-stream): valida assinatura ativa, sanitiza a pergunta, carrega a sessão e verifica cotas diária e mensal.
+  /// Fase 1 (pré-stream): valida assinatura ativa, sanitiza a pergunta, avalia prompt injection, carrega a sessão e verifica cotas diária e mensal.
   /// Falhas retornam <see cref="Result{T}"/> para tradução em <c>ProblemDetails</c> antes de abrir o stream HTTP.
   /// </summary>
   /// <param name="userId">Identificador do usuário autenticado.</param>
@@ -60,6 +70,7 @@ public sealed class StreamAssistantReplyQuery(
 
     if (!accessResult.Value.HasActiveAccess)
     {
+      telemetry?.RecordRequest("rejected_subscription");
       return Result.Failure<PreparedAssistantReply>(ChatErrors.InactiveSubscription);
     }
 
@@ -70,12 +81,25 @@ public sealed class StreamAssistantReplyQuery(
       return Result.Failure<PreparedAssistantReply>(sanitizedResult.Error);
     }
 
+    // 3. Guarda determinística contra prompt injection antes de qualquer consumo de embeddings/LLM (ADR-0040).
+    if (options.EnablePromptInjectionGuard)
+    {
+      var injectionResult = PromptInjectionGuard.Evaluate(sanitizedResult.Value);
+      if (injectionResult.IsFailure)
+      {
+        telemetry?.RecordGuardrailBlocked("prompt_injection");
+        telemetry?.RecordRequest("rejected_injection");
+        _logger.LogGuardrailBlocked(userId, sessionId, "prompt_injection");
+        return Result.Failure<PreparedAssistantReply>(injectionResult.Error);
+      }
+    }
+
     if (sessionId == Guid.Empty)
     {
       return Result.Failure<PreparedAssistantReply>(ChatErrors.SessionNotFound);
     }
 
-    // 3. Carregamento e validação de posse da sessão.
+    // 4. Carregamento e validação de posse da sessão.
     var sessionResult = await sessionRepository.GetByIdWithMessagesAsync(sessionId, userId, cancellationToken);
     if (sessionResult.IsFailure)
     {
@@ -87,7 +111,7 @@ public sealed class StreamAssistantReplyQuery(
       return Result.Failure<PreparedAssistantReply>(ChatErrors.SessionNotFound);
     }
 
-    // 4. Verificação de cotas diária (mensagens) e mensal (tokens) por assinante.
+    // 5. Verificação de cotas diária (mensagens) e mensal (tokens) por assinante.
     var nowUtc = timeProvider.GetUtcNow();
     var dayStartUtc = new DateTimeOffset(nowUtc.Year, nowUtc.Month, nowUtc.Day, 0, 0, 0, TimeSpan.Zero);
     var monthStartUtc = new DateTimeOffset(nowUtc.Year, nowUtc.Month, 1, 0, 0, 0, TimeSpan.Zero);
@@ -101,21 +125,28 @@ public sealed class StreamAssistantReplyQuery(
     if (options.DailyMessageQuotaPerUser > 0
         && usageResult.Value.DailyMessageCount >= options.DailyMessageQuotaPerUser)
     {
+      telemetry?.RecordRequest("rejected_quota");
       return Result.Failure<PreparedAssistantReply>(ChatErrors.DailyMessageQuotaExceeded);
     }
 
     if (options.MonthlyTokenQuotaPerUser > 0
         && usageResult.Value.MonthlyTokensUsed >= options.MonthlyTokenQuotaPerUser)
     {
+      telemetry?.RecordRequest("rejected_quota");
       return Result.Failure<PreparedAssistantReply>(ChatErrors.MonthlyTokenQuotaExceeded);
     }
 
-    return Result.Success(new PreparedAssistantReply(sessionResult.Value, sanitizedResult.Value));
+    return Result.Success(
+      new PreparedAssistantReply(
+        sessionResult.Value,
+        sanitizedResult.Value,
+        usageResult.Value.DailyMessageCount,
+        usageResult.Value.MonthlyTokensUsed));
   }
 
   /// <summary>
   /// Fase 2 (stream): executa reescrita opcional de consulta, busca híbrida, geração progressiva via <see cref="IChatClient"/>,
-  /// verificação de citações e persistência exclusiva de respostas concluídas.
+  /// verificação de citações, telemetria de latência/custos e persistência exclusiva de respostas concluídas.
   /// </summary>
   /// <param name="prepared">Contexto validado produzido por <see cref="PrepareAsync"/>.</param>
   /// <param name="cancellationToken">Token de cancelamento propagado do <c>HttpContext.RequestAborted</c>.</param>
@@ -126,6 +157,7 @@ public sealed class StreamAssistantReplyQuery(
   {
     ArgumentNullException.ThrowIfNull(prepared);
 
+    var streamStartedAt = timeProvider.GetTimestamp();
     var session = prepared.Session;
     var question = prepared.SanitizedQuestion;
     var recentHistory = TakeRecentHistory(session.Messages, options.MaxHistoryMessages);
@@ -138,17 +170,25 @@ public sealed class StreamAssistantReplyQuery(
     }
 
     // 2. Busca híbrida (lookup exato por referência canônica + similaridade vetorial no SQL Server 2025).
+    var retrievalStartedAt = timeProvider.GetTimestamp();
     var searchResult = await searchKnowledgeQuery.ExecuteAsync(
       effectiveSearchQuery,
       cancellationToken: cancellationToken);
+    var retrievalMs = timeProvider.GetElapsedTime(retrievalStartedAt).TotalMilliseconds;
 
     if (searchResult.IsFailure)
     {
+      telemetry?.RecordRetrievalDuration(retrievalMs, 0);
+      telemetry?.RecordRequest("provider_error");
+      telemetry?.RecordStreamDuration(timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds, "provider_error");
+      _logger.LogProviderFailure(session.UserId, session.Id, "retrieval", searchResult.Error.Code);
+
       yield return AssistantStreamEvent.FromError(searchResult.Error.Code, searchResult.Error.Message);
       yield break;
     }
 
     var searchResponse = searchResult.Value;
+    telemetry?.RecordRetrievalDuration(retrievalMs, searchResponse.Hits.Count);
 
     // 3. Caminho fail-closed determinístico (ADR-0032 / ADR-0038): sem trechos confiáveis, abstém-se sem invocar LLM.
     if (!searchResponse.HasSufficientGround)
@@ -166,9 +206,26 @@ public sealed class StreamAssistantReplyQuery(
 
       if (abstentionPersist.IsFailure)
       {
+        telemetry?.RecordRequest("provider_error");
         yield return AssistantStreamEvent.FromError(abstentionPersist.Error.Code, abstentionPersist.Error.Message);
         yield break;
       }
+
+      var totalMsAbstention = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
+      telemetry?.RecordRequest("abstention");
+      telemetry?.RecordStreamDuration(totalMsAbstention, "abstention");
+      _logger.LogRequestCompleted(
+        session.UserId,
+        session.Id,
+        "abstention",
+        retrievalMs,
+        ttftMs: null,
+        totalMsAbstention,
+        hitsCount: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+        estimatedCostUsd: 0m);
 
       yield return AssistantStreamEvent.FromCitations([]);
       yield return AssistantStreamEvent.FromCompleted(
@@ -188,8 +245,12 @@ public sealed class StreamAssistantReplyQuery(
     };
 
     var answerBuilder = new StringBuilder();
-    var reportedTokens = 0;
+    var reportedInputTokens = 0;
+    var reportedOutputTokens = 0;
+    var reportedTotalTokens = 0;
+    double? ttftMs = null;
     Error? streamError = null;
+    var generationStartedAt = timeProvider.GetTimestamp();
 
     IAsyncEnumerator<ChatResponseUpdate>? enumerator = null;
     try
@@ -205,13 +266,21 @@ public sealed class StreamAssistantReplyQuery(
         {
           hasNext = await enumerator.MoveNextAsync();
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
           // ADR-0035: cancelamento cooperativo interrompe imediatamente sem persistir resposta parcial.
+          telemetry?.RecordRequest("cancelled");
+          telemetry?.RecordStreamDuration(timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds, "cancelled");
           yield break;
+        }
+        catch (InvalidOperationException)
+        {
+          streamError = ChatErrors.ChatProviderNotConfigured;
+          break;
         }
         catch
         {
+          // Timeout HTTP ou indisponibilidade externa: fallback amigável sem vazar detalhes internos.
           streamError = ChatErrors.ChatProviderUnavailable;
           break;
         }
@@ -224,6 +293,12 @@ public sealed class StreamAssistantReplyQuery(
         var update = enumerator.Current;
         if (!string.IsNullOrEmpty(update.Text))
         {
+          if (!ttftMs.HasValue)
+          {
+            ttftMs = timeProvider.GetElapsedTime(generationStartedAt).TotalMilliseconds;
+            telemetry?.RecordTtft(ttftMs.Value);
+          }
+
           answerBuilder.Append(update.Text);
           yield return AssistantStreamEvent.FromDelta(update.Text);
         }
@@ -232,9 +307,22 @@ public sealed class StreamAssistantReplyQuery(
         {
           foreach (var content in update.Contents)
           {
-            if (content is UsageContent usage && usage.Details?.TotalTokenCount is { } totalTokens)
+            if (content is UsageContent usage && usage.Details is { } details)
             {
-              reportedTokens = (int)Math.Clamp(totalTokens, 0, int.MaxValue);
+              if (details.InputTokenCount is { } inputTokens)
+              {
+                reportedInputTokens = (int)Math.Clamp(inputTokens, 0, int.MaxValue);
+              }
+
+              if (details.OutputTokenCount is { } outputTokens)
+              {
+                reportedOutputTokens = (int)Math.Clamp(outputTokens, 0, int.MaxValue);
+              }
+
+              if (details.TotalTokenCount is { } totalTokens)
+              {
+                reportedTotalTokens = (int)Math.Clamp(totalTokens, 0, int.MaxValue);
+              }
             }
           }
         }
@@ -250,18 +338,28 @@ public sealed class StreamAssistantReplyQuery(
 
     if (streamError is { } err)
     {
+      telemetry?.RecordRequest("provider_error");
+      telemetry?.RecordStreamDuration(timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds, "provider_error");
+      _logger.LogProviderFailure(session.UserId, session.Id, "chat", err.Code);
+
       yield return AssistantStreamEvent.FromError(err.Code, err.Message);
       yield break;
     }
 
     if (cancellationToken.IsCancellationRequested)
     {
+      telemetry?.RecordRequest("cancelled");
+      telemetry?.RecordStreamDuration(timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds, "cancelled");
       yield break;
     }
 
     var finalAnswer = answerBuilder.ToString().Trim();
     if (string.IsNullOrWhiteSpace(finalAnswer))
     {
+      telemetry?.RecordRequest("provider_error");
+      telemetry?.RecordStreamDuration(timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds, "provider_error");
+      _logger.LogProviderFailure(session.UserId, session.Id, "chat", ChatErrors.ChatProviderUnavailable.Code);
+
       yield return AssistantStreamEvent.FromError(
         ChatErrors.ChatProviderUnavailable.Code,
         ChatErrors.ChatProviderUnavailable.Message);
@@ -270,9 +368,16 @@ public sealed class StreamAssistantReplyQuery(
 
     // 5. Extração de citações verificadas exclusivamente contra os trechos recuperados.
     var verifiedCitations = SourceCitationExtractor.ExtractVerifiedCitations(finalAnswer, searchResponse.Hits);
-    var effectiveTokens = reportedTokens > 0
-      ? reportedTokens
-      : EstimateFallbackTokens(question, finalAnswer);
+
+    var effectiveInputTokens = reportedInputTokens > 0
+      ? reportedInputTokens
+      : EstimateFallbackTokens(question);
+    var effectiveOutputTokens = reportedOutputTokens > 0
+      ? reportedOutputTokens
+      : EstimateFallbackTokens(finalAnswer);
+    var effectiveTotalTokens = reportedTotalTokens > 0
+      ? reportedTotalTokens
+      : effectiveInputTokens + effectiveOutputTokens;
 
     // 6. Persistência exclusiva de respostas concluídas.
     var persistResult = await PersistCompletedExchangeAsync(
@@ -280,20 +385,66 @@ public sealed class StreamAssistantReplyQuery(
       question,
       finalAnswer,
       verifiedCitations,
-      effectiveTokens,
+      effectiveTotalTokens,
       cancellationToken);
 
     if (persistResult.IsFailure)
     {
+      telemetry?.RecordRequest("provider_error");
+      _logger.LogProviderFailure(session.UserId, session.Id, "persistence", persistResult.Error.Code);
+
       yield return AssistantStreamEvent.FromError(persistResult.Error.Code, persistResult.Error.Message);
       yield break;
+    }
+
+    // 7. Observabilidade: custo estimado, métricas e alertas de consumo anômalo (ADR-0040).
+    var estimatedCostUsd = AssistantCostEstimator.EstimateUsd(
+      effectiveInputTokens,
+      effectiveOutputTokens,
+      options.InputCostPerMillionTokensUsd,
+      options.OutputCostPerMillionTokensUsd);
+
+    var totalMs = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
+    telemetry?.RecordTokensAndCost(effectiveInputTokens, effectiveOutputTokens, estimatedCostUsd);
+    telemetry?.RecordRequest("completed");
+    telemetry?.RecordStreamDuration(totalMs, "completed");
+
+    _logger.LogRequestCompleted(
+      session.UserId,
+      session.Id,
+      "completed",
+      retrievalMs,
+      ttftMs,
+      totalMs,
+      searchResponse.Hits.Count,
+      effectiveInputTokens,
+      effectiveOutputTokens,
+      effectiveTotalTokens,
+      estimatedCostUsd);
+
+    var dailyAfter = prepared.DailyMessagesBeforeRequest + 1;
+    var monthlyAfter = prepared.MonthlyTokensBeforeRequest + effectiveTotalTokens;
+    var anomalies = AssistantCostEstimator.EvaluateAnomalies(
+      dailyAfter,
+      options.DailyMessageQuotaPerUser,
+      options.AnomalyDailyMessageWarningRatio,
+      monthlyAfter,
+      options.MonthlyTokenQuotaPerUser,
+      options.AnomalyMonthlyTokenWarningRatio,
+      estimatedCostUsd,
+      options.AnomalyEstimatedRequestCostUsdThreshold);
+
+    foreach (var anomaly in anomalies)
+    {
+      telemetry?.RecordAnomaly(anomaly);
+      _logger.LogAnomalyDetected(session.UserId, session.Id, anomaly, dailyAfter, monthlyAfter, estimatedCostUsd);
     }
 
     var citationDtos = verifiedCitations.Select(SourceCitationDto.FromDomain).ToArray();
     yield return AssistantStreamEvent.FromCitations(citationDtos);
     yield return AssistantStreamEvent.FromCompleted(
       persistResult.Value.Id,
-      effectiveTokens,
+      effectiveTotalTokens,
       session.Title);
   }
 
@@ -323,13 +474,13 @@ public sealed class StreamAssistantReplyQuery(
         return rewritten;
       }
     }
-    catch (OperationCanceledException)
+    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
     {
       throw;
     }
     catch
     {
-      // Fallback seguro: se a reescrita falhar, prossegue com a pergunta original do usuário.
+      // Fallback seguro: se a reescrita falhar ou expirar, prossegue com a pergunta original do usuário.
     }
 
     return question;
@@ -396,17 +547,16 @@ public sealed class StreamAssistantReplyQuery(
     foreach (var message in recentHistory)
     {
       var role = message.Role == ChatMessageRole.User ? AiChatRole.User : AiChatRole.Assistant;
-      result.Add(new AiChatMessage(role, message.Content));
+      result.Add(new AiChatMessage(role, PromptInjectionGuard.NeutralizeDelimiters(message.Content)));
     }
 
     result.Add(new AiChatMessage(AiChatRole.User, AssistantPromptBuilder.BuildGroundedUserPrompt(question, hits)));
     return result;
   }
 
-  private static int EstimateFallbackTokens(string question, string answer)
+  private static int EstimateFallbackTokens(string text)
   {
     // Estimativa conservadora (~4 caracteres/token) usada apenas quando o provedor não informa UsageContent.
-    var totalChars = question.Length + answer.Length;
-    return Math.Max(1, (int)Math.Ceiling(totalChars / 4.0));
+    return Math.Max(1, (int)Math.Ceiling(text.Length / 4.0));
   }
 }

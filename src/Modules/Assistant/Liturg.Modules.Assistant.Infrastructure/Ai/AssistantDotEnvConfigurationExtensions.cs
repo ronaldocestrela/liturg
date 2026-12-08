@@ -19,7 +19,12 @@ public static class AssistantDotEnvConfigurationExtensions
       ["ASSISTANT_AI_EMBEDDING_API_KEY"] = "Assistant:Ai:EmbeddingApiKey",
       ["ASSISTANT_AI_MIN_SIMILARITY"] = "Assistant:Ai:MinimumSimilarityThreshold",
       ["ASSISTANT_QUOTA_DAILY_MESSAGES"] = "Assistant:Ai:DailyMessageQuotaPerUser",
-      ["ASSISTANT_QUOTA_MONTHLY_TOKENS"] = "Assistant:Ai:MonthlyTokenQuotaPerUser"
+      ["ASSISTANT_QUOTA_MONTHLY_TOKENS"] = "Assistant:Ai:MonthlyTokenQuotaPerUser",
+      ["ASSISTANT_COST_INPUT_PER_1M_USD"] = "Assistant:Ai:InputCostPerMillionTokensUsd",
+      ["ASSISTANT_COST_OUTPUT_PER_1M_USD"] = "Assistant:Ai:OutputCostPerMillionTokensUsd",
+      ["ASSISTANT_ANOMALY_DAILY_RATIO"] = "Assistant:Ai:AnomalyDailyMessageWarningRatio",
+      ["ASSISTANT_ANOMALY_MONTHLY_RATIO"] = "Assistant:Ai:AnomalyMonthlyTokenWarningRatio",
+      ["ASSISTANT_ANOMALY_REQUEST_COST_USD"] = "Assistant:Ai:AnomalyEstimatedRequestCostUsdThreshold"
     };
 
   /// <summary>

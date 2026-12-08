@@ -105,7 +105,7 @@ public static class AssistantPromptBuilder
     sb.AppendLine("</FONTES_OFICIAIS>");
     sb.AppendLine();
     sb.AppendLine("<PERGUNTA_USUARIO>");
-    sb.AppendLine(question);
+    sb.AppendLine(PromptInjectionGuard.NeutralizeDelimiters(question));
     sb.AppendLine("</PERGUNTA_USUARIO>");
     return sb.ToString();
   }
@@ -126,21 +126,24 @@ public static class AssistantPromptBuilder
     sb.AppendLine("Reescreva a pergunta de acompanhamento abaixo em uma única consulta autossuficiente em Português do Brasil para busca na Bíblia Católica e no Catecismo da Igreja Católica.");
     sb.AppendLine("Preserve referências explícitas (como CIC ou livros bíblicos), não responda à pergunta e retorne apenas a consulta reescrita.");
     sb.AppendLine();
-    sb.AppendLine("Histórico recente:");
+    sb.AppendLine("<HISTORICO_RECENTE>");
     foreach (var message in recentHistory)
     {
       var label = message.Role == ChatMessageRole.User ? "Usuário" : "Assistente";
-      var snippet = message.Content.Length <= 300
-        ? message.Content
-        : $"{message.Content[..297].TrimEnd()}...";
+      var safeContent = PromptInjectionGuard.NeutralizeDelimiters(message.Content);
+      var snippet = safeContent.Length <= 300
+        ? safeContent
+        : $"{safeContent[..297].TrimEnd()}...";
       sb.Append(label);
       sb.Append(": ");
       sb.AppendLine(snippet);
     }
 
+    sb.AppendLine("</HISTORICO_RECENTE>");
     sb.AppendLine();
-    sb.Append("Pergunta atual: ");
-    sb.AppendLine(followUpQuestion);
+    sb.AppendLine("<PERGUNTA_ATUAL>");
+    sb.AppendLine(PromptInjectionGuard.NeutralizeDelimiters(followUpQuestion));
+    sb.AppendLine("</PERGUNTA_ATUAL>");
     return sb.ToString();
   }
 }

@@ -48,6 +48,7 @@ builder.Services.AddScoped(sp =>
 });
 builder.Services.AddSingleton<IAssistantStreamRequestConfigurator, WebAssistantStreamRequestConfigurator>();
 builder.Services.AddScoped<ISubscriptionPurchaseClient, WebSubscriptionPurchaseClient>();
+builder.Services.AddScoped<IAdSuppressionService, WebAdSuppressionService>();
 builder.Services.AddScoped<SubscriptionsApiClient>();
 builder.Services.AddScoped<SubscriptionStateService>();
 builder.Services.AddScoped<AssistantApiClient>();

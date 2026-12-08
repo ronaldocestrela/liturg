@@ -22,6 +22,7 @@
   }
 
   function loadAdSense() {
+    if (window.liturgAds && window.liturgAds.isSuppressed()) return;
     if (window.__liturgAdSense) return;
     window.__liturgAdSense = true;
     var script = document.createElement("script");

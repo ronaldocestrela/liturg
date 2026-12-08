@@ -106,5 +106,35 @@ public sealed class AssistantAiOptions
   /// Cota mensal máxima de tokens consumidos por assinante (ADR-0038).
   /// </summary>
   public long MonthlyTokenQuotaPerUser { get; init; } = 200_000;
+
+  /// <summary>
+  /// Habilita a guarda determinística pré-stream contra tentativas explícitas de prompt injection (ADR-0040).
+  /// </summary>
+  public bool EnablePromptInjectionGuard { get; init; } = true;
+
+  /// <summary>
+  /// Tarifa estimada em USD por 1 milhão de tokens de entrada para cálculo de observabilidade de custos (ADR-0040).
+  /// </summary>
+  public decimal InputCostPerMillionTokensUsd { get; init; } = 0m;
+
+  /// <summary>
+  /// Tarifa estimada em USD por 1 milhão de tokens de saída para cálculo de observabilidade de custos (ADR-0040).
+  /// </summary>
+  public decimal OutputCostPerMillionTokensUsd { get; init; } = 0m;
+
+  /// <summary>
+  /// Fração da cota diária de mensagens (0 a 1) a partir da qual um alerta de consumo elevado é emitido.
+  /// </summary>
+  public double AnomalyDailyMessageWarningRatio { get; init; } = 0.80;
+
+  /// <summary>
+  /// Fração da cota mensal de tokens (0 a 1) a partir da qual um alerta de consumo elevado é emitido.
+  /// </summary>
+  public double AnomalyMonthlyTokenWarningRatio { get; init; } = 0.80;
+
+  /// <summary>
+  /// Limiar de custo estimado em USD por requisição acima do qual um alerta de anomalia é emitido.
+  /// </summary>
+  public decimal AnomalyEstimatedRequestCostUsdThreshold { get; init; } = 0.05m;
 }
 

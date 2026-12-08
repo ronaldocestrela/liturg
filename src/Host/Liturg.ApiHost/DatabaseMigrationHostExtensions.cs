@@ -14,11 +14,17 @@ namespace Liturg.ApiHost;
 public static class DatabaseMigrationHostExtensions
 {
   /// <summary>
-  /// Executa <see cref="RelationalDatabaseFacadeExtensions.MigrateAsync(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade, CancellationToken)"/> para Liturgy, Rosary, Prayers, Account, Subscriptions e Assistant.
+  /// Executa <see cref="RelationalDatabaseFacadeExtensions.MigrateAsync(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade, CancellationToken)"/> para Liturgy, Rosary, Prayers, Account, Subscriptions e Assistant,
+  /// respeitando a flag <c>Database:AutoMigrateOnStartup</c> (padrão <c>true</c>) para permitir migrations pré-deploy em produção (ADR-0040).
   /// </summary>
   /// <param name="app">Aplicação ASP.NET Core configurada.</param>
   public static async Task ApplyModuleMigrationsAsync(this WebApplication app)
   {
+    if (!app.Configuration.GetValue("Database:AutoMigrateOnStartup", true))
+    {
+      return;
+    }
+
     await using var scope = app.Services.CreateAsyncScope();
     var liturgy = scope.ServiceProvider.GetRequiredService<LiturgyDbContext>();
     var rosary = scope.ServiceProvider.GetRequiredService<RosaryDbContext>();

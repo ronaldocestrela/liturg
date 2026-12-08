@@ -7,11 +7,39 @@
     <script>
         (function () {
             var consent = "";
-            try { consent = localStorage.getItem("liturg.cookieConsent") || ""; } catch (e) {}
+            var adsSuppressed = false;
+            try {
+                consent = localStorage.getItem("liturg.cookieConsent") || "";
+                adsSuppressed = localStorage.getItem("liturg.adsSuppressed") === "true";
+            } catch (e) {}
             document.documentElement.dataset.cookieConsent = consent === "analytics" || consent === "necessary" ? consent : "pending";
+            document.documentElement.dataset.adsSuppressed = adsSuppressed ? "true" : "false";
             window.liturgCookies = {
                 current: function () { return document.documentElement.dataset.cookieConsent || "pending"; },
                 open: function () { document.documentElement.dataset.cookieConsent = "pending"; }
+            };
+            function removeAdSenseElements() {
+                var nodes = document.querySelectorAll("ins.adsbygoogle, script[src*='adsbygoogle.js']");
+                for (var i = 0; i < nodes.length; i++) {
+                    if (nodes[i].parentNode) nodes[i].parentNode.removeChild(nodes[i]);
+                }
+            }
+            window.liturgAds = {
+                isSuppressed: function () { return document.documentElement.dataset.adsSuppressed === "true"; },
+                setSuppressed: function (suppressed) {
+                    var flag = !!suppressed;
+                    try {
+                        if (flag) {
+                            localStorage.setItem("liturg.adsSuppressed", "true");
+                        } else {
+                            localStorage.removeItem("liturg.adsSuppressed");
+                        }
+                    } catch (e) {}
+                    document.documentElement.dataset.adsSuppressed = flag ? "true" : "false";
+                    if (flag) {
+                        removeAdSenseElements();
+                    }
+                }
             };
             if (consent !== "analytics") return;
             if (!window.__liturgAnalytics) {
@@ -24,7 +52,7 @@
                 script.src = "https://www.googletagmanager.com/gtm.js?id=GTM-WQMGTBPX";
                 document.head.appendChild(script);
             }
-            if (!window.__liturgAdSense) {
+            if (!adsSuppressed && !window.__liturgAdSense) {
                 window.__liturgAdSense = true;
                 var adScript = document.createElement("script");
                 adScript.async = true;

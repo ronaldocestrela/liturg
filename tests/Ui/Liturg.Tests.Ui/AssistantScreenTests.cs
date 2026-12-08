@@ -209,4 +209,25 @@ public sealed class AssistantScreenTests
     Assert.Contains(expectedClass, root.ClassList);
     Assert.NotNull(cut.Find("[data-assistant-chat=\"true\"]"));
   }
+
+  /// <summary>
+  /// Garante que o aviso discreto de transparência pastoral é exibido tanto no paywall quanto no chat ativo (ADR-0040).
+  /// </summary>
+  [Theory]
+  [InlineData(AssistantAccessState.Paywall)]
+  [InlineData(AssistantAccessState.Unauthenticated)]
+  [InlineData(AssistantAccessState.Active)]
+  public void Exibe_aviso_discreto_de_transparencia_pastoral_no_paywall_e_no_chat(AssistantAccessState accessState)
+  {
+    using var ctx = new BunitContext();
+    var model = new AssistantScreenModel
+    {
+      AccessState = accessState
+    };
+
+    var cut = ctx.Render<AssistantScreen>(parameters => parameters.Add(p => p.Model, model));
+    var disclaimer = cut.Find("[data-assistant-disclaimer=\"true\"]");
+
+    Assert.Contains("não substitui direção espiritual", disclaimer.TextContent, StringComparison.OrdinalIgnoreCase);
+  }
 }

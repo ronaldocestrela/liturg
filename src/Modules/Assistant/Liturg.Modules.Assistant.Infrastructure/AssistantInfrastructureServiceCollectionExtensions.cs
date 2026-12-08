@@ -1,9 +1,11 @@
 using Liturg.Modules.Assistant.Application.Chat;
 using Liturg.Modules.Assistant.Application.Knowledge;
+using Liturg.Modules.Assistant.Application.Observability;
 using Liturg.Modules.Assistant.Application.Options;
 using Liturg.Modules.Assistant.Domain.Chat;
 using Liturg.Modules.Assistant.Domain.Knowledge;
 using Liturg.Modules.Assistant.Infrastructure.Ai;
+using Liturg.Modules.Assistant.Infrastructure.Observability;
 using Liturg.Modules.Assistant.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
@@ -56,6 +58,8 @@ public static class AssistantInfrastructureServiceCollectionExtensions
 
     services.TryAddSingleton<IEmbeddingGenerator<string, Embedding<float>>, OpenAiCompatibleEmbeddingGenerator>();
     services.TryAddSingleton<IChatClient, OpenAiCompatibleChatClient>();
+    services.TryAddSingleton<AssistantTelemetry>();
+    services.TryAddSingleton<IAssistantObservabilityLogger, StructuredAssistantObservabilityLogger>();
 
     services.AddScoped<IKnowledgeChunkRepository, SqlKnowledgeChunkRepository>();
     services.AddScoped<IKnowledgeSearchRepository, SqlKnowledgeSearchRepository>();

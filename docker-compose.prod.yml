@@ -66,12 +66,22 @@ services:
       Account__External__Apple__TeamId: ${APPLE_TEAM_ID:-}
       Account__External__Apple__KeyId: ${APPLE_KEY_ID:-}
       Account__External__Apple__PrivateKey: ${APPLE_PRIVATE_KEY:-}
+      Database__AutoMigrateOnStartup: ${DATABASE_AUTO_MIGRATE:-true}
       Assistant__Ai__Provider: ${ASSISTANT_AI_PROVIDER:-}
       Assistant__Ai__ChatModel: ${ASSISTANT_AI_CHAT_MODEL:-}
+      Assistant__Ai__ChatBaseUrl: ${ASSISTANT_AI_CHAT_BASE_URL:-}
+      Assistant__Ai__ChatApiKey: ${ASSISTANT_AI_CHAT_API_KEY:-}
       Assistant__Ai__EmbeddingModel: ${ASSISTANT_AI_EMBEDDING_MODEL:-}
       Assistant__Ai__EmbeddingBaseUrl: ${ASSISTANT_AI_EMBEDDING_BASE_URL:-}
       Assistant__Ai__EmbeddingApiKey: ${ASSISTANT_AI_EMBEDDING_API_KEY:-}
       Assistant__Ai__MinimumSimilarityThreshold: ${ASSISTANT_AI_MIN_SIMILARITY:-0.72}
+      Assistant__Ai__DailyMessageQuotaPerUser: ${ASSISTANT_QUOTA_DAILY_MESSAGES:-50}
+      Assistant__Ai__MonthlyTokenQuotaPerUser: ${ASSISTANT_QUOTA_MONTHLY_TOKENS:-200000}
+      Assistant__Ai__InputCostPerMillionTokensUsd: ${ASSISTANT_COST_INPUT_PER_1M_USD:-0}
+      Assistant__Ai__OutputCostPerMillionTokensUsd: ${ASSISTANT_COST_OUTPUT_PER_1M_USD:-0}
+      Assistant__Ai__AnomalyDailyMessageWarningRatio: ${ASSISTANT_ANOMALY_DAILY_RATIO:-0.80}
+      Assistant__Ai__AnomalyMonthlyTokenWarningRatio: ${ASSISTANT_ANOMALY_MONTHLY_RATIO:-0.80}
+      Assistant__Ai__AnomalyEstimatedRequestCostUsdThreshold: ${ASSISTANT_ANOMALY_REQUEST_COST_USD:-0.05}
     ports:
       - "${API_BIND_ADDRESS:-0.0.0.0}:${API_HTTP_PORT:-8081}:8080"
     healthcheck:
