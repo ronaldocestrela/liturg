@@ -9,6 +9,7 @@ using Liturg.Modules.Account.Infrastructure;
 using Liturg.Modules.Account.Infrastructure.Identity;
 using Liturg.Modules.Assistant.Api;
 using Liturg.Modules.Assistant.Infrastructure;
+using Liturg.Modules.Assistant.Infrastructure.Ai;
 using Liturg.Modules.Prayers.Api;
 using Liturg.Modules.Prayers.Infrastructure;
 using Liturg.Modules.Rosary.Api;
@@ -25,6 +26,7 @@ if (!builder.Environment.IsEnvironment("IntegrationTesting"))
 {
   builder.Configuration.AddAccountDotEnv(builder.Environment.ContentRootPath);
   builder.Configuration.AddSubscriptionsDotEnv(builder.Environment.ContentRootPath);
+  builder.Configuration.AddAssistantDotEnv(builder.Environment.ContentRootPath);
 }
 
 builder.Services.AddOpenApi("v1", options =>

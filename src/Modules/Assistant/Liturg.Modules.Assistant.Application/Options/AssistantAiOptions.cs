@@ -34,5 +34,30 @@ public sealed class AssistantAiOptions
   /// Limiar mínimo de similaridade de cosseno exigido para aceitar um trecho recuperado no modo fail-closed.
   /// </summary>
   public double MinimumSimilarityThreshold { get; init; } = 0.72;
+
+  /// <summary>
+  /// URL base opcional para endpoints compatíveis com <c>/v1/embeddings</c> (OpenAI, Azure OpenAI, Gemini compat ou Ollama).
+  /// </summary>
+  public string EmbeddingBaseUrl { get; init; } = string.Empty;
+
+  /// <summary>
+  /// Chave de API opcional do provedor de embeddings, carregada exclusivamente via variáveis de ambiente ou <c>.env</c>.
+  /// </summary>
+  public string EmbeddingApiKey { get; init; } = string.Empty;
+
+  /// <summary>
+  /// Quantidade padrão de trechos retornados pela busca híbrida (<c>Top-K</c>).
+  /// </summary>
+  public int DefaultTopK { get; init; } = 6;
+
+  /// <summary>
+  /// Quantidade de chunks enviados por lote ao provedor de embeddings e gravados por transação na ingestão.
+  /// </summary>
+  public int IngestionBatchSize { get; init; } = 32;
+
+  /// <summary>
+  /// Tempo máximo em segundos para chamadas HTTP ao provedor externo de embeddings.
+  /// </summary>
+  public int HttpTimeoutSeconds { get; init; } = 30;
 }
 

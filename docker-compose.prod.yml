@@ -17,7 +17,7 @@ x-logging: &default-logging
 
 services:
   sqlserver:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: mcr.microsoft.com/mssql/server:2025-latest
     container_name: liturg-prod-sqlserver
     environment:
       ACCEPT_EULA: "Y"
@@ -66,6 +66,12 @@ services:
       Account__External__Apple__TeamId: ${APPLE_TEAM_ID:-}
       Account__External__Apple__KeyId: ${APPLE_KEY_ID:-}
       Account__External__Apple__PrivateKey: ${APPLE_PRIVATE_KEY:-}
+      Assistant__Ai__Provider: ${ASSISTANT_AI_PROVIDER:-}
+      Assistant__Ai__ChatModel: ${ASSISTANT_AI_CHAT_MODEL:-}
+      Assistant__Ai__EmbeddingModel: ${ASSISTANT_AI_EMBEDDING_MODEL:-}
+      Assistant__Ai__EmbeddingBaseUrl: ${ASSISTANT_AI_EMBEDDING_BASE_URL:-}
+      Assistant__Ai__EmbeddingApiKey: ${ASSISTANT_AI_EMBEDDING_API_KEY:-}
+      Assistant__Ai__MinimumSimilarityThreshold: ${ASSISTANT_AI_MIN_SIMILARITY:-0.72}
     ports:
       - "${API_BIND_ADDRESS:-0.0.0.0}:${API_HTTP_PORT:-8081}:8080"
     healthcheck:

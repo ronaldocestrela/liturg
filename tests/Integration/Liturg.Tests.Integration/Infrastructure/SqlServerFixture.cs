@@ -18,7 +18,7 @@ public sealed class SqlServerFixture : IAsyncLifetime
   /// <inheritdoc />
   public async Task InitializeAsync()
   {
-    _container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-CU14-ubuntu-22.04").Build();
+    _container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2025-latest").Build();
     await _container.StartAsync();
   }
 

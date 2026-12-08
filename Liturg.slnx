@@ -61,4 +61,7 @@
   <Folder Name="/tests/Unit/">
     <Project Path="tests/Unit/Liturg.Tests.Unit/Liturg.Tests.Unit.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Liturg.KnowledgeIngestor/Liturg.KnowledgeIngestor.csproj" />
+  </Folder>
 </Solution>

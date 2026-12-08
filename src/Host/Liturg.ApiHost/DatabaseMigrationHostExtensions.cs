@@ -1,4 +1,5 @@
 using Liturg.Modules.Account.Infrastructure.Persistence;
+using Liturg.Modules.Assistant.Infrastructure.Persistence;
 using Liturg.Modules.Liturgy.Infrastructure.Persistence;
 using Liturg.Modules.Prayers.Infrastructure.Persistence;
 using Liturg.Modules.Rosary.Infrastructure.Persistence;
@@ -13,7 +14,7 @@ namespace Liturg.ApiHost;
 public static class DatabaseMigrationHostExtensions
 {
   /// <summary>
-  /// Executa <see cref="RelationalDatabaseFacadeExtensions.MigrateAsync(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade, CancellationToken)"/> para Liturgy, Rosary, Prayers, Account e Subscriptions.
+  /// Executa <see cref="RelationalDatabaseFacadeExtensions.MigrateAsync(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade, CancellationToken)"/> para Liturgy, Rosary, Prayers, Account, Subscriptions e Assistant.
   /// </summary>
   /// <param name="app">Aplicação ASP.NET Core configurada.</param>
   public static async Task ApplyModuleMigrationsAsync(this WebApplication app)
@@ -24,11 +25,13 @@ public static class DatabaseMigrationHostExtensions
     var prayers = scope.ServiceProvider.GetRequiredService<PrayersDbContext>();
     var account = scope.ServiceProvider.GetRequiredService<AccountDbContext>();
     var subscriptions = scope.ServiceProvider.GetRequiredService<SubscriptionsDbContext>();
+    var assistant = scope.ServiceProvider.GetRequiredService<AssistantDbContext>();
 
     await liturgy.Database.MigrateAsync();
     await rosary.Database.MigrateAsync();
     await prayers.Database.MigrateAsync();
     await account.Database.MigrateAsync();
     await subscriptions.Database.MigrateAsync();
+    await assistant.Database.MigrateAsync();
   }
 }

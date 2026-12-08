@@ -1,10 +1,19 @@
+using Liturg.Modules.Assistant.Application.Knowledge;
+using Liturg.Modules.Assistant.Application.Options;
+using Liturg.Modules.Assistant.Domain.Knowledge;
+using Liturg.Modules.Assistant.Infrastructure.Ai;
+using Liturg.Modules.Assistant.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Liturg.Modules.Assistant.Infrastructure;
 
 /// <summary>
-/// Composição de serviços de infraestrutura e aplicação do módulo Assistant.
+/// Composição de serviços de infraestrutura, persistência vetorial e aplicação do módulo Assistant.
 /// </summary>
 public static class AssistantInfrastructureServiceCollectionExtensions
 {
@@ -20,6 +29,33 @@ public static class AssistantInfrastructureServiceCollectionExtensions
   {
     ArgumentNullException.ThrowIfNull(services);
     ArgumentNullException.ThrowIfNull(configuration);
+
+    services.Configure<AssistantAiOptions>(configuration.GetSection(AssistantAiOptions.SectionName));
+    services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<AssistantAiOptions>>().Value);
+    services.TryAddSingleton(TimeProvider.System);
+
+    var connectionString = configuration.GetConnectionString("Liturg");
+    if (!string.IsNullOrWhiteSpace(connectionString))
+    {
+      services.AddDbContext<AssistantDbContext>(options =>
+        options.UseSqlServer(
+          connectionString,
+          sql => sql.MigrationsAssembly(typeof(AssistantDbContext).Assembly.GetName().Name)));
+    }
+
+    var timeoutSeconds = configuration.GetValue($"{AssistantAiOptions.SectionName}:HttpTimeoutSeconds", 30);
+    services.AddHttpClient(
+      OpenAiCompatibleEmbeddingGenerator.HttpClientName,
+      client => client.Timeout = TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 5, 120)));
+
+    services.TryAddSingleton<IEmbeddingGenerator<string, Embedding<float>>, OpenAiCompatibleEmbeddingGenerator>();
+    services.AddScoped<IKnowledgeChunkRepository, SqlKnowledgeChunkRepository>();
+    services.AddScoped<IKnowledgeSearchRepository, SqlKnowledgeSearchRepository>();
+
+    services.AddScoped<ValidateKnowledgeCorpusQuery>();
+    services.AddScoped<IngestKnowledgeCorpusCommand>();
+    services.AddScoped<SearchKnowledgeQuery>();
+    services.AddScoped<EvaluateKnowledgeRetrievalCommand>();
 
     return services;
   }
