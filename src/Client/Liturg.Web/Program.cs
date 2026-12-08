@@ -9,11 +9,16 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<IClock, SystemClock>();
+builder.Services.AddScoped<IAccountSessionStore, WebAccountSessionStore>();
+builder.Services.AddScoped<AccountSessionRefresher>();
 builder.Services.AddScoped(sp =>
 {
   var config = sp.GetRequiredService<IConfiguration>();
+  var session = sp.GetRequiredService<IAccountSessionStore>();
+  var refresher = sp.GetRequiredService<AccountSessionRefresher>();
   var baseUrl = config["Api:BaseUrl"] ?? "http://localhost:5001";
-  return new HttpClient
+  var handler = new AuthenticatedHttpMessageHandler(session, refresher);
+  return new HttpClient(handler)
   {
     BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"),
     Timeout = TimeSpan.FromSeconds(6)
@@ -29,7 +34,6 @@ builder.Services.AddSingleton<IHapticFeedbackService, NullHapticFeedbackService>
 builder.Services.AddScoped<SettingsPanelService>();
 builder.Services.AddScoped<IAchievementCelebrationStore, WebAchievementCelebrationStore>();
 builder.Services.AddScoped<AchievementCelebrationService>();
-builder.Services.AddScoped<IAccountSessionStore, WebAccountSessionStore>();
 builder.Services.AddScoped<IFavoritesStore, WebFavoritesStore>();
 builder.Services.AddScoped<IRosaryCompletionStore, WebRosaryCompletionStore>();
 builder.Services.AddScoped<IExternalAuthProviderClient, WebExternalAuthProviderClient>();
@@ -39,8 +43,11 @@ builder.Services.AddScoped<AccountSessionService>();
 builder.Services.AddScoped(sp =>
 {
   var config = sp.GetRequiredService<IConfiguration>();
+  var session = sp.GetRequiredService<IAccountSessionStore>();
+  var refresher = sp.GetRequiredService<AccountSessionRefresher>();
   var baseUrl = config["Api:BaseUrl"] ?? "http://localhost:5001";
-  return new AssistantStreamHttpClient(new HttpClient
+  var handler = new AuthenticatedHttpMessageHandler(session, refresher);
+  return new AssistantStreamHttpClient(new HttpClient(handler)
   {
     BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"),
     Timeout = Timeout.InfiniteTimeSpan

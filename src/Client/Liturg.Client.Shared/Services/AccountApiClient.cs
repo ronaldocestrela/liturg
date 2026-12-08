@@ -329,6 +329,14 @@ public sealed class AccountApiClient
               ErrorType.ExternalFailure));
       }
 
+      if (response.StatusCode == HttpStatusCode.Unauthorized)
+      {
+        return Result.Failure<T>(new Error(
+          "account.unauthorized",
+          "Sua sessão expirou. Entre novamente na sua conta.",
+          ErrorType.Unauthorized));
+      }
+
       if (response.StatusCode == HttpStatusCode.UnprocessableEntity)
       {
         return Result.Failure<T>(new Error(

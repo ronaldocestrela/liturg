@@ -1,322 +1,294 @@
 # LITURG
 
-Aplicativo católico de **liturgia diária**, **terços guiados** e **orações tradicionais**, em .NET 10. A leitura básica funciona sem login; conta e sincronização estão entregues na Fase 9.
+Aplicativo católico multiplataforma (**Web/PWA** e **Mobile Android/iOS**) de **liturgia diária**, **terços guiados**, **orações tradicionais**, **conta com conquistas e calendário devocional**, **assinaturas** e **Assistente Bíblico e Catequético com IA (RAG)**, construído em **.NET 10**.
 
-**Fontes de verdade**
+A experiência devocional básica funciona **offline-first e sem login**; conta, sincronização multi-dispositivo, calendário/conquistas e o Assistente Bíblico e Catequético expandem o app com segurança e controle de acesso no servidor.
 
-- [agents.md](agents.md) — arquitetura, regras de engenharia e identidade visual
-- [initial_roadmap.md](initial_roadmap.md) — fases de implementação
-- [first_version/](first_version/) — protótipo Android (referência de comportamento e conteúdo; fora da solution)
+---
 
-## Stack
+## Sumário
+
+- [Fontes de verdade e documentação](#fontes-de-verdade-e-documentação)
+- [Funcionalidades](#funcionalidades)
+- [Arquitetura e stack](#arquitetura-e-stack)
+- [Estrutura da solution](#estrutura-da-solution)
+- [Módulos e endpoints da API](#módulos-e-endpoints-da-api)
+- [Clientes (Web/PWA e Mobile MAUI)](#clientes-webpwa-e-mobile-maui)
+- [Ferramentas CLI e scripts](#ferramentas-cli-e-scripts)
+- [Como executar localmente](#como-executar-localmente)
+- [Deploy em produção (Docker Compose)](#deploy-em-produção-docker-compose)
+- [Testes e CI/CD](#testes-e-cicd)
+- [Roteiros e entregas](#roteiros-e-entregas)
+- [ADRs registrados](#adrs-registrados)
+- [Contribuir](#contribuir)
+
+---
+
+## Fontes de verdade e documentação
+
+| Documento | Descrição |
+| --- | --- |
+| [agents.md](agents.md) | Arquitetura, regras de engenharia, TDD e identidade visual |
+| [docs/roadmaps/initial_roadmap.md](docs/roadmaps/initial_roadmap.md) | Roteiro inicial (fases 0–9) |
+| [docs/roadmaps/roadmap-pwa-desempenho.md](docs/roadmaps/roadmap-pwa-desempenho.md) | Otimizações de PWA, fontes, cache e desempenho |
+| [docs/roadmaps/roadmap_ai_assistent_implementation.md](docs/roadmaps/roadmap_ai_assistent_implementation.md) | Roteiro de implementação das assinaturas e do Assistente de IA (RAG) |
+| [docs/calendario-atividades-conta.md](docs/calendario-atividades-conta.md) | Especificação da aba Calendário e log de atividades devocionais |
+| [docs/assistant/corpus-curation.md](docs/assistant/corpus-curation.md) | Curadoria do corpus oficial (Bíblia Católica 73 livros + CIC 1–2865) |
+| [docs/assistant/rollout-checklist.md](docs/assistant/rollout-checklist.md) | Checklist operacional de rollout do Assistente e migrações |
+| [docs/politica-de-privacidade.md](docs/politica-de-privacidade.md) | Política de Privacidade (exibida em `/privacidade`) |
+| [docs/termos-de-servico.md](docs/termos-de-servico.md) | Termos de Serviço (exibidos em `/termos`) |
+| [first_version/](first_version/) | Protótipo Android original (referência histórica de conteúdo; fora da solution) |
+
+---
+
+## Funcionalidades
+
+- **Liturgia Diária:** busca leituras oficiais via API pública (timeout curto de 6s) com fallback automático para catálogo offline embutido, selo claro de origem (`CNBB • Atualizado` vs. `Modo offline`), cache em SQL Server no backend, `localStorage` no PWA e SQLite no Mobile.
+- **Terços Guiados:** **Santo Terço** (73 passos, seleção automática dos mistérios do dia — Gozosos, Dolorosos, Gloriosos e Luminosos), **Terço da Divina Misericórdia** (60 passos) e **Terço de São José** (63 passos), com arco de contas visual, háptica opcional no mobile e persistência de progresso.
+- **Orações Tradicionais:** catálogo versionado com 16 orações em 5 categorias (*Essenciais*, *Marianas*, *Eucarísticas*, *Manhã e Noite* e *Santos*), busca case-insensitive, favoritos e compartilhamento com assinatura `— Compartilhado via LITURG`.
+- **Conta, Conquistas e Calendário Devocional:** cadastro/login por e-mail e senha ou login social (**Google**, **Microsoft** e **Apple**, exibidos dinamicamente conforme o `.env`), abas *Informações*, *Favoritos*, *Conquistas* (com modal celebrativo offline-first) e *Calendário* (log append-only de atividades devocionais), além de sincronização automática para os dados mais recentes no login.
+- **Assinaturas e Controle de Acesso (Entitlements):** integração com **Stripe**, **Google Play** e **Apple App Store**, validação criptográfica de webhooks, verificação de recibos pós-compra, supressão de anúncios para assinantes e política de autorização `RequireActiveSubscription`.
+- **Assistente Bíblico e Catequético (IA / RAG):** chat exclusivo para assinantes ativos, fundamentado exclusivamente na **Bíblia Católica** e no **Catecismo da Igreja Católica (CIC)** com busca vetorial/híbrida no SQL Server 2025, respostas progressivas via **Server-Sent Events (SSE)**, citações verificáveis, guardrails doutrinários, cotas diárias/mensais e observabilidade nativa de latência e custos.
+- **Identidade Visual, PWA e SEO:** temas *Pergaminho*, *Vigília* e *Sistema*, 4 escalas de leitura (`0,92`, `1,0`, `1,15`, `1,3`), fontes WOFF2 latinas auto-hospedadas (*Cormorant Garamond* e *Plus Jakarta Sans*), compressão Brotli/Gzip, meta tags SSR de SEO, consentimento de cookies / Google AdSense (`ads.txt`) e páginas legais.
+
+---
+
+## Arquitetura e stack
 
 | Camada | Tecnologia |
 | --- | --- |
-| Backend | Monólito modular (Liturgy, Rosary, Prayers, **Account**), Minimal APIs, C# / .NET 10 (`Liturg.slnx`) |
-| Host | `Liturg.ApiHost` — OpenAPI nativo, **Scalar**, rate limit, CORS, health |
-| Frontend | `Liturg.UI.Razor`, `Liturg.Client.Shared`, host `Liturg.Web` + WASM `Liturg.Web.Client`, MAUI `Liturg.Mobile` + SQLite (`Liturg.Client.Device`) |
-| Persistência | SQL Server + EF Core, schemas `liturgy`, `rosary`, `prayers`, `account` |
-| Testes | xUnit (unit, integração com Testcontainers), bUnit (biblioteca `Liturg.UI.Razor`) |
+| **Backend** | Monólito modular em C# / **.NET 10** (`Liturg.slnx`) com 6 módulos: `Liturgy`, `Rosary`, `Prayers`, `Account`, `Subscriptions` e `Assistant` |
+| **Host HTTP** | `Liturg.ApiHost` — Minimal APIs, OpenAPI nativo (`/openapi/v1.json`), **Scalar**, compressão Brotli/Gzip, CORS, Rate Limiting, JWT e `/health` |
+| **Persistência** | **SQL Server 2025** + EF Core, com isolamento por schemas (`liturgy`, `rosary`, `prayers`, `account`, `subscriptions`, `assistant`) e armazenamento vetorial nativo para RAG |
+| **IA & RAG** | `Microsoft.Extensions.AI` + adaptador HTTP compatível com `/v1/embeddings` e `/v1/chat/completions` (OpenAI, Azure OpenAI, Gemini OpenAI-compat ou Ollama) |
+| **Frontend Web** | Blazor Web (`Liturg.Web`) + WebAssembly (`Liturg.Web.Client`) com suporte a PWA (`manifest.webmanifest`, `service-worker.js`) |
+| **Frontend Mobile** | .NET MAUI Blazor Hybrid (`Liturg.Mobile` — Android/iOS) + SQLite local sem EF (`Liturg.Client.Device`) |
+| **UI Compartilhada** | `Liturg.UI.Razor` (design system desacoplado de módulos) + `Liturg.Client.Shared` (páginas, estado, serviços HTTP e SSE) |
+| **Testes** | xUnit (unitários, arquitetura e integração com **Testcontainers** + SQL Server), bUnit (`Liturg.Tests.Ui`) |
+| **CI/CD** | GitHub Actions (`.github/workflows/ci-tests.yml`) com testes unitários, UI, integração e geração automática de scripts SQL idempotentes |
 
-Clientes falam com o backend **somente por HTTP**; projetos de UI não referenciam Infrastructure nem EF Core.
+**Regras arquiteturais fundamentais:**
+
+- **Clientes falam com o backend exclusivamente por HTTP** (ADR-0005); projetos de UI nunca referenciam camadas `Infrastructure` nem EF Core (garantido por testes de arquitetura).
+- **Falhas previsíveis** usam `Result` / `Result<T>` (`Liturg.SharedKernel`) mapeadas de forma padronizada para `ProblemDetails` HTTP (ADR-0006, ADR-0036).
+- **Decisões arquiteturais** são registradas em ADRs antes da implementação (`docs/adr/`).
+
+---
 
 ## Estrutura da solution
 
 ```text
 src/
-  BuildingBlocks/Liturg.SharedKernel/
-  Modules/{Liturgy,Rosary,Prayers,Account}/   # Domain, Application, Infrastructure, Api
-  Host/Liturg.ApiHost/
-  Client/{Liturg.UI.Razor, Liturg.Client.Shared, Liturg.Client.Device, Liturg.Web, Liturg.Web.Client, Liturg.Mobile}/
+  BuildingBlocks/
+    Liturg.SharedKernel/            # Result<T>, ErrorType, mapa HTTP, IClock, LiturgicalColor, ReadingScale
+  Modules/
+    Liturgy/                        # Domain, Application, Infrastructure, Api (schema: liturgy)
+    Rosary/                         # Domain, Application, Infrastructure, Api (schema: rosary)
+    Prayers/                        # Domain, Application, Infrastructure, Api (schema: prayers)
+    Account/                        # Domain, Application, Infrastructure, Api (schema: account)
+    Subscriptions/                  # Domain, Application, Infrastructure, Api (schema: subscriptions)
+    Assistant/                      # Domain, Application, Infrastructure, Api (schema: assistant)
+  Host/
+    Liturg.ApiHost/                 # Composição dos 6 módulos, Scalar, CORS, Rate Limit, Auth, Migrations
+  Client/
+    Liturg.UI.Razor/                # Biblioteca visual e componentes (sem acoplamento a módulos)
+    Liturg.Client.Shared/           # Páginas, navegação, clientes HTTP/SSE e serviços de sincronização
+    Liturg.Client.Device/           # Persistência local SQLite para o Mobile (Microsoft.Data.Sqlite)
+    Liturg.Web/                     # Host ASP.NET Core (SSR SEO, páginas legais, /preview, proxy/WASM)
+    Liturg.Web.Client/              # Cliente Blazor WebAssembly + PWA
+    Liturg.Mobile/                  # App .NET MAUI Blazor Hybrid (Android/iOS)
 tests/
-  Unit/, Integration/, Ui/
-docs/adr/
+  Unit/Liturg.Tests.Unit/           # Domínio, casos de uso, regras de arquitetura e TLS
+  Ui/Liturg.Tests.Ui/               # Componentes e telas em bUnit
+  Integration/Liturg.Tests.Integration/ # Testes HTTP ponta a ponta com SQL Server via Testcontainers
+tools/
+  Liturg.KnowledgeIngestor/         # CLI para validar, ingerir e avaliar o corpus RAG (Bíblia + CIC)
+  ExportPwaAssets/                  # Scripts Python para ícones PWA e fontes WOFF2
+scripts/
+  generate-migration-scripts.sh     # Gera scripts SQL idempotentes dos 6 DbContexts
+docs/
+  adr/                              # ADRs 0001–0040
+  assistant/                        # Curadoria de corpus, dataset de eval e checklist de rollout
+  roadmaps/                         # Roteiros de evolução do projeto
 ```
-
-## Progresso do roteiro
-
-| Fase | Nome | Status |
-| --- | --- | --- |
-| 0 | Fundação da solution | **Concluída** |
-| 1 | SharedKernel | **Concluída** |
-| 2 | Módulo Liturgy | **Concluída** |
-| 3 | Módulo Rosary | **Concluída** |
-| 4 | Módulo Prayers | **Concluída** |
-| 5 | ApiHost (Scalar, rate limit, SQL) | **Concluída** |
-| 6 | Biblioteca visual (`Liturg.UI.Razor`) | **Concluída** |
-| 7 | Web/PWA (`Liturg.Web` + `Liturg.Web.Client`) | **Concluída** |
-| 8 | Mobile MAUI (`Liturg.Mobile`) | **Concluída** |
-| 9 | Conta e sincronização | **Concluída** |
-
-As fases 0–9 foram entregues em TDD, com `Result<T>` para falhas previsíveis e ADRs antes das decisões relevantes.
 
 ---
 
-## Fase 0 — Fundação (feito)
+## Módulos e endpoints da API
 
-- Solution `Liturg.slnx` com módulos **Liturgy**, **Rosary** e **Prayers** (quatro projetos cada), host, clientes e projetos de teste.
-- Grafo de referências conforme `agents.md` (Api não referencia Infrastructure de outros módulos; host compõe tudo).
-- `Directory.Build.props` / `Directory.Build.targets` (nullable, avisos como erro em `src`, XML em contratos públicos).
-- Teste de arquitetura `ClientUiBoundaryTests` impede UI de puxar Infrastructure / EF Core.
-- ADRs 0001–0005 (nome **LITURG**, monólito modular, fallback de liturgia, catálogos versionados, clientes só HTTP).
+### Host operacional (`Liturg.ApiHost`)
 
-## Fase 1 — SharedKernel (feito)
+- **Saúde:** `GET /health` (verifica disponibilidade do processo sem consultar o banco)
+- **Documentação interativa:** **Scalar** na raiz do host (`/scalar/v1` / rota padrão) e especificação OpenAPI em `GET /openapi/v1.json`
+- **Políticas de Rate Limit** (excesso retorna `429 Too Many Requests` em `ProblemDetails`):
+  - `anonimo`: 60 req/min por IP (configurável via `RateLimiting:PermitLimit`)
+  - `credencial`: 10 req/min por IP (rotas de cadastro, login e refresh)
+  - `autenticado`: 60 req/min por usuário
+  - `assistente`: 15 req/min por usuário (streaming de mensagens; configurável via `RateLimiting:AssistantPermitLimit`)
+  - `webhook`: 60 req/min por IP (notificações de provedores de pagamento)
 
-Em `Liturg.SharedKernel`:
+### 1. Liturgy (`schema: liturgy`)
 
-- `Result`, `Result<T>`, `Error`, `ErrorType` e `ErrorHttpStatus` (mapa HTTP padronizado; ver ADR-0006).
-- `IClock`, `LiturgicalDateText` (rótulos em pt-BR), `LiturgicalColor.FromRaw`, `ReadingScale`.
-- Testes unitários para resultado, cores, datas, escalas e mapa HTTP.
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| `GET` | `/liturgia/{data}?atualizar=false` | Retorna a liturgia da data (`yyyy-MM-dd`) com `origin` (`AoVivo` ou `CatalogoOffline`). Falha externa cai automaticamente no catálogo embutido (nunca retorna 5xx por indisponibilidade externa). |
 
-## Fase 2 — Módulo Liturgy (feito)
+### 2. Rosary (`schema: rosary`)
 
-### Domínio
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| `GET` | `/tercos/misterios/{data}` | Retorna o conjunto de mistérios marianos do dia. |
+| `GET` | `/tercos/{tipo}/roteiro?data=yyyy-MM-dd&conjunto=GOZOSOS` | Retorna o roteiro completo para `SANTO_TERCO`, `DIVINA_MISERICORDIA` ou `SAO_JOSE`. |
 
-- Agregado `DailyLiturgy`, origem `AoVivo` / `CatalogoOffline`.
-- `ApproximateLiturgicalSeason` (rótulo do fallback; não é calendário oficial CNBB — ADR-0007).
-- `FallbackLiturgyCatalog` — sete modelos semanais portados do protótipo Kotlin (`first_version`).
-- `LiturgySections` (abas: 2ª leitura só quando existe).
-- `ILiturgyRepository`.
+### 3. Prayers (`schema: prayers`)
 
-### Aplicação e infraestrutura
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| `GET` | `/oracoes?categoria=MARIANAS&busca=Salve` | Lista orações com filtros opcionais de categoria e busca textual. |
+| `GET` | `/oracoes/{id}` | Obtém detalhes de uma oração específica (`404` se inexistente). |
 
-- Caso de uso `GetLiturgyByDate`: cache da liturgia já resolvida, API pública com timeout 6s, fallback automático (ADR-0003, 0008, 0011).
-- `LiturgyApiClient` → `https://liturgia.up.railway.app/v2/?dia&mes&ano`.
-- Catálogo embutido; no host o cache persiste em `liturgy.DayCache` (JSON).
+### 4. Account (`schema: account`)
 
-### API
+| Método | Rota | Acesso | Descrição |
+| --- | --- | --- | --- |
+| `POST` | `/conta/cadastro` | Público (`credencial`) | Cria conta com e-mail, senha e nome. |
+| `POST` | `/conta/entrar` | Público (`credencial`) | Autentica e retorna JWT de acesso + refresh token. |
+| `POST` | `/conta/atualizar-token` | Público (`credencial`) | Renova tokens de sessão. |
+| `GET` | `/conta/provedores` | Público | Lista provedores sociais habilitados no servidor (`google`, `microsoft`, `apple`). |
+| `POST` | `/conta/entrar/{provedor}` | Público (`credencial`) | Login/vinculação via provedor social. |
+| `POST` | `/conta/sair` | Autenticado | Encerra a sessão atual. |
+| `POST` | `/conta/senha` | Autenticado | Altera a senha da conta. |
+| `GET` / `PUT` | `/conta/favoritos` | Autenticado | Consulta e sincroniza favoritos (versionado). |
+| `GET` / `PUT` | `/conta/preferencias` | Autenticado | Consulta e sincroniza tema e escala de leitura. |
+| `GET` / `PUT` | `/conta/terco/{tipo}/{conjunto}/progresso` | Autenticado | Sincroniza passo atual de um terço. |
+| `GET` / `POST` | `/conta/terco/conclusoes` | Autenticado | Log append-only de terços concluídos (base das conquistas). |
+| `GET` / `POST` | `/conta/atividades` | Autenticado | Log append-only de atividades devocionais (aba Calendário). |
 
-```http
-GET /liturgia/{data}?atualizar=false
-```
+### 5. Subscriptions (`schema: subscriptions`)
 
-- `data` obrigatória em `yyyy-MM-dd`.
-- `atualizar=true` ignora o cache.
-- Sucesso **200** com campo `origin` (`AoVivo` ou `CatalogoOffline`); falha de rede ou corpo incompleto **não** vira 5xx — devolve o catálogo.
-- Parâmetros inválidos → `ProblemDetails` 400.
+| Método | Rota | Acesso | Descrição |
+| --- | --- | --- | --- |
+| `GET` | `/assinaturas/atual` | Autenticado | Retorna estado do entitlement do usuário (para UI, paywall e ocultação de anúncios). |
+| `POST` | `/assinaturas/recibos/verificar` | Autenticado | Valida recibo pós-compra no provedor (`stripe`, `google_play`, `apple`) e sincroniza acesso. |
+| `GET` | `/assinaturas/acesso` | Assinante ativo | Valida a política `RequireActiveSubscription` (`200` ativo ou `403` inativo). |
+| `POST` | `/assinaturas/webhooks/{provedor}` | Público (`webhook`) | Recebe eventos assíncronos com verificação obrigatória de assinatura criptográfica (HMAC/JWS) e processamento idempotente. |
 
-ADRs: [0007](docs/adr/0007-tempo-liturgico-aproximado-fallback.md), [0008](docs/adr/0008-modulo-liturgy-catalogo-portas-cache.md).
+### 6. Assistant (`schema: assistant`)
 
-## Fase 3 — Módulo Rosary (feito)
+Todas as rotas exigem autenticação e assinatura ativa (`RequireActiveSubscription`):
 
-### Domínio
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| `POST` | `/api/v1/assistant/sessions` | Cria uma nova sessão de conversa. |
+| `GET` | `/api/v1/assistant/sessions` | Lista o histórico de conversas do assinante. |
+| `GET` | `/api/v1/assistant/sessions/{id}` | Obtém mensagens e citações verificáveis de uma sessão. |
+| `POST` | `/api/v1/assistant/sessions/{id}/messages/stream` | Envia pergunta e retorna stream **SSE** (`text/event-stream`) com eventos `delta`, `citations`, `completed` e `error`. Erros pré-stream (validação, assinatura, cota) retornam `ProblemDetails`. |
+| `DELETE` | `/api/v1/assistant/sessions/{id}` | Remove a sessão e suas mensagens em cascata. |
 
-- Três terços: Santo Terço, Divina Misericórdia, São José; quatro conjuntos de mistérios marianos.
-- `MysterySetForDate` — Gozosos seg/sáb, Dolorosos ter/sex, Gloriosos qua/dom, Luminosos qui.
-- `RosaryScript` — roteiros portados do protótipo (73 / 60 / 63 passos), textos e mistérios em records C# (ADR-0009).
-- `RosaryProgress` — avanço, conclusão e índice inválido com `Result` (sem endpoint; persistência nas fases 7–8).
-- `IRosaryCatalog` e `EmbeddedRosaryCatalog`.
+---
 
-### API
+## Clientes (Web/PWA e Mobile MAUI)
 
-```http
-GET /tercos/misterios/{data}
-GET /tercos/{tipo}/roteiro?data=yyyy-MM-dd&conjunto=GOZOSOS
-```
+Ambos os clientes compartilham telas e regras por meio de `Liturg.UI.Razor` e `Liturg.Client.Shared`.
 
-- `tipo`: `SANTO_TERCO`, `DIVINA_MISERICORDIA`, `SAO_JOSE`.
-- `conjunto` opcional (`GOZOSOS`, `DOLOROSOS`, `GLORIOSOS`, `LUMINOSOS`); sem ele, `data` é obrigatória no Santo Terço.
-- Misericórdia e São José rejeitam `conjunto` com **400**.
+### Rotas principais
 
-ADR: [0009](docs/adr/0009-modulo-rosary-catalogo-e-roteiro.md).
+- `/` e `/liturgia` — Liturgia de hoje
+- `/liturgia/{Date}` — Liturgia de uma data específica (`yyyy-MM-dd`)
+- `/tercos` e `/tercos/{Tipo}` — Hub e player guiado de terços
+- `/oracoes` e `/oracoes/{Id}` — Lista, busca e detalhe de orações
+- `/assistente` — Assistente Bíblico e Catequético (chat SSE + paywall para não assinantes)
+- `/conta` — Perfil, login próprio/social, favoritos, conquistas e calendário devocional
+- `/privacidade` e `/termos` — Documentos legais
+- `/preview` — Pré-visualização estática da biblioteca visual (`Liturg.Web`, sem chamadas à API)
 
-## Fase 4 — Módulo Prayers (feito)
+### Particularidades por plataforma
 
-### Domínio
+| Aspecto | Web / PWA (`Liturg.Web` + `Liturg.Web.Client`) | Mobile (`Liturg.Mobile` — MAUI Blazor Hybrid) |
+| --- | --- | --- |
+| **Persistência local** | `localStorage` (preferências, progresso do terço, favoritos, cache de liturgia ao vivo) | SQLite em `FileSystem.AppDataDirectory/liturg.db` (`Liturg.Client.Device`) |
+| **Callback OAuth social** | `${WEB_PUBLIC_URL}/conta-callback.html` | `liturg://auth/callback` |
+| **Recursos nativos** | Service Worker (casca PWA), Web Share API, SSR SEO | Háptica ao avançar contas do terço, folha nativa de compartilhamento |
+| **Endereço da API em Debug** | `Api:BaseUrl` em `appsettings.json` (padrão `http://localhost:5001`) | Android: `http://10.0.2.2:5001`; iOS: `http://127.0.0.1:5001` (bypass TLS restrito a `#if DEBUG`) |
+| **Identificador** | — | `app.liturg` (título **LITURG**) |
 
-- Cinco categorias: Essenciais, Marianas, Eucarísticas, Manhã e Noite, Santos.
-- `PrayerCatalog` — 16 orações portadas de `PrayersCatalog.kt` (ids como `pai_nosso`, `salve_rainha`, …).
-- `IPrayerRepository` e `EmbeddedPrayerRepository`; textos compartilhados com o terço em `PrayerCatalogTexts` (módulo não referencia Rosary).
+---
 
-### Aplicação e API
+## Ferramentas CLI e scripts
 
-- `ListPrayers` — lista com `categoria` e `busca` opcionais (case-insensitive em título, subtítulo e texto).
-- `GetPrayerById` — id desconhecido → `prayers.not_found` e **404**.
+### Ingestor de Conhecimento RAG (`tools/Liturg.KnowledgeIngestor`)
 
-```http
-GET /oracoes?categoria=MARIANAS&busca=Salve
-GET /oracoes/{id}
-```
-
-ADR: [0010](docs/adr/0010-modulo-prayers-catalogo.md).
-
-## Fase 5 — Host, documentação e persistência (feito)
-
-O `Liturg.ApiHost` compõe os três módulos na mesma origem.
-
-| Recurso | Detalhe |
-| --- | --- |
-| **OpenAPI + Scalar** | Documento único; interface Scalar (sem Swagger UI) |
-| **Health** | `GET /health` — disponibilidade do processo (não consulta o SQL) |
-| **CORS** | Política `LiturgWeb`; em Development: `http://localhost:5148` e `https://localhost:7066` (`Liturg.Web`) |
-| **Rate limit** | Política `anonimo`: 60 req/min por IP (configurável); excesso → **429** com `ProblemDetails` |
-| **SQL Server** | Tabela `liturgy.DayCache`; schemas `rosary` e `prayers` reservados (sem catálogo duplicado no banco) |
-| **Migrações** | Aplicadas na subida do host |
-
-ADRs: [0011](docs/adr/0011-persistencia-inicial-cache-liturgia.md), [0012](docs/adr/0012-contrato-operacional-apihost.md).
-
-## Fase 6 — Biblioteca visual (feito)
-
-`Liturg.UI.Razor` reproduz a identidade de `agents.md` e do protótipo (`IDENTIDADE_VISUAL.md`), **sem chamar a API**. Referencia apenas `Liturg.SharedKernel` (`ReadingScale`, `LiturgicalColor`); modelos de tela são próprios da UI (ADR-0013).
-
-| Área | Detalhe |
-| --- | --- |
-| **Temas** | Pergaminho, Vigília e Sistema (`LiturgTheme`); escalas 0,92 / 1,0 / 1,15 / 1,3 |
-| **Tipografia e ativos** | Cormorant Garamond e Plus Jakarta Sans; logo e três heróis copiados de `first_version/` |
-| **Componentes** | Divisor sagrado, selo litúrgico, origem (CNBB / offline), cartão de leitura, aclamação, chips, busca, estado vazio, ajustes, arco de contas, navegação (barra &lt; 600px, trilho ≥ 600px) |
-| **Telas (amostras)** | Liturgia, hub de terços, player e lista de orações com dados fictícios em `UiSampleData` |
-| **Pré-visualização** | `Liturg.Web` em `/preview` empilha as telas com dados fictícios (Fase 6) |
-| **Testes bUnit** | Tema, escala, selos exclusivos, arco, navegação, lista vazia e hex proibidos em `liturg.css` |
-
-ADR: [0013](docs/adr/0013-biblioteca-visual-sem-modulos.md).
-
-### Ver a biblioteca no navegador
+CLI administrativo para validar, ingerir (com embeddings e idempotência) e avaliar a base de conhecimento da Bíblia Católica e do Catecismo (ADR-0037):
 
 ```bash
-dotnet run --project src/Client/Liturg.Web/Liturg.Web.csproj
+# Validar estrutura e completude dos arquivos JSON canônicos
+dotnet run --project tools/Liturg.KnowledgeIngestor -- validate \
+  --bible caminho/biblia.json --catechism caminho/catecismo.json
+
+# Simular ou executar ingestão vetorial no SQL Server
+dotnet run --project tools/Liturg.KnowledgeIngestor -- ingest \
+  --bible caminho/biblia.json --catechism caminho/catecismo.json --dry-run
+
+# Avaliar qualidade do retrieval com o dataset de referência
+dotnet run --project tools/Liturg.KnowledgeIngestor -- eval \
+  --dataset docs/assistant/retrieval-eval-dataset.json
 ```
 
-Abra `http://localhost:5148/preview` (ou a porta exibida no terminal). A página usa só dados fictícios; não há chamadas ao `Liturg.ApiHost`.
+Consulte [docs/assistant/corpus-curation.md](docs/assistant/corpus-curation.md) para o formato canônico do corpus.
+
+### Scripts SQL idempotentes (`scripts/generate-migration-scripts.sh`)
+
+Gera os scripts `.idempotent.sql` para todos os 6 `DbContext`s (`Liturgy`, `Rosary`, `Prayers`, `Account`, `Subscriptions`, `Assistant`) para aplicação controlada em produção (quando `DATABASE_AUTO_MIGRATE=false`):
+
+```bash
+dotnet build src/Host/Liturg.ApiHost/Liturg.ApiHost.csproj
+./scripts/generate-migration-scripts.sh artifacts/migrations
+```
+
+### Ativos PWA e fontes (`tools/ExportPwaAssets`)
+
+Scripts Python (`export_assets.py` e `export_fonts.py`) para regerar ícones do PWA e subsets WOFF2 latinos das fontes do projeto.
 
 ---
 
-## Fase 7 — Web e PWA (feito)
+## Como executar localmente
 
-Host [`Liturg.Web`](src/Client/Liturg.Web/Liturg.Web.csproj) + cliente WASM [`Liturg.Web.Client`](src/Client/Liturg.Web.Client/Liturg.Web.Client.csproj) (ADR-0014). Catálogo offline no client via Domain dos três módulos, sem Infrastructure (ADR-0015).
+### Pré-requisitos
 
-| Área | Detalhe |
-| --- | --- |
-| **Rotas** | `/` e `/liturgia` (hoje), `/liturgia/{yyyy-MM-dd}`, `/tercos`, `/tercos/{tipo}`, `/oracoes`, `/oracoes/{id}`, `/preview` (amostra Fase 6) |
-| **API** | Somente HTTP para `Liturg.ApiHost`; `Api:BaseUrl` em `Liturg.Web.Client/wwwroot/appsettings.json` (padrão `http://localhost:5001`); timeout **6s** |
-| **Offline** | Falha de rede → `FallbackLiturgyCatalog`, `RosaryScript`, `PrayerCatalog`; selo **Modo offline** |
-| **Terço** | Progresso em `localStorage`; regras `RosaryProgress` do domínio |
-| **Ajustes** | Tema e escala em `localStorage` |
-| **PWA** | `manifest.webmanifest`, `service-worker.js` (casca; não cacheia JSON da API como fonte ao vivo) |
-| **Compartilhar** | Assinatura `— Compartilhado via LITURG` (ADR-0001) |
+- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- **Docker** (para o SQL Server 2025 de desenvolvimento e testes de integração)
+- *(Opcional)* Workload `maui-android` para compilar/executar o app Mobile e os testes de arquitetura
 
-### Usar o app no navegador
+### 1. Subir o SQL Server 2025 de desenvolvimento
 
-1. Suba o API host (SQL Server) e o Web:
+```bash
+docker compose up -d
+```
+
+A connection string padrão em [src/Host/Liturg.ApiHost/appsettings.Development.json](src/Host/Liturg.ApiHost/appsettings.Development.json) já está alinhada ao container (`localhost,1433`, banco `Liturg`). As migrações são aplicadas automaticamente na subida do host.
+
+### 2. Subir a API e o Web/PWA
+
+Em terminais separados:
 
 ```bash
 dotnet run --project src/Host/Liturg.ApiHost/Liturg.ApiHost.csproj
 dotnet run --project src/Client/Liturg.Web/Liturg.Web.csproj
 ```
 
-2. Abra `http://localhost:5148/` — liturgia de hoje, terços e orações.
+- **API:** `http://localhost:5001` (HTTPS `7134`) — OpenAPI em `/openapi/v1.json` e documentação interativa **Scalar**.
+- **Web/PWA:** `http://localhost:5148/` (pré-visualização estática de componentes em `/preview`).
 
-3. **Modo offline:** pare o `Liturg.ApiHost` e recarregue a página; a liturgia do dia abre pelo catálogo embutido com selo offline.
+### 3. Executar no Android (MAUI)
 
-## Fase 8 — Mobile MAUI (feito)
-
-[`Liturg.Mobile`](src/Client/Liturg.Mobile/Liturg.Mobile.csproj) em .NET MAUI Blazor Hybrid, compartilhando telas com o Web via [`Liturg.Client.Shared`](src/Client/Liturg.Client.Shared/Liturg.Client.Shared.csproj) (ADR-0016). Persistência local em [`Liturg.Client.Device`](src/Client/Liturg.Client.Device/Liturg.Client.Device.csproj) (`Microsoft.Data.Sqlite`, sem EF).
-
-| Área | Detalhe |
-| --- | --- |
-| **Rotas** | Mesmas do Web: liturgia, terços, orações (`SharedAssemblyMarker`) |
-| **SQLite** | `FileSystem.AppDataDirectory/liturg.db` — preferências (tema, escala, háptica), progresso do terço, cache da liturgia **ao vivo** por data |
-| **Liturgia offline** | Sem API: catálogo embutido → **Modo offline**; se a data já foi exibida ao vivo, o cache mantém **CNBB • Atualizado** |
-| **Web** | `NullLiturgyDayCache` — sem persistência de liturgia no navegador |
-| **Háptica** | Pulso ao avançar no terço (padrão ligada; desligável nos ajustes) |
-| **Compartilhar** | Folha nativa com assinatura `— Compartilhado via LITURG` |
-| **Identificador** | `app.liturg`, título **LITURG** |
-| **Debug** | Android: API em `http://10.0.2.2:5001`; iOS simulador: `http://127.0.0.1:5001`; bypass TLS só em `#if DEBUG` |
-| **Release** | Validação TLS normal; sem HTTP local embutido |
-
-### Desenvolvimento Android
-
-Pré-requisitos: workload MAUI/Android (e SDK apontados em `Directory.Build.props` se necessário).
-
-1. Suba o `Liturg.ApiHost` (porta `5001`).
-2. Emulador ou aparelho:
+Com o `Liturg.ApiHost` em execução na porta `5001`:
 
 ```bash
 dotnet build src/Client/Liturg.Mobile/Liturg.Mobile.csproj -f net10.0-android
 dotnet build -t:Run -f net10.0-android src/Client/Liturg.Mobile/Liturg.Mobile.csproj
 ```
 
-**Emulador:** confirme liturgia online, modo avião (catalogo ou cache ao vivo conforme a data), progresso do terço após fechar o app, e que o binário **Release** não contém bypass de certificado. Este ambiente não executou o app no emulador na entrega automatizada.
-
-## Fase 9 — Conta e sincronização (feito)
-
-Módulo **Account** (`src/Modules/Account/`) com schema SQL `account` (ADR-0017). Identidade própria (e-mail, senha, nome) e entrada social Google, Microsoft e Apple no mesmo usuário, com JWT de acesso e refresh emitidos pelo host (ADR-0018). Leitura pública permanece anônima.
-
-| Área | Detalhe |
-| --- | --- |
-| **Auth** | `POST /conta/cadastro`, `/conta/entrar`, `/conta/atualizar-token`, `/conta/entrar/{provedor}` (`google`, `microsoft`, `apple`); rate limit `credencial` (10/min por IP) |
-| **Sessão** | `POST /conta/sair`, `/conta/senha`; rotas autenticadas com policy `autenticado` (60/min por usuário) |
-| **Sincronização** | Favoritos, tema e escala, progresso por tipo/conjunto de terço, log append-only de conclusões; versão em cada `PUT`; conflito → **422** com extensões `servidor` e `cliente` (ADR-0019) |
-| **Local** | Sem sessão: liturgia, terço e orações como nas fases 7–8; háptica só no aparelho |
-| **Clientes** | `AccountSessionService`, `AccountSyncService`, favoritos em `localStorage` (Web) ou SQLite (Mobile); painel de conta e resolução de conflito nos ajustes |
-
-### Exemplos de conta
-
-```bash
-curl -s -X POST "http://localhost:5001/conta/cadastro" \
-  -H "Content-Type: application/json" \
-  -d '{"email":"devota@exemplo.org","password":"senha1234","displayName":"Devota"}' | jq .
-```
-
-```bash
-TOKEN=$(curl -s -X POST "http://localhost:5001/conta/entrar" \
-  -H "Content-Type: application/json" \
-  -d '{"email":"devota@exemplo.org","password":"senha1234"}' | jq -r .accessToken)
-curl -s "http://localhost:5001/conta/favoritos" -H "Authorization: Bearer $TOKEN" | jq .
-```
-
-ADRs: [0017](docs/adr/0017-modulo-account.md), [0018](docs/adr/0018-identidade-jwt-e-dado-pessoal.md), [0019](docs/adr/0019-sincronizacao-versionada.md).
-
----
-
-## ADRs registrados
-
-| # | Tema |
-| --- | --- |
-| [0001](docs/adr/0001-nome-publico-liturg.md) | Nome público LITURG e assinatura de compartilhamento |
-| [0002](docs/adr/0002-monolito-modular.md) | Monólito modular e schemas SQL |
-| [0003](docs/adr/0003-liturgia-online-com-fallback.md) | Liturgia online + fallback |
-| [0004](docs/adr/0004-catalogos-versionados.md) | Catálogos offline no repositório |
-| [0005](docs/adr/0005-clientes-somente-http.md) | Clientes só HTTP |
-| [0006](docs/adr/0006-mapa-http-no-shared-kernel.md) | Mapa HTTP no SharedKernel |
-| [0007](docs/adr/0007-tempo-liturgico-aproximado-fallback.md) | Tempo litúrgico aproximado (fallback) |
-| [0008](docs/adr/0008-modulo-liturgy-catalogo-portas-cache.md) | Catálogo Liturgy, portas e cache |
-| [0009](docs/adr/0009-modulo-rosary-catalogo-e-roteiro.md) | Catálogo Rosary, roteiro e progresso |
-| [0010](docs/adr/0010-modulo-prayers-catalogo.md) | Catálogo Prayers no domínio |
-| [0011](docs/adr/0011-persistencia-inicial-cache-liturgia.md) | Cache da liturgia no SQL Server |
-| [0012](docs/adr/0012-contrato-operacional-apihost.md) | Scalar, CORS, health e rate limit |
-| [0013](docs/adr/0013-biblioteca-visual-sem-modulos.md) | UI Razor sem módulos; pré-visualização sem HTTP |
-| [0014](docs/adr/0014-web-pwa-host-e-client-wasm.md) | Host Web + cliente WASM |
-| [0015](docs/adr/0015-web-client-referencia-domain-offline.md) | Catálogo offline no client via Domain |
-| [0016](docs/adr/0016-mobile-shared-client-sqlite.md) | Mobile: Shared, SQLite, cache ao vivo e TLS em Debug |
-| [0017](docs/adr/0017-modulo-account.md) | Quarto módulo Account |
-| [0018](docs/adr/0018-identidade-jwt-e-dado-pessoal.md) | JWT, provedores e dado pessoal |
-| [0019](docs/adr/0019-sincronizacao-versionada.md) | Sincronização com versão e 422 |
-
-## Como compilar e testar
-
-Pré-requisito: [.NET 10 SDK](https://dotnet.microsoft.com/download).
-
-```bash
-dotnet build Liturg.slnx
-dotnet test Liturg.slnx
-```
-
-**Integração:** os testes em `tests/Integration` sobem SQL Server via [Testcontainers](https://dotnet.testcontainers.org/); é necessário **Docker** em execução.
-
-### Subir o host
-
-O host exige `ConnectionStrings:Liturg` (SQL Server). Exemplo em [appsettings.Development.json](src/Host/Liturg.ApiHost/appsettings.Development.json) — ajuste servidor, usuário e senha ao seu ambiente.
-
-```bash
-dotnet run --project src/Host/Liturg.ApiHost/Liturg.ApiHost.csproj
-```
-
-Portas padrão: HTTP `5001`, HTTPS `7134` ([launchSettings](src/Host/Liturg.ApiHost/Properties/launchSettings.json)).
-
-- Documentação interativa: **Scalar** (rota padrão do pacote, na raiz do host após subir).
-- Especificação: `GET /openapi/v1.json`
-
-Exemplos:
+### Exemplos rápidos via `curl`
 
 ```bash
 curl -s "http://localhost:5001/health"
@@ -325,12 +297,165 @@ curl -s "http://localhost:5001/tercos/misterios/2026-12-03" | jq .mysterySet.id
 curl -s "http://localhost:5001/tercos/SANTO_TERCO/roteiro?data=2026-12-03" | jq '.mysterySet.id, (.steps | length)'
 curl -s "http://localhost:5001/oracoes?busca=Salve" | jq '.items[].id'
 curl -s "http://localhost:5001/oracoes/pai_nosso" | jq .title
+
+# Cadastro e autenticação
+curl -s -X POST "http://localhost:5001/conta/cadastro" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"devota@exemplo.org","password":"senha1234","displayName":"Devota"}' | jq .
+
+TOKEN=$(curl -s -X POST "http://localhost:5001/conta/entrar" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"devota@exemplo.org","password":"senha1234"}' | jq -r .accessToken)
+
+curl -s "http://localhost:5001/conta/favoritos" -H "Authorization: Bearer $TOKEN" | jq .
 ```
 
-A suíte inclui testes de domínio, casos de uso e integração HTTP (gateways externos substituídos; sem chamadas reais à API CNBB no CI para liturgia). Há testes de arquitetura de fronteira de UI e de TLS (bypass de certificado permitido apenas após `#if DEBUG`).
+---
 
-O build do projeto de testes unitários compila também `Liturg.Mobile` (Android) por causa do teste de fronteira de UI; em ambiente sem Android SDK isso pode exigir o SDK MAUI/Android configurado em `Directory.Build.props`.
+## Deploy em produção (Docker Compose)
+
+O repositório inclui [docker-compose.prod.yml](docker-compose.prod.yml) (SQL Server 2025, `Liturg.ApiHost` e `Liturg.Web`) e [.env.example](.env.example).
+
+1. Crie o arquivo `.env` (mantido fora do Git):
+
+```bash
+cp .env.example .env
+```
+
+2. Preencha os grupos de variáveis no `.env`:
+   - **Infraestrutura e segurança:** `MSSQL_SA_PASSWORD`, `JWT_SIGNING_KEY` (mín. 32 caracteres), `WEB_PUBLIC_URL`, `API_PUBLIC_BASE_URL`, `DATABASE_AUTO_MIGRATE`.
+   - **Login social (opcional):** `GOOGLE_AUTH_ENABLED`, `MICROSOFT_AUTH_ENABLED`, `APPLE_AUTH_ENABLED` e respectivas credenciais.
+   - **Assinaturas (opcional):** `SUBSCRIPTIONS_STRIPE_*`, `SUBSCRIPTIONS_GOOGLE_PLAY_*`, `SUBSCRIPTIONS_APPLE_*`.
+   - **Assistente IA / RAG (opcional):** `ASSISTANT_AI_PROVIDER`, `ASSISTANT_AI_CHAT_*`, `ASSISTANT_AI_EMBEDDING_*`, `ASSISTANT_AI_MIN_SIMILARITY`, cotas (`ASSISTANT_QUOTA_*`) e parâmetros de custo/anomalia (`ASSISTANT_COST_*`, `ASSISTANT_ANOMALY_*`).
+
+3. Construa e suba os serviços:
+
+```bash
+docker compose --env-file .env -f docker-compose.prod.yml up -d --build
+```
+
+> **Nota:** `API_PUBLIC_BASE_URL` é embutida no build da imagem `web`; ao alterá-la, reconstrua com `--build`. Para o procedimento completo de ativação do Assistente em produção, consulte [docs/assistant/rollout-checklist.md](docs/assistant/rollout-checklist.md).
+
+---
+
+## Testes e CI/CD
+
+### Executando localmente
+
+```bash
+# Compilar toda a solution
+dotnet build Liturg.slnx
+
+# Executar toda a suíte
+dotnet test Liturg.slnx
+
+# Ou por categoria
+dotnet test tests/Unit/Liturg.Tests.Unit/Liturg.Tests.Unit.csproj
+dotnet test tests/Ui/Liturg.Tests.Ui/Liturg.Tests.Ui.csproj
+dotnet test tests/Integration/Liturg.Tests.Integration/Liturg.Tests.Integration.csproj
+```
+
+- **Integração:** sobe SQL Server automaticamente via [Testcontainers](https://dotnet.testcontainers.org/) (requer Docker em execução; gateways externos de liturgia, provedores sociais, pagamento e LLM são substituídos por doubles no CI).
+- **Arquitetura e segurança:** testes validam fronteiras de UI (`ClientUiBoundaryTests`), ausência de cores hex proibidas no design system e restrição de bypass TLS apenas a `#if DEBUG`.
+- **Nota sobre MAUI:** `Liturg.Tests.Unit` compila `Liturg.Mobile` (Android) para o teste de fronteira de UI; garanta o workload `maui-android` instalado (`dotnet workload install maui-android`).
+
+### Pipeline CI (`.github/workflows/ci-tests.yml`)
+
+Disparado em push para `main` / `feat/**` e pull requests para `main`, com três jobs:
+1. **Build, Unit & UI Tests** (instala `maui-android`, roda `Liturg.Tests.Unit` e `Liturg.Tests.Ui` em `Release`).
+2. **Integration Tests** (roda `Liturg.Tests.Integration` em `Release` com SQL Server).
+3. **Generate Idempotent SQL Migration Scripts** (executa `scripts/generate-migration-scripts.sh` e publica os arquivos `.sql` como artefato `liturg-sql-migrations`).
+
+---
+
+## Roteiros e entregas
+
+### Roteiro inicial ([initial_roadmap.md](docs/roadmaps/initial_roadmap.md))
+
+| Fase | Nome | Status |
+| --- | --- | --- |
+| 0 | Fundação da solution, fronteiras e ADRs iniciais | **Concluída** |
+| 1 | `Liturg.SharedKernel` (`Result<T>`, cores, datas, mapa HTTP) | **Concluída** |
+| 2 | Módulo `Liturgy` (API CNBB, cache SQL, fallback offline) | **Concluída** |
+| 3 | Módulo `Rosary` (3 terços, mistérios do dia, progresso) | **Concluída** |
+| 4 | Módulo `Prayers` (16 orações, 5 categorias, busca) | **Concluída** |
+| 5 | `Liturg.ApiHost` (Scalar, OpenAPI, CORS, rate limit, health) | **Concluída** |
+| 6 | Biblioteca visual (`Liturg.UI.Razor`, temas, bUnit, `/preview`) | **Concluída** |
+| 7 | Web e PWA (`Liturg.Web` + `Liturg.Web.Client`) | **Concluída** |
+| 8 | Mobile MAUI (`Liturg.Mobile`, `Liturg.Client.Shared`, SQLite) | **Concluída** |
+| 9 | Conta e sincronização (`Account`, JWT, provedores sociais) | **Concluída** |
+
+### Evoluções de produto e PWA ([roadmap-pwa-desempenho.md](docs/roadmaps/roadmap-pwa-desempenho.md))
+
+- Cache da liturgia ao vivo no `localStorage`, globalização invariante no WASM, compressão Brotli/Gzip, fontes WOFF2 auto-hospedadas e meta tags SSR de SEO.
+- Página dedicada `/conta` com abas *Informações*, *Favoritos*, *Conquistas* (com modal celebrativo) e *Calendário* devocional; sincronização automática mais recente no login; login social condicionado por `.env`; páginas legais (`/privacidade`, `/termos`) e integração Google AdSense com consentimento de cookies.
+
+### Assinaturas e Assistente de IA ([roadmap_ai_assistent_implementation.md](docs/roadmaps/roadmap_ai_assistent_implementation.md))
+
+| Fase | Nome | Status |
+| --- | --- | --- |
+| 0 | Fundação arquitetural (ADRs 0032–0036, novos módulos e pacotes) | **Concluída** |
+| 1 | Módulo `Subscriptions` (entitlements, recibos, webhooks, política) | **Concluída** |
+| 2 | Pipeline de ingestão CLI (`Liturg.KnowledgeIngestor`) e base RAG | **Concluída** |
+| 3 | Módulo `Assistant` (orquestração RAG, SSE, cotas, histórico) | **Concluída** |
+| 4 | Interface compartilhada do Assistente (`Web` e `MAUI`) | **Concluída** |
+| 5 | Guardrails, observabilidade, custos, supressão de anúncios e rollout | **Concluída** |
+
+---
+
+## ADRs registrados
+
+| # | Decisão |
+| --- | --- |
+| [0001](docs/adr/0001-nome-publico-liturg.md) | Nome público LITURG e assinatura de compartilhamento |
+| [0002](docs/adr/0002-monolito-modular.md) | Monólito modular e isolamento por schemas SQL |
+| [0003](docs/adr/0003-liturgia-online-com-fallback.md) | Liturgia online com timeout curto e fallback para catálogo embutido |
+| [0004](docs/adr/0004-catalogos-versionados.md) | Catálogos offline como conteúdo versionado no repositório |
+| [0005](docs/adr/0005-clientes-somente-http.md) | Clientes falam com o backend somente por HTTP |
+| [0006](docs/adr/0006-mapa-http-no-shared-kernel.md) | Mapa HTTP de `ErrorType` no SharedKernel |
+| [0007](docs/adr/0007-tempo-liturgico-aproximado-fallback.md) | Tempo litúrgico aproximado apenas para o catálogo offline |
+| [0008](docs/adr/0008-modulo-liturgy-catalogo-portas-cache.md) | Catálogo de liturgia em records C#, portas e cache |
+| [0009](docs/adr/0009-modulo-rosary-catalogo-e-roteiro.md) | Catálogo de terço em records C#, roteiro e progresso como domínio |
+| [0010](docs/adr/0010-modulo-prayers-catalogo.md) | Catálogo de orações em records C# e porta no domínio |
+| [0011](docs/adr/0011-persistencia-inicial-cache-liturgia.md) | Persistência inicial e cache da liturgia no SQL Server |
+| [0012](docs/adr/0012-contrato-operacional-apihost.md) | Contrato operacional do `Liturg.ApiHost` (Scalar, CORS, health, rate limit) |
+| [0013](docs/adr/0013-biblioteca-visual-sem-modulos.md) | Biblioteca visual `Liturg.UI.Razor` sem acoplamento aos módulos |
+| [0014](docs/adr/0014-web-pwa-host-e-client-wasm.md) | Host `Liturg.Web` e cliente `Liturg.Web.Client` (WebAssembly) |
+| [0015](docs/adr/0015-web-client-referencia-domain-offline.md) | Catálogo offline no `Liturg.Web.Client` via Domain |
+| [0016](docs/adr/0016-mobile-shared-client-sqlite.md) | Mobile com biblioteca compartilhada, SQLite e selo do cache ao vivo |
+| [0017](docs/adr/0017-modulo-account.md) | Módulo `Account` e schema `account` |
+| [0018](docs/adr/0018-identidade-jwt-e-dado-pessoal.md) | Identidade, JWT, provedores sociais e dado pessoal |
+| [0019](docs/adr/0019-sincronizacao-versionada.md) | Sincronização versionada e histórico de conclusões |
+| [0020](docs/adr/0020-liturgia-ao-vivo-localstorage.md) | Liturgia ao vivo no `localStorage` do PWA |
+| [0021](docs/adr/0021-wasm-globalizacao-invariante.md) | Globalização invariante no `Liturg.Web.Client` |
+| [0022](docs/adr/0022-compressao-e-cache-http-liturgia.md) | Compressão e `Cache-Control` HTTP na liturgia |
+| [0023](docs/adr/0023-fontes-woff2-latin.md) | Fontes WOFF2 latinas auto-hospedadas no PWA |
+| [0024](docs/adr/0024-meta-tags-seo-ssr-sem-prerender.md) | Meta tags de SEO e compartilhamento social no SSR sem prerender WASM |
+| [0025](docs/adr/0025-pagina-conta-e-navegacao.md) | Página dedicada de Conta na navegação principal |
+| [0026](docs/adr/0026-login-social-conta-web-mobile.md) | Login social (Google, Microsoft e Apple) em `/conta` para Web e Mobile |
+| [0027](docs/adr/0027-abas-conta-favoritos-conquistas.md) | Navegação por abas na página de Conta (Informações, Favoritos e Conquistas) |
+| [0028](docs/adr/0028-modal-celebracao-conquistas.md) | Modal de celebração de conquistas devocionais offline-first |
+| [0029](docs/adr/0029-sincronizacao-automatica-mais-recente-no-login.md) | Sincronização automática para os dados mais recentes no login |
+| [0030](docs/adr/0030-exibicao-condicional-login-social-por-env.md) | Exibição condicional de botões de login social conforme `.env` |
+| [0031](docs/adr/0031-aba-calendario-e-atividades-devocionais.md) | Aba Calendário em `/conta` e log append-only de atividades devocionais |
+| [0032](docs/adr/0032-rag-fidelidade-doutrinaria-biblia-catecismo.md) | Adoção de RAG para fidelidade doutrinária à Bíblia Católica e ao Catecismo |
+| [0033](docs/adr/0033-armazenamento-vetorial-busca-hibrida-sqlserver.md) | Armazenamento vetorial nativo e busca híbrida no SQL Server 2025 |
+| [0034](docs/adr/0034-entitlements-assinaturas-e-provedores-pagamento.md) | Controle de acesso de assinantes (*Entitlements*) e provedores de pagamento |
+| [0035](docs/adr/0035-streaming-http-sse-assistente.md) | Comunicação em tempo real via Server-Sent Events (SSE) no Assistente |
+| [0036](docs/adr/0036-extensao-error-type-forbidden-unauthorized.md) | Extensão de `ErrorType` com `Unauthorized` (401) e `Forbidden` (403) |
+| [0037](docs/adr/0037-pipeline-ingestao-cli-e-contrato-corpus-rag.md) | Pipeline de ingestão CLI, contrato canônico de corpus e avaliação de retrieval |
+| [0038](docs/adr/0038-orquestracao-rag-cotas-e-adaptador-chat.md) | Orquestração RAG em duas fases (SSE), cotas por assinante e adaptador `/v1/chat/completions` |
+| [0039](docs/adr/0039-interface-assistente-navegacao-e-streaming-cliente.md) | Interface compartilhada do Assistente, navegação principal e transporte SSE nos clientes |
+| [0040](docs/adr/0040-guardrails-observabilidade-custos-e-rollout-assistente.md) | Guarda-corpos de segurança, observabilidade nativa, supressão de anúncios e rollout do Assistente |
+
+---
 
 ## Contribuir
 
-Siga `agents.md`: TDD, `Result<T>`, `<summary>` em português nos contratos públicos, e novo ADR antes de decisão arquitetural relevante. O **roteiro inicial** (fases 0–9) está concluído na solution; itens fora dele continuam em [initial_roadmap.md](initial_roadmap.md) (lojas, publicação, etc.).
+Siga as diretrizes de [agents.md](agents.md):
+
+- Desenvolvimento guiado por testes (**TDD**).
+- `Result` / `Result<T>` para erros de domínio e aplicação.
+- Tags `<summary>` em português em todos os contratos públicos (documentados no OpenAPI / Scalar).
+- Novo **ADR** em `docs/adr/` antes de qualquer decisão arquitetural relevante.
+- Respeitar estritamente as fronteiras de módulos e de clientes (UI nunca referencia `Infrastructure` ou EF Core).

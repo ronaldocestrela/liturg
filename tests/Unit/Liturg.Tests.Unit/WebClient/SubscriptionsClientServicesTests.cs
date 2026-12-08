@@ -173,6 +173,7 @@ public sealed class SubscriptionsClientServicesTests
   private sealed class FakeSessionStore(string? token) : IAccountSessionStore
   {
     public string? AccessToken { get; private set; } = token;
+    public string? RefreshToken { get; private set; }
     public string? Email => IsAuthenticated ? "fiel@liturg.app" : null;
     public string? DisplayName => IsAuthenticated ? "Fiel" : null;
     public bool IsAuthenticated => !string.IsNullOrEmpty(AccessToken);

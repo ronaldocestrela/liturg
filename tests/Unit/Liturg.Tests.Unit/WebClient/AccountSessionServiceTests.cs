@@ -460,6 +460,7 @@ public sealed class AccountSessionServiceTests
     public string? Email { get; private set; }
     public string? DisplayName { get; private set; }
     public string? AccessToken { get; private set; }
+    public string? RefreshToken { get; private set; }
     public bool IsAuthenticated => !string.IsNullOrWhiteSpace(AccessToken);
 
     public Task LoadAsync() => Task.CompletedTask;
@@ -467,6 +468,7 @@ public sealed class AccountSessionServiceTests
     public Task SaveSessionAsync(string accessToken, string refreshToken, string email, string displayName)
     {
       AccessToken = accessToken;
+      RefreshToken = refreshToken;
       Email = email;
       DisplayName = displayName;
       return Task.CompletedTask;
@@ -475,6 +477,7 @@ public sealed class AccountSessionServiceTests
     public Task ClearAsync()
     {
       AccessToken = null;
+      RefreshToken = null;
       Email = null;
       DisplayName = null;
       return Task.CompletedTask;
@@ -483,6 +486,7 @@ public sealed class AccountSessionServiceTests
     public Task UpdateAccessAsync(string accessToken, string refreshToken)
     {
       AccessToken = accessToken;
+      RefreshToken = refreshToken;
       return Task.CompletedTask;
     }
   }

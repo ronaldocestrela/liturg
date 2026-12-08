@@ -19,6 +19,9 @@ public sealed class SqliteAccountSessionStore(LiturgSqliteDatabase database) : I
   public string? AccessToken { get; private set; }
 
   /// <inheritdoc />
+  public string? RefreshToken { get; private set; }
+
+  /// <inheritdoc />
   public bool IsAuthenticated => !string.IsNullOrEmpty(AccessToken);
 
   /// <inheritdoc />
@@ -40,6 +43,7 @@ public sealed class SqliteAccountSessionStore(LiturgSqliteDatabase database) : I
     }
 
     AccessToken = dto.AccessToken;
+    RefreshToken = dto.RefreshToken;
     Email = dto.Email;
     DisplayName = dto.DisplayName;
   }
@@ -52,6 +56,7 @@ public sealed class SqliteAccountSessionStore(LiturgSqliteDatabase database) : I
     string displayName)
   {
     AccessToken = accessToken;
+    RefreshToken = refreshToken;
     Email = email;
     DisplayName = displayName;
     await PersistAsync(new StoredSession(accessToken, refreshToken, email, displayName));
@@ -61,6 +66,7 @@ public sealed class SqliteAccountSessionStore(LiturgSqliteDatabase database) : I
   public async Task ClearAsync()
   {
     AccessToken = null;
+    RefreshToken = null;
     Email = null;
     DisplayName = null;
     await using var connection = database.OpenConnection();
@@ -73,6 +79,7 @@ public sealed class SqliteAccountSessionStore(LiturgSqliteDatabase database) : I
   public async Task UpdateAccessAsync(string accessToken, string refreshToken)
   {
     AccessToken = accessToken;
+    RefreshToken = refreshToken;
     if (Email is null || DisplayName is null)
     {
       return;

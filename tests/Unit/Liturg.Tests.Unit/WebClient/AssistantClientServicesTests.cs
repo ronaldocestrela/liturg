@@ -243,6 +243,7 @@ public sealed class AssistantClientServicesTests
   private sealed class FakeSessionStore(string? token) : IAccountSessionStore
   {
     public string? AccessToken { get; private set; } = token;
+    public string? RefreshToken { get; private set; }
     public string? Email => "fiel@liturg.app";
     public string? DisplayName => "Fiel";
     public bool IsAuthenticated => !string.IsNullOrEmpty(AccessToken);

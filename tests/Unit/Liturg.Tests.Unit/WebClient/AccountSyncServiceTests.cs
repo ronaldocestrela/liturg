@@ -237,6 +237,7 @@ public sealed class AccountSyncServiceTests
     public string? Email => "devoto@liturg.test";
     public string? DisplayName => "Devoto";
     public string? AccessToken => "token-jwt";
+    public string? RefreshToken => null;
     public bool IsAuthenticated => true;
     public Task LoadAsync() => Task.CompletedTask;
     public Task SaveSessionAsync(string accessToken, string refreshToken, string email, string displayName) => Task.CompletedTask;

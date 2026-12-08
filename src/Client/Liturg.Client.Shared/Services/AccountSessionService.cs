@@ -7,16 +7,39 @@ namespace Liturg.Client.Shared.Services;
 /// <summary>
 /// Orquestra login, cadastro, logout e restauração de sessão de conta.
 /// </summary>
-public sealed class AccountSessionService(
-  IAccountSessionStore store,
-  AccountApiClient api,
-  AccountSyncService sync,
-  IExternalAuthProviderClient externalAuth)
+public sealed class AccountSessionService : IDisposable
 {
   private static readonly HashSet<string> SupportedProviders =
     new(["google", "microsoft", "apple"], StringComparer.OrdinalIgnoreCase);
 
+  private readonly IAccountSessionStore _store;
+  private readonly AccountApiClient _api;
+  private readonly AccountSyncService _sync;
+  private readonly IExternalAuthProviderClient _externalAuth;
+  private readonly AccountSessionRefresher? _refresher;
   private IReadOnlyList<ExternalProviderOptionJson>? _cachedProviders;
+
+  /// <summary>
+  /// Inicializa o serviço de sessão de conta.
+  /// </summary>
+  public AccountSessionService(
+    IAccountSessionStore store,
+    AccountApiClient api,
+    AccountSyncService sync,
+    IExternalAuthProviderClient externalAuth,
+    AccountSessionRefresher? refresher = null)
+  {
+    _store = store;
+    _api = api;
+    _sync = sync;
+    _externalAuth = externalAuth;
+    _refresher = refresher;
+
+    if (_refresher is not null)
+    {
+      _refresher.SessionExpired += OnSessionExpired;
+    }
+  }
   /// <summary>
   /// Evento disparado após alteração do estado de sessão.
   /// </summary>
@@ -25,28 +48,28 @@ public sealed class AccountSessionService(
   /// <summary>
   /// Indica usuário autenticado.
   /// </summary>
-  public bool IsAuthenticated => store.IsAuthenticated;
+  public bool IsAuthenticated => _store.IsAuthenticated;
 
   /// <summary>
   /// E-mail da conta.
   /// </summary>
-  public string? Email => store.Email;
+  public string? Email => _store.Email;
 
   /// <summary>
   /// Nome exibido.
   /// </summary>
-  public string? DisplayName => store.DisplayName;
+  public string? DisplayName => _store.DisplayName;
 
   /// <summary>
   /// Restaura sessão salva localmente e atualiza para os dados mais recentes da conta quando autenticado.
   /// </summary>
   public async Task InitializeAsync()
   {
-    await store.LoadAsync();
-    if (store.IsAuthenticated)
+    await _store.LoadAsync();
+    if (_store.IsAuthenticated)
     {
       // Em modo offline ou falha de rede, mantém a sessão e os dados locais sem interromper a UI.
-      await sync.SyncLatestOnSessionAsync(CancellationToken.None);
+      await _sync.SyncLatestOnSessionAsync(CancellationToken.None);
     }
 
     Changed?.Invoke();
@@ -72,7 +95,7 @@ public sealed class AccountSessionService(
         ErrorType.Validation));
     }
 
-    var sessionResult = await api.RegisterAsync(email.Trim(), password, displayName.Trim(), ct);
+    var sessionResult = await _api.RegisterAsync(email.Trim(), password, displayName.Trim(), ct);
     return await ApplySessionAsync(sessionResult, ct);
   }
 
@@ -93,7 +116,7 @@ public sealed class AccountSessionService(
         ErrorType.Validation));
     }
 
-    var sessionResult = await api.SignInAsync(email.Trim(), password, ct);
+    var sessionResult = await _api.SignInAsync(email.Trim(), password, ct);
     return await ApplySessionAsync(sessionResult, ct);
   }
 
@@ -158,13 +181,13 @@ public sealed class AccountSessionService(
         ErrorType.ExternalFailure));
     }
 
-    var tokenResult = await externalAuth.AcquireIdTokenAsync(normalized, option.ClientId, ct);
+    var tokenResult = await _externalAuth.AcquireIdTokenAsync(normalized, option.ClientId, ct);
     if (tokenResult.IsFailure)
     {
       return Result.Failure(tokenResult.Error);
     }
 
-    var sessionResult = await api.SignInExternalAsync(normalized, tokenResult.Value, ct);
+    var sessionResult = await _api.SignInExternalAsync(normalized, tokenResult.Value, ct);
     return await ApplySessionAsync(sessionResult, ct);
   }
 
@@ -175,7 +198,7 @@ public sealed class AccountSessionService(
       return Result.Success(_cachedProviders);
     }
 
-    var loaded = await api.GetExternalProvidersAsync(ct);
+    var loaded = await _api.GetExternalProvidersAsync(ct);
     if (loaded.IsSuccess)
     {
       _cachedProviders = loaded.Value;
@@ -189,7 +212,7 @@ public sealed class AccountSessionService(
   /// </summary>
   public async Task SignOutAsync()
   {
-    await store.ClearAsync();
+    await _store.ClearAsync();
     Changed?.Invoke();
   }
 
@@ -201,16 +224,27 @@ public sealed class AccountSessionService(
     }
 
     var session = sessionResult.Value;
-    await store.SaveSessionAsync(
+    await _store.SaveSessionAsync(
       session.AccessToken,
       session.RefreshToken,
       session.Email,
       session.DisplayName);
 
     // A sessão já foi autenticada; atualiza para os dados mais recentes (em offline, retoma depois).
-    await sync.SyncLatestOnSessionAsync(ct);
+    await _sync.SyncLatestOnSessionAsync(ct);
 
     Changed?.Invoke();
     return Result.Success();
+  }
+
+  private void OnSessionExpired() => Changed?.Invoke();
+
+  /// <inheritdoc />
+  public void Dispose()
+  {
+    if (_refresher is not null)
+    {
+      _refresher.SessionExpired -= OnSessionExpired;
+    }
   }
 }

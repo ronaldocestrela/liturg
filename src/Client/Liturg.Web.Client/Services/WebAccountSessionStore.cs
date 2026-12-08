@@ -22,6 +22,9 @@ public sealed class WebAccountSessionStore(IJSRuntime js) : IAccountSessionStore
   public string? AccessToken { get; private set; }
 
   /// <inheritdoc />
+  public string? RefreshToken { get; private set; }
+
+  /// <inheritdoc />
   public bool IsAuthenticated => !string.IsNullOrEmpty(AccessToken);
 
   /// <inheritdoc />
@@ -44,6 +47,7 @@ public sealed class WebAccountSessionStore(IJSRuntime js) : IAccountSessionStore
       Email = dto.Email;
       DisplayName = dto.DisplayName;
       AccessToken = dto.AccessToken;
+      RefreshToken = dto.RefreshToken;
     }
     catch (InvalidOperationException)
     {
@@ -70,6 +74,7 @@ public sealed class WebAccountSessionStore(IJSRuntime js) : IAccountSessionStore
     string displayName)
   {
     AccessToken = accessToken;
+    RefreshToken = refreshToken;
     Email = email;
     DisplayName = displayName;
     var dto = new StoredSession(accessToken, refreshToken, email, displayName);
@@ -80,6 +85,7 @@ public sealed class WebAccountSessionStore(IJSRuntime js) : IAccountSessionStore
   public async Task ClearAsync()
   {
     AccessToken = null;
+    RefreshToken = null;
     Email = null;
     DisplayName = null;
     await js.InvokeVoidAsync("liturgStorage.removeItem", StorageKey);
@@ -89,6 +95,7 @@ public sealed class WebAccountSessionStore(IJSRuntime js) : IAccountSessionStore
   public async Task UpdateAccessAsync(string accessToken, string refreshToken)
   {
     AccessToken = accessToken;
+    RefreshToken = refreshToken;
     if (Email is null || DisplayName is null)
     {
       return;

@@ -21,6 +21,11 @@ public interface IAccountSessionStore
   string? AccessToken { get; }
 
   /// <summary>
+  /// Refresh token atual para renovação de sessão.
+  /// </summary>
+  string? RefreshToken { get; }
+
+  /// <summary>
   /// Indica sessão ativa.
   /// </summary>
   bool IsAuthenticated { get; }
