@@ -7,10 +7,14 @@ using Liturg.Modules.Liturgy.Infrastructure;
 using Liturg.Modules.Account.Api;
 using Liturg.Modules.Account.Infrastructure;
 using Liturg.Modules.Account.Infrastructure.Identity;
+using Liturg.Modules.Assistant.Api;
+using Liturg.Modules.Assistant.Infrastructure;
 using Liturg.Modules.Prayers.Api;
 using Liturg.Modules.Prayers.Infrastructure;
 using Liturg.Modules.Rosary.Api;
 using Liturg.Modules.Rosary.Infrastructure;
+using Liturg.Modules.Subscriptions.Api;
+using Liturg.Modules.Subscriptions.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
 using Scalar.AspNetCore;
 
@@ -134,6 +138,8 @@ builder.Services.AddLiturgyInfrastructure(builder.Configuration);
 builder.Services.AddRosaryInfrastructure(builder.Configuration);
 builder.Services.AddPrayersInfrastructure(builder.Configuration);
 builder.Services.AddAccountInfrastructure(builder.Configuration);
+builder.Services.AddSubscriptionsInfrastructure(builder.Configuration);
+builder.Services.AddAssistantInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
@@ -156,6 +162,8 @@ app.MapLiturgyEndpoints();
 app.MapRosaryEndpoints();
 app.MapPrayersEndpoints();
 app.MapAccountEndpoints();
+app.MapSubscriptionsEndpoints();
+app.MapAssistantEndpoints();
 
 app.MapOpenApi();
 app.MapScalarApiReference(options => options.WithTitle("LITURG API"));

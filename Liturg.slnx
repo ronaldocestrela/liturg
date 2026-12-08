@@ -33,11 +33,23 @@
     <Project Path="src/Modules/Account/Liturg.Modules.Account.Domain/Liturg.Modules.Account.Domain.csproj" />
     <Project Path="src/Modules/Account/Liturg.Modules.Account.Infrastructure/Liturg.Modules.Account.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Assistant/">
+    <Project Path="src/Modules/Assistant/Liturg.Modules.Assistant.Api/Liturg.Modules.Assistant.Api.csproj" />
+    <Project Path="src/Modules/Assistant/Liturg.Modules.Assistant.Application/Liturg.Modules.Assistant.Application.csproj" />
+    <Project Path="src/Modules/Assistant/Liturg.Modules.Assistant.Domain/Liturg.Modules.Assistant.Domain.csproj" />
+    <Project Path="src/Modules/Assistant/Liturg.Modules.Assistant.Infrastructure/Liturg.Modules.Assistant.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Rosary/">
     <Project Path="src/Modules/Rosary/Liturg.Modules.Rosary.Api/Liturg.Modules.Rosary.Api.csproj" />
     <Project Path="src/Modules/Rosary/Liturg.Modules.Rosary.Application/Liturg.Modules.Rosary.Application.csproj" />
     <Project Path="src/Modules/Rosary/Liturg.Modules.Rosary.Domain/Liturg.Modules.Rosary.Domain.csproj" />
     <Project Path="src/Modules/Rosary/Liturg.Modules.Rosary.Infrastructure/Liturg.Modules.Rosary.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Subscriptions/">
+    <Project Path="src/Modules/Subscriptions/Liturg.Modules.Subscriptions.Api/Liturg.Modules.Subscriptions.Api.csproj" />
+    <Project Path="src/Modules/Subscriptions/Liturg.Modules.Subscriptions.Application/Liturg.Modules.Subscriptions.Application.csproj" />
+    <Project Path="src/Modules/Subscriptions/Liturg.Modules.Subscriptions.Domain/Liturg.Modules.Subscriptions.Domain.csproj" />
+    <Project Path="src/Modules/Subscriptions/Liturg.Modules.Subscriptions.Infrastructure/Liturg.Modules.Subscriptions.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/" />
   <Folder Name="/tests/Integration/">

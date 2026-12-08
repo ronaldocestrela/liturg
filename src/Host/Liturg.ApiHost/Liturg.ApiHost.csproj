@@ -19,6 +19,10 @@
     <ProjectReference Include="..\..\Modules\Prayers\Liturg.Modules.Prayers.Infrastructure\Liturg.Modules.Prayers.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Account\Liturg.Modules.Account.Api\Liturg.Modules.Account.Api.csproj" />
     <ProjectReference Include="..\..\Modules\Account\Liturg.Modules.Account.Infrastructure\Liturg.Modules.Account.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Subscriptions\Liturg.Modules.Subscriptions.Api\Liturg.Modules.Subscriptions.Api.csproj" />
+    <ProjectReference Include="..\..\Modules\Subscriptions\Liturg.Modules.Subscriptions.Infrastructure\Liturg.Modules.Subscriptions.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Assistant\Liturg.Modules.Assistant.Api\Liturg.Modules.Assistant.Api.csproj" />
+    <ProjectReference Include="..\..\Modules\Assistant\Liturg.Modules.Assistant.Infrastructure\Liturg.Modules.Assistant.Infrastructure.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
