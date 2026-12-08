@@ -30,6 +30,12 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
+      - name: Setup Java 21 (for .NET Android / MAUI build)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
       - name: Install .NET MAUI Android workload (for architecture tests)
         run: dotnet workload install maui-android
 
