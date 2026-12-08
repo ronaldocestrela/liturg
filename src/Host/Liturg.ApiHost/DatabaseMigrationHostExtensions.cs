@@ -12,8 +12,9 @@ namespace Liturg.ApiHost;
 public static class DatabaseMigrationHostExtensions
 {
   /// <summary>
-  /// Executa <see cref="DbContext.Database.MigrateAsync"/> para Liturgy, Rosary, Prayers e Account.
+  /// Executa <see cref="RelationalDatabaseFacadeExtensions.MigrateAsync(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade, CancellationToken)"/> para Liturgy, Rosary, Prayers e Account.
   /// </summary>
+  /// <param name="app">Aplicação ASP.NET Core configurada.</param>
   public static async Task ApplyModuleMigrationsAsync(this WebApplication app)
   {
     await using var scope = app.Services.CreateAsyncScope();

@@ -25,7 +25,17 @@ if (!builder.Environment.IsEnvironment("IntegrationTesting"))
   builder.Configuration.AddAccountDotEnv(builder.Environment.ContentRootPath);
 }
 
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi("v1", options =>
+{
+  options.AddDocumentTransformer((document, _, _) =>
+  {
+    document.Info.Title = "LITURG API";
+    document.Info.Version = "v1";
+    document.Info.Description =
+      "API do monólito modular LITURG para Liturgia Diária, Santo Terço, Orações Tradicionais, Conta, Assinaturas e Assistente Bíblico e Catequético.";
+    return Task.CompletedTask;
+  });
+});
 
 var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options =>

@@ -10,6 +10,10 @@
     <NuGetAuditMode>direct</NuGetAuditMode>
   </PropertyGroup>
 
+  <PropertyGroup Condition="$(MSBuildProjectName.StartsWith('Liturg.Modules.Subscriptions.')) or $(MSBuildProjectName.StartsWith('Liturg.Modules.Assistant.')) or '$(MSBuildProjectName)' == 'Liturg.ApiHost'">
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Liturg.Mobile'">
     <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' and Exists('$(MSBuildThisFileDirectory).android-sdk')">$(MSBuildThisFileDirectory).android-sdk</AndroidSdkDirectory>
     <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' and '$(ANDROID_HOME)' != '' and Exists('$(ANDROID_HOME)')">$(ANDROID_HOME)</AndroidSdkDirectory>
