@@ -36,6 +36,22 @@ builder.Services.AddScoped<IExternalAuthProviderClient, WebExternalAuthProviderC
 builder.Services.AddScoped<AccountApiClient>();
 builder.Services.AddScoped<AccountSyncService>();
 builder.Services.AddScoped<AccountSessionService>();
+builder.Services.AddScoped(sp =>
+{
+  var config = sp.GetRequiredService<IConfiguration>();
+  var baseUrl = config["Api:BaseUrl"] ?? "http://localhost:5001";
+  return new AssistantStreamHttpClient(new HttpClient
+  {
+    BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"),
+    Timeout = Timeout.InfiniteTimeSpan
+  });
+});
+builder.Services.AddSingleton<IAssistantStreamRequestConfigurator, NullAssistantStreamRequestConfigurator>();
+builder.Services.AddScoped<ISubscriptionPurchaseClient, WebSubscriptionPurchaseClient>();
+builder.Services.AddScoped<SubscriptionsApiClient>();
+builder.Services.AddScoped<SubscriptionStateService>();
+builder.Services.AddScoped<AssistantApiClient>();
+builder.Services.AddScoped<AssistantChatService>();
 
 builder.Services.AddRazorComponents()
     .AddInteractiveWebAssemblyComponents();

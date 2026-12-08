@@ -1,0 +1,212 @@
+using Bunit;
+using Liturg.UI.Razor.Models;
+using Liturg.UI.Razor.Screens;
+using Liturg.UI.Razor.Theme;
+
+namespace Liturg.Tests.Ui;
+
+/// <summary>
+/// Testes de interface (bUnit) da tela do Assistente Bíblico e Catequético (Fase 4).
+/// </summary>
+public sealed class AssistantScreenTests
+{
+  [Fact]
+  public void Paywall_e_exibido_para_usuario_gratuito_e_bloqueia_envio_de_mensagens()
+  {
+    using var ctx = new BunitContext();
+    var subscribeClicked = false;
+    var model = new AssistantScreenModel
+    {
+      AccessState = AssistantAccessState.Paywall,
+      CanStartSubscription = true
+    };
+
+    var cut = ctx.Render<AssistantScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnStartSubscription, () => subscribeClicked = true));
+
+    Assert.NotNull(cut.Find("[data-assistant-paywall=\"true\"]"));
+    Assert.Empty(cut.FindAll("[data-assistant-input=\"true\"]"));
+    Assert.Contains("Bíblia Católica Apostólica Romana", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Catecismo da Igreja Católica", cut.Markup, StringComparison.Ordinal);
+
+    cut.Find("[data-assistant-subscribe-cta=\"true\"]").Click();
+    Assert.True(subscribeClicked);
+  }
+
+  [Fact]
+  public void Usuario_nao_autenticado_ve_convite_para_entrar_na_conta()
+  {
+    using var ctx = new BunitContext();
+    var model = new AssistantScreenModel
+    {
+      AccessState = AssistantAccessState.Unauthenticated
+    };
+
+    var cut = ctx.Render<AssistantScreen>(parameters => parameters
+      .Add(p => p.Model, model));
+
+    var signInLink = cut.Find("[data-assistant-signin-cta=\"true\"]");
+    Assert.Equal("/conta", signInLink.GetAttribute("href"));
+    Assert.Empty(cut.FindAll("[data-assistant-input=\"true\"]"));
+  }
+
+  [Fact]
+  public void Assinante_ativo_ve_chat_envia_pergunta_e_pode_interromper_streaming()
+  {
+    using var ctx = new BunitContext();
+    string? sentText = null;
+    var cancelled = false;
+
+    var activeModel = new AssistantScreenModel
+    {
+      AccessState = AssistantAccessState.Active,
+      ActiveSessionTitle = "Estudo sobre a Eucaristia",
+      SubscriptionPlanLabel = "Assinante LITURG"
+    };
+
+    var cut = ctx.Render<AssistantScreen>(parameters => parameters
+      .Add(p => p.Model, activeModel)
+      .Add(p => p.OnSendMessage, text => sentText = text)
+      .Add(p => p.OnCancelStreaming, () => cancelled = true));
+
+    Assert.NotNull(cut.Find("[data-assistant-chat=\"true\"]"));
+    Assert.Empty(cut.FindAll("[data-assistant-paywall=\"true\"]"));
+
+    cut.Find("[data-assistant-input=\"true\"]").Input("O que o CIC diz sobre a Eucaristia?");
+    cut.Find("form.assistant-composer").Submit();
+    Assert.Equal("O que o CIC diz sobre a Eucaristia?", sentText);
+
+    var streamingModel = activeModel with
+    {
+      IsStreaming = true,
+      Messages =
+      [
+        new AssistantMessageModel(Guid.NewGuid(), true, "O que o CIC diz sobre a Eucaristia?", []),
+        new AssistantMessageModel(Guid.NewGuid(), false, "A Eucaristia é fonte e cume...", [], IsStreaming: true)
+      ]
+    };
+
+    cut.Render(parameters => parameters
+      .Add(p => p.Model, streamingModel)
+      .Add(p => p.OnCancelStreaming, () => cancelled = true));
+
+    cut.Find("[data-assistant-stop=\"true\"]").Click();
+    Assert.True(cancelled);
+  }
+
+  [Fact]
+  public void Citacoes_biblicas_e_catequeticas_expandem_e_recolhem_trecho_ao_clicar()
+  {
+    using var ctx = new BunitContext();
+    var cicId = Guid.NewGuid();
+    var bibleId = Guid.NewGuid();
+
+    var model = new AssistantScreenModel
+    {
+      AccessState = AssistantAccessState.Active,
+      Messages =
+      [
+        new AssistantMessageModel(
+          Guid.NewGuid(),
+          false,
+          "A Eucaristia é fonte e cume de toda a vida cristã (cf. CIC, n. 1324; Jo 6,51).",
+          [
+            new AssistantCitationModel(cicId, "CIC", "CIC, n. 1324", "A Eucaristia é fonte e cume de toda a vida cristã.", 0.94),
+            new AssistantCitationModel(bibleId, "Biblia", "Jo 6,51", "Eu sou o pão vivo que desceu do céu.", 0.91)
+          ])
+      ]
+    };
+
+    var cut = ctx.Render<AssistantScreen>(parameters => parameters
+      .Add(p => p.Model, model));
+
+    Assert.Empty(cut.FindAll("[data-citation-card]"));
+
+    var cicPill = cut.Find("[data-citation-ref=\"CIC, n. 1324\"]");
+    cicPill.Click();
+
+    var card = cut.Find("[data-citation-card=\"CIC, n. 1324\"]");
+    Assert.Contains("Catecismo da Igreja Católica", card.TextContent, StringComparison.Ordinal);
+    Assert.Contains("fonte e cume de toda a vida cristã", card.TextContent, StringComparison.Ordinal);
+
+    cicPill.Click();
+    Assert.Empty(cut.FindAll("[data-citation-card=\"CIC, n. 1324\"]"));
+  }
+
+  [Fact]
+  public void Modo_offline_exibe_aviso_claro_e_botao_de_nova_tentativa()
+  {
+    using var ctx = new BunitContext();
+    var retried = false;
+    var model = new AssistantScreenModel
+    {
+      AccessState = AssistantAccessState.Offline,
+      IsOffline = true
+    };
+
+    var cut = ctx.Render<AssistantScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnRetryConnection, () => retried = true));
+
+    var banner = cut.Find("[data-assistant-offline=\"true\"]");
+    Assert.Contains("Modo offline", banner.TextContent, StringComparison.Ordinal);
+    Assert.Contains("Liturgia Diária", banner.TextContent, StringComparison.Ordinal);
+
+    cut.Find("[data-assistant-retry=\"true\"]").Click();
+    Assert.True(retried);
+  }
+
+  [Fact]
+  public void Gaveta_de_historico_permite_selecionar_e_excluir_sessao()
+  {
+    using var ctx = new BunitContext();
+    var sessionId = Guid.NewGuid();
+    Guid? selectedId = null;
+    Guid? deletedId = null;
+
+    var model = new AssistantScreenModel
+    {
+      AccessState = AssistantAccessState.Active,
+      Sessions =
+      [
+        new AssistantSessionItemModel(sessionId, "Estudo sobre os Sacramentos", "Hoje", 4, IsSelected: true)
+      ]
+    };
+
+    var cut = ctx.Render<AssistantScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnSelectSession, id => selectedId = id)
+      .Add(p => p.OnDeleteSession, id => deletedId = id));
+
+    cut.Find("[data-assistant-history-btn=\"true\"]").Click();
+    Assert.NotNull(cut.Find("[data-assistant-drawer=\"true\"]"));
+
+    cut.Find($"[data-delete-session-id=\"{sessionId}\"]").Click();
+    Assert.Equal(sessionId, deletedId);
+
+    cut.Find($"[data-session-id=\"{sessionId}\"]").Click();
+    Assert.Equal(sessionId, selectedId);
+  }
+
+  [Theory]
+  [InlineData(LiturgAppearance.Pergaminho, "liturg-aparencia-pergaminho")]
+  [InlineData(LiturgAppearance.Vigilia, "liturg-aparencia-vigilia")]
+  public void Assistente_adapta_se_aos_temas_pergaminho_e_vigilia(LiturgAppearance appearance, string expectedClass)
+  {
+    using var ctx = new BunitContext();
+    var model = new AssistantScreenModel
+    {
+      AccessState = AssistantAccessState.Active
+    };
+
+    var cut = ctx.Render<LiturgTheme>(parameters => parameters
+      .Add(p => p.Appearance, appearance)
+      .Add(p => p.ReadingScaleFactor, 1.15m)
+      .AddChildContent<AssistantScreen>(child => child.Add(p => p.Model, model)));
+
+    var root = cut.Find(".liturg-theme-root");
+    Assert.Contains(expectedClass, root.ClassList);
+    Assert.NotNull(cut.Find("[data-assistant-chat=\"true\"]"));
+  }
+}

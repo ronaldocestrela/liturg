@@ -59,6 +59,10 @@ public static class PageMetadataResolver
       "liturgia" => ResolveLiturgy(segments),
       "tercos" => ResolveRosary(segments, mysterySetQuery),
       "oracoes" => ResolvePrayers(segments),
+      "assistente" => CreateInternalMetadata(
+        $"{ProductMark.Name} — Assistente Bíblico e Catequético",
+        "Converse com o Assistente Bíblico e Catequético do LITURG fundamentado na Bíblia Católica e no Catecismo da Igreja Católica.",
+        "/assistente"),
       "conta" => CreateInternalMetadata(
         $"{ProductMark.Name} — Conta",
         "Acesse sua conta LITURG ou consulte seus dados para sincronizar orações favoritas, progresso dos terços e preferências de leitura.",

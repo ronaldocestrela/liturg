@@ -16,6 +16,7 @@ public sealed class AppShellNavigationTests
   [InlineData("liturgia")]
   [InlineData("tercos")]
   [InlineData("oracoes")]
+  [InlineData("assistente")]
   [InlineData("conta")]
   public void ShowPrimaryNav_returns_true_for_top_level_routes(string relativePath)
   {
@@ -45,6 +46,8 @@ public sealed class AppShellNavigationTests
   [InlineData("liturgia", NavigationDestination.Liturgia)]
   [InlineData("tercos", NavigationDestination.Tercos)]
   [InlineData("oracoes", NavigationDestination.Oracoes)]
+  [InlineData("assistente", NavigationDestination.Assistente)]
+  [InlineData("/assistente/", NavigationDestination.Assistente)]
   [InlineData("conta", NavigationDestination.Conta)]
   [InlineData("/conta/", NavigationDestination.Conta)]
   public void ResolveDestination_maps_routes_correctly(string relativePath, NavigationDestination expected)

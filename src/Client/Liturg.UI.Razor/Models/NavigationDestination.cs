@@ -21,6 +21,11 @@ public enum NavigationDestination
   Oracoes,
 
   /// <summary>
+  /// Assistente Bíblico e Catequético com RAG.
+  /// </summary>
+  Assistente,
+
+  /// <summary>
   /// Acesso, perfil e sincronização da conta.
   /// </summary>
   Conta

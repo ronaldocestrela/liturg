@@ -1,0 +1,231 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using Liturg.Client.Shared.Abstractions;
+using Liturg.Client.Shared.ApiContracts;
+using Liturg.Client.Shared.Services;
+using Liturg.SharedKernel;
+using Microsoft.Extensions.Configuration;
+
+namespace Liturg.Tests.Unit.WebClient;
+
+/// <summary>
+/// Testes unitários de <see cref="SubscriptionsApiClient"/> e <see cref="SubscriptionStateService"/> (Fase 4).
+/// </summary>
+public sealed class SubscriptionsClientServicesTests
+{
+  [Fact]
+  public async Task GetCurrentAsync_retorna_assinatura_ativa_e_envia_bearer()
+  {
+    string? authHeader = null;
+    using var handler = new StubHttpMessageHandler((req, _) =>
+    {
+      authHeader = req.Headers.Authorization?.ToString();
+      Assert.Equal("/assinaturas/atual", req.RequestUri?.AbsolutePath);
+      return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+      {
+        Content = JsonContent.Create(new CurrentSubscriptionJson(
+          HasActiveAccess: true,
+          Status: "Active",
+          Provider: "Stripe",
+          PlanCode: "liturg-mensal",
+          CurrentPeriodEndUtc: DateTimeOffset.UtcNow.AddDays(30),
+          UpdatedAtUtc: DateTimeOffset.UtcNow))
+      });
+    });
+
+    var client = CreateSubscriptionsClient(handler, accessToken: "jwt-token-123");
+    var result = await client.GetCurrentAsync(CancellationToken.None);
+
+    Assert.True(result.IsSuccess);
+    Assert.True(result.Value.HasActiveAccess);
+    Assert.Equal("liturg-mensal", result.Value.PlanCode);
+    Assert.Equal("Bearer jwt-token-123", authHeader);
+  }
+
+  [Fact]
+  public async Task GetCurrentAsync_em_falha_de_rede_retorna_erro_offline_sem_excecao()
+  {
+    using var handler = new StubHttpMessageHandler((_, _) => throw new HttpRequestException("sem rede"));
+    var client = CreateSubscriptionsClient(handler, accessToken: "jwt-token-123");
+
+    var result = await client.GetCurrentAsync(CancellationToken.None);
+
+    Assert.True(result.IsFailure);
+    Assert.Equal("subscriptions.offline", result.Error.Code);
+    Assert.Equal(ErrorType.ExternalFailure, result.Error.ErrorType);
+  }
+
+  [Fact]
+  public async Task VerifyReceiptAsync_envia_payload_e_atualiza_estado_no_SubscriptionStateService()
+  {
+    using var handler = new StubHttpMessageHandler((req, _) =>
+    {
+      Assert.Equal(HttpMethod.Post, req.Method);
+      Assert.Equal("/assinaturas/recibos/verificar", req.RequestUri?.AbsolutePath);
+      return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+      {
+        Content = JsonContent.Create(new CurrentSubscriptionJson(
+          HasActiveAccess: true,
+          Status: "Active",
+          Provider: "GooglePlay",
+          PlanCode: "liturg-anual",
+          CurrentPeriodEndUtc: DateTimeOffset.UtcNow.AddDays(365),
+          UpdatedAtUtc: DateTimeOffset.UtcNow))
+      });
+    });
+
+    var purchase = new StubPurchaseClient(
+      isSupported: true,
+      startResult: Result.Success(new SubscriptionPurchaseOutcome(
+        SubscriptionPurchaseOutcomeKind.ReceiptAcquired,
+        "google-play",
+        "purchase-token-xyz",
+        "liturg_anual")));
+
+    var (state, _) = CreateStateService(handler, purchase, authenticated: true);
+    var outcome = await state.StartPurchaseAsync(CancellationToken.None);
+
+    Assert.True(outcome.IsSuccess);
+    Assert.Equal(SubscriptionPurchaseOutcomeKind.ReceiptAcquired, outcome.Value);
+    Assert.True(state.HasActiveAccess);
+    Assert.Equal("liturg-anual", state.PlanCode);
+  }
+
+  [Fact]
+  public async Task MarkAccessRevoked_desativa_acesso_imediatamente_apos_403_do_backend()
+  {
+    using var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+    {
+      Content = new StringContent(
+        """{"hasActiveAccess":true,"status":"Active","provider":"Stripe","planCode":"mensal"}""",
+        Encoding.UTF8,
+        "application/json")
+    }));
+
+    var (state, _) = CreateStateService(handler, new StubPurchaseClient(true), authenticated: true);
+    await state.RefreshAsync(CancellationToken.None);
+    Assert.True(state.HasActiveAccess);
+
+    state.MarkAccessRevoked();
+
+    Assert.False(state.HasActiveAccess);
+    Assert.True(state.IsLoaded);
+  }
+
+  private static SubscriptionsApiClient CreateSubscriptionsClient(HttpMessageHandler handler, string? accessToken)
+  {
+    var config = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Api:BaseUrl"] = "https://api.liturg.test" })
+      .Build();
+    var store = new FakeSessionStore(accessToken);
+    return new SubscriptionsApiClient(new HttpClient(handler), config, store);
+  }
+
+  private static (SubscriptionStateService State, FakeSessionStore Store) CreateStateService(
+    HttpMessageHandler handler,
+    ISubscriptionPurchaseClient purchaseClient,
+    bool authenticated)
+  {
+    var config = new ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Api:BaseUrl"] = "https://api.liturg.test" })
+      .Build();
+    var store = new FakeSessionStore(authenticated ? "jwt-token" : null);
+    var http = new HttpClient(handler);
+    var accountApi = new AccountApiClient(http, config, store);
+    var sync = new AccountSyncService(
+      store,
+      accountApi,
+      new DummyFavoritesStore(),
+      new DummyPreferencesStore(),
+      new DummyCompletionsStore());
+    var accountSession = new AccountSessionService(store, accountApi, sync, new DummyExternalAuthClient());
+    var subsApi = new SubscriptionsApiClient(http, config, store);
+    return (new SubscriptionStateService(accountSession, subsApi, purchaseClient), store);
+  }
+
+  private sealed class StubHttpMessageHandler(
+    Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> responder) : HttpMessageHandler
+  {
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+      responder(request, cancellationToken);
+  }
+
+  private sealed class StubPurchaseClient(
+    bool isSupported,
+    Result<SubscriptionPurchaseOutcome>? startResult = null,
+    Result<SubscriptionPurchaseOutcome>? restoreResult = null) : ISubscriptionPurchaseClient
+  {
+    public bool IsSupported { get; } = isSupported;
+
+    public Task<Result<SubscriptionPurchaseOutcome>> StartSubscriptionAsync(CancellationToken ct) =>
+      Task.FromResult(startResult ?? Result.Success(new SubscriptionPurchaseOutcome(
+        SubscriptionPurchaseOutcomeKind.RedirectedToCheckout,
+        "stripe")));
+
+    public Task<Result<SubscriptionPurchaseOutcome>> RestoreSubscriptionAsync(CancellationToken ct) =>
+      Task.FromResult(restoreResult ?? Result.Failure<SubscriptionPurchaseOutcome>(new Error(
+        "subscriptions.restore_unsupported",
+        "Sem recibo local.",
+        ErrorType.NotFound)));
+  }
+
+  private sealed class FakeSessionStore(string? token) : IAccountSessionStore
+  {
+    public string? AccessToken { get; private set; } = token;
+    public string? Email => IsAuthenticated ? "fiel@liturg.app" : null;
+    public string? DisplayName => IsAuthenticated ? "Fiel" : null;
+    public bool IsAuthenticated => !string.IsNullOrEmpty(AccessToken);
+    public Task LoadAsync() => Task.CompletedTask;
+    public Task SaveSessionAsync(string accessToken, string refreshToken, string email, string displayName)
+    {
+      AccessToken = accessToken;
+      return Task.CompletedTask;
+    }
+    public Task ClearAsync()
+    {
+      AccessToken = null;
+      return Task.CompletedTask;
+    }
+    public Task UpdateAccessAsync(string accessToken, string refreshToken)
+    {
+      AccessToken = accessToken;
+      return Task.CompletedTask;
+    }
+  }
+
+  private sealed class DummyExternalAuthClient : IExternalAuthProviderClient
+  {
+    public Task<Result<string>> AcquireIdTokenAsync(string provider, string clientId, CancellationToken ct) =>
+      Task.FromResult(Result.Failure<string>(new Error("noop", "noop", ErrorType.ExternalFailure)));
+  }
+
+  private sealed class DummyFavoritesStore : IFavoritesStore
+  {
+    public long Version => 0;
+    public IReadOnlyList<string> PrayerIds => [];
+    public Task LoadAsync() => Task.CompletedTask;
+    public bool IsFavorite(string prayerId) => false;
+    public Task ToggleAsync(string prayerId) => Task.CompletedTask;
+    public Task ApplyRemoteAsync(long version, IReadOnlyList<string> prayerIds) => Task.CompletedTask;
+    public Task SetVersionAsync(long version) => Task.CompletedTask;
+  }
+
+  private sealed class DummyPreferencesStore : IUserPreferencesStore
+  {
+    public decimal ReadingScale => 1.0m;
+    public Liturg.UI.Razor.Theme.LiturgAppearance Appearance => Liturg.UI.Razor.Theme.LiturgAppearance.Pergaminho;
+    public bool HapticsEnabled => false;
+    public Task LoadAsync() => Task.CompletedTask;
+    public Task SaveAsync(decimal scale, Liturg.UI.Razor.Theme.LiturgAppearance appearance, bool hapticsEnabled) => Task.CompletedTask;
+  }
+
+  private sealed class DummyCompletionsStore : IRosaryCompletionStore
+  {
+    public long Version => 0;
+    public IReadOnlyList<LocalRosaryCompletion> Entries => [];
+    public Task LoadAsync() => Task.CompletedTask;
+    public Task AddAsync(LocalRosaryCompletion entry) => Task.CompletedTask;
+    public Task MergeRemoteAsync(long version, IReadOnlyList<LocalRosaryCompletion> remoteEntries) => Task.CompletedTask;
+  }
+}

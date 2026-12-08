@@ -29,5 +29,15 @@ public enum LiturgIconKind
   LightMode,
   Person,
   PersonOutlined,
-  CalendarMonth
+  CalendarMonth,
+  Forum,
+  ForumOutlined,
+  Send,
+  StopCircle,
+  Add,
+  DeleteOutline,
+  History,
+  ExpandMore,
+  CloudOff,
+  LockOutlined
 }

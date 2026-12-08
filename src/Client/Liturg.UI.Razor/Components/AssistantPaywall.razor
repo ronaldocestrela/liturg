@@ -1,0 +1,127 @@
+@namespace Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+
+<section class="assistant-paywall" data-assistant-paywall="true" aria-label="Apresentação do Assistente Bíblico e Catequético">
+    <div class="assistant-paywall-card">
+        <div class="assistant-paywall-badge">
+            <LiturgIcon Name="LiturgIconKind.LockOutlined" Size="16" />
+            <span>EXCLUSIVO PARA ASSINANTES</span>
+        </div>
+
+        <h2 class="headline-medium assistant-paywall-title">Assistente Bíblico e Catequético</h2>
+        <p class="assistant-paywall-lead">
+            Tire dúvidas sobre a fé católica com respostas fundamentadas exclusivamente na
+            <strong>Bíblia Católica Apostólica Romana</strong> e no
+            <strong>Catecismo da Igreja Católica</strong>, sempre acompanhadas de citações verificáveis.
+        </p>
+
+        <SacredOrnamentDivider />
+
+        <div class="assistant-paywall-sources" aria-label="Fontes oficiais consultadas">
+            <div class="assistant-source-pill">
+                <LiturgIcon Name="LiturgIconKind.MenuBook" Size="16" />
+                <span>Bíblia Católica (com deuterocanônicos)</span>
+            </div>
+            <div class="assistant-source-pill">
+                <LiturgIcon Name="LiturgIconKind.Shield" Size="16" />
+                <span>Catecismo da Igreja Católica (CIC)</span>
+            </div>
+        </div>
+
+        <div class="assistant-paywall-examples">
+            <p class="assistant-section-kicker">EXEMPLOS DE PERGUNTAS</p>
+            <ul class="assistant-example-list">
+                <li>“O que o Catecismo ensina sobre a presença real na Eucaristia?”</li>
+                <li>“Qual o sentido de Mateus 16,18 na tradição apostólica?”</li>
+                <li>“Como a Igreja compreende o sacramento da Reconciliação?”</li>
+            </ul>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+        {
+            <div class="assistant-alert assistant-alert-error" role="alert">@ErrorMessage</div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(NoticeMessage))
+        {
+            <div class="assistant-alert assistant-alert-notice" role="status">@NoticeMessage</div>
+        }
+
+        <div class="assistant-paywall-actions">
+            @if (IsUnauthenticated)
+            {
+                <a class="assistant-btn assistant-btn-primary" href="/conta" data-assistant-signin-cta="true">
+                    <LiturgIcon Name="LiturgIconKind.Person" Size="18" />
+                    <span>Entrar na conta para assinar</span>
+                </a>
+            }
+            else
+            {
+                <button type="button"
+                        class="assistant-btn assistant-btn-primary"
+                        data-assistant-subscribe-cta="true"
+                        disabled="@(!CanStartSubscription || IsProcessing)"
+                        @onclick="OnStartSubscription">
+                    <LiturgIcon Name="LiturgIconKind.AutoAwesome" Size="18" />
+                    <span>@(IsProcessing ? "Iniciando assinatura..." : "Assinar plano LITURG")</span>
+                </button>
+
+                @if (OnRestoreSubscription.HasDelegate)
+                {
+                    <button type="button"
+                            class="assistant-btn assistant-btn-secondary"
+                            data-assistant-restore-cta="true"
+                            disabled="@IsProcessing"
+                            @onclick="OnRestoreSubscription">
+                        <LiturgIcon Name="LiturgIconKind.Refresh" Size="18" />
+                        <span>Já assinei — verificar acesso</span>
+                    </button>
+                }
+            }
+        </div>
+    </div>
+</section>
+
+@code {
+  /// <summary>
+  /// Indica se o usuário ainda não está autenticado na conta LITURG.
+  /// </summary>
+  [Parameter]
+  public bool IsUnauthenticated { get; set; }
+
+  /// <summary>
+  /// Indica se o host atual suporta iniciar o fluxo de assinatura.
+  /// </summary>
+  [Parameter]
+  public bool CanStartSubscription { get; set; } = true;
+
+  /// <summary>
+  /// Indica operação de compra ou verificação em andamento.
+  /// </summary>
+  [Parameter]
+  public bool IsProcessing { get; set; }
+
+  /// <summary>
+  /// Mensagem de erro amigável, quando houver.
+  /// </summary>
+  [Parameter]
+  public string? ErrorMessage { get; set; }
+
+  /// <summary>
+  /// Mensagem informativa opcional.
+  /// </summary>
+  [Parameter]
+  public string? NoticeMessage { get; set; }
+
+  /// <summary>
+  /// Evento acionado quando o usuário solicita iniciar a assinatura.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnStartSubscription { get; set; }
+
+  /// <summary>
+  /// Evento acionado quando o usuário solicita verificar ou restaurar uma assinatura já contratada.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnRestoreSubscription { get; set; }
+}

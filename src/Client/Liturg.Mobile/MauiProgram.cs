@@ -79,6 +79,25 @@ public static class MauiProgram
     builder.Services.AddSingleton<AccountApiClient>();
     builder.Services.AddSingleton<AccountSyncService>();
     builder.Services.AddSingleton<AccountSessionService>();
+    builder.Services.AddSingleton(_ =>
+    {
+      var handler = new HttpClientHandler();
+#if DEBUG
+      handler.ServerCertificateCustomValidationCallback = static (_, _, _, _) => true;
+#endif
+      return new AssistantStreamHttpClient(new HttpClient(handler)
+      {
+        BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/"),
+        Timeout = Timeout.InfiniteTimeSpan
+      });
+    });
+    builder.Services.AddSingleton<IAssistantStreamRequestConfigurator, NullAssistantStreamRequestConfigurator>();
+    builder.Services.AddSingleton<INativeStoreBillingBridge, NullNativeStoreBillingBridge>();
+    builder.Services.AddSingleton<ISubscriptionPurchaseClient, MauiSubscriptionPurchaseClient>();
+    builder.Services.AddSingleton<SubscriptionsApiClient>();
+    builder.Services.AddSingleton<SubscriptionStateService>();
+    builder.Services.AddSingleton<AssistantApiClient>();
+    builder.Services.AddSingleton<AssistantChatService>();
 
 #if DEBUG
     builder.Services.AddBlazorWebViewDeveloperTools();
