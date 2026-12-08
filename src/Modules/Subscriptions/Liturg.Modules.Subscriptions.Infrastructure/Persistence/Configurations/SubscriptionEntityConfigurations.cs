@@ -1,0 +1,52 @@
+using Liturg.Modules.Subscriptions.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Liturg.Modules.Subscriptions.Infrastructure.Persistence.Configurations;
+
+/// <summary>
+/// Configuração EF Core da tabela <c>subscriptions.Subscriptions</c>.
+/// </summary>
+public sealed class SubscriptionEntityConfiguration : IEntityTypeConfiguration<SubscriptionEntity>
+{
+  /// <inheritdoc />
+  public void Configure(EntityTypeBuilder<SubscriptionEntity> builder)
+  {
+    builder.ToTable("Subscriptions");
+    builder.HasKey(e => e.Id);
+
+    builder.Property(e => e.PlanCode)
+      .HasMaxLength(PlanCode.MaxLength)
+      .IsRequired();
+
+    builder.Property(e => e.ExternalSubscriptionId)
+      .HasMaxLength(ExternalSubscriptionId.MaxLength)
+      .IsRequired();
+
+    builder.HasIndex(e => new { e.Provider, e.ExternalSubscriptionId })
+      .IsUnique();
+
+    builder.HasIndex(e => new { e.UserId, e.UpdatedAtUtc });
+  }
+}
+
+/// <summary>
+/// Configuração EF Core da tabela <c>subscriptions.ProcessedWebhookEvents</c>.
+/// </summary>
+public sealed class ProcessedWebhookEventEntityConfiguration : IEntityTypeConfiguration<ProcessedWebhookEventEntity>
+{
+  /// <inheritdoc />
+  public void Configure(EntityTypeBuilder<ProcessedWebhookEventEntity> builder)
+  {
+    builder.ToTable("ProcessedWebhookEvents");
+    builder.HasKey(e => new { e.Provider, e.ExternalEventId });
+
+    builder.Property(e => e.ExternalEventId)
+      .HasMaxLength(200)
+      .IsRequired();
+
+    builder.Property(e => e.EventType)
+      .HasMaxLength(128)
+      .IsRequired();
+  }
+}

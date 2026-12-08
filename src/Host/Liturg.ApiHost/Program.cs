@@ -15,6 +15,7 @@ using Liturg.Modules.Rosary.Api;
 using Liturg.Modules.Rosary.Infrastructure;
 using Liturg.Modules.Subscriptions.Api;
 using Liturg.Modules.Subscriptions.Infrastructure;
+using Liturg.Modules.Subscriptions.Infrastructure.Providers;
 using Microsoft.AspNetCore.RateLimiting;
 using Scalar.AspNetCore;
 
@@ -23,6 +24,7 @@ var builder = WebApplication.CreateBuilder(args);
 if (!builder.Environment.IsEnvironment("IntegrationTesting"))
 {
   builder.Configuration.AddAccountDotEnv(builder.Environment.ContentRootPath);
+  builder.Configuration.AddSubscriptionsDotEnv(builder.Environment.ContentRootPath);
 }
 
 builder.Services.AddOpenApi("v1", options =>
@@ -117,6 +119,23 @@ builder.Services.AddRateLimiter(options =>
         ?? "desconhecido";
       return RateLimitPartition.GetFixedWindowLimiter(
         userId,
+        _ => new FixedWindowRateLimiterOptions
+        {
+          PermitLimit = 60,
+          Window = TimeSpan.FromMinutes(1),
+          QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+          QueueLimit = 0,
+          AutoReplenishment = true
+        });
+    });
+
+  options.AddPolicy(
+    "webhook",
+    httpContext =>
+    {
+      var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "desconhecido";
+      return RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey,
         _ => new FixedWindowRateLimiterOptions
         {
           PermitLimit = 60,

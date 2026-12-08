@@ -1,5 +1,6 @@
 using Liturg.Modules.Liturgy.Application;
 using Liturg.Modules.Liturgy.Domain;
+using Liturg.Modules.Subscriptions.Domain;
 using Liturg.SharedKernel;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -30,6 +31,16 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
 
   public TestLiveLiturgyState LiveState { get; } = new();
 
+  /// <summary>
+  /// Segredo de webhook Stripe configurado no ambiente de integração.
+  /// </summary>
+  public const string IntegrationStripeWebhookSecret = "whsec_integration_test_secret";
+
+  /// <summary>
+  /// Estado configurável do verificador de recibos de assinatura nos testes de integração.
+  /// </summary>
+  public TestSubscriptionReceiptState ReceiptState { get; } = new();
+
   protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
   {
     builder.UseEnvironment("IntegrationTesting");
@@ -38,6 +49,8 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
     builder.UseSetting("Account:External:Google:Enabled", "true");
     builder.UseSetting("Account:External:Microsoft:Enabled", "true");
     builder.UseSetting("Account:External:Apple:Enabled", "true");
+    builder.UseSetting("Subscriptions:Stripe:Enabled", "true");
+    builder.UseSetting("Subscriptions:Stripe:WebhookSecret", IntegrationStripeWebhookSecret);
 
     if (_permitLimitOverride is not null)
     {
@@ -57,6 +70,10 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
       services.RemoveAll<ILiveLiturgyGateway>();
       services.AddSingleton(LiveState);
       services.AddSingleton<ILiveLiturgyGateway, TestLiveLiturgyGateway>();
+
+      services.RemoveAll<ISubscriptionReceiptVerifier>();
+      services.AddSingleton(ReceiptState);
+      services.AddSingleton<ISubscriptionReceiptVerifier, TestSubscriptionReceiptVerifier>();
     });
   }
 
@@ -75,6 +92,28 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
   private sealed class TestLiveLiturgyGateway(TestLiveLiturgyState state) : ILiveLiturgyGateway
   {
     public Task<Result<LiveLiturgyPayload>> FetchAsync(DateOnly date, CancellationToken cancellationToken) =>
+      Task.FromResult(state.Next);
+  }
+
+  /// <summary>
+  /// Estado configurável da verificação de recibos de assinatura nos testes de integração.
+  /// </summary>
+  public sealed class TestSubscriptionReceiptState
+  {
+    /// <summary>
+    /// Próximo resultado devolvido pelo verificador falso de recibos.
+    /// </summary>
+    public Result<VerifiedSubscriptionReceipt> Next { get; set; } =
+      Result.Failure<VerifiedSubscriptionReceipt>(SubscriptionErrors.ProviderUnavailable);
+  }
+
+  private sealed class TestSubscriptionReceiptVerifier(TestSubscriptionReceiptState state) : ISubscriptionReceiptVerifier
+  {
+    public Task<Result<VerifiedSubscriptionReceipt>> VerifyAsync(
+      SubscriptionProvider provider,
+      ReceiptToken receiptToken,
+      string? productId,
+      CancellationToken cancellationToken = default) =>
       Task.FromResult(state.Next);
   }
 }

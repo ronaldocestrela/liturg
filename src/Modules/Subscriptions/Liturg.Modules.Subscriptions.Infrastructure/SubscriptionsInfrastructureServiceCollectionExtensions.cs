@@ -1,10 +1,19 @@
+using Liturg.Modules.Subscriptions.Application;
+using Liturg.Modules.Subscriptions.Application.Contracts;
+using Liturg.Modules.Subscriptions.Domain;
+using Liturg.Modules.Subscriptions.Infrastructure.Persistence;
+using Liturg.Modules.Subscriptions.Infrastructure.Providers;
+using Liturg.Modules.Subscriptions.Infrastructure.Security;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Liturg.Modules.Subscriptions.Infrastructure;
 
 /// <summary>
-/// Composição de serviços de infraestrutura e aplicação do módulo Subscriptions.
+/// Composição de serviços de infraestrutura, autorização e aplicação do módulo Subscriptions.
 /// </summary>
 public static class SubscriptionsInfrastructureServiceCollectionExtensions
 {
@@ -20,6 +29,41 @@ public static class SubscriptionsInfrastructureServiceCollectionExtensions
   {
     ArgumentNullException.ThrowIfNull(services);
     ArgumentNullException.ThrowIfNull(configuration);
+
+    services.Configure<SubscriptionsOptions>(configuration.GetSection(SubscriptionsOptions.SectionName));
+    services.TryAddSingleton(TimeProvider.System);
+
+    var connectionString = configuration.GetConnectionString("Liturg");
+    if (!string.IsNullOrWhiteSpace(connectionString))
+    {
+      services.AddDbContext<SubscriptionsDbContext>(options =>
+        options.UseSqlServer(
+          connectionString,
+          sql => sql.MigrationsAssembly(typeof(SubscriptionsDbContext).Assembly.GetName().Name)));
+    }
+
+    services.AddHttpClient(
+      ConfiguredSubscriptionReceiptVerifier.ProvidersHttpClientName,
+      client => client.Timeout = TimeSpan.FromSeconds(5));
+
+    services.AddScoped<ISubscriptionRepository, SqlSubscriptionRepository>();
+    services.AddScoped<ISubscriptionReceiptVerifier, ConfiguredSubscriptionReceiptVerifier>();
+    services.AddSingleton<ISubscriptionWebhookVerifier, ConfiguredSubscriptionWebhookVerifier>();
+
+    services.AddScoped<ISubscriptionAccessService, SubscriptionAccessService>();
+    services.AddScoped<GetCurrentSubscriptionQuery>();
+    services.AddScoped<VerifyAndSyncStoreReceiptCommand>();
+    services.AddScoped<ProcessSubscriptionWebhookCommand>();
+
+    services.AddAuthorizationBuilder()
+      .AddPolicy(
+        SubscriptionPolicies.RequireActiveSubscription,
+        policy => policy
+          .RequireAuthenticatedUser()
+          .AddRequirements(new ActiveSubscriptionRequirement()));
+
+    services.AddScoped<IAuthorizationHandler, ActiveSubscriptionAuthorizationHandler>();
+    services.AddSingleton<IAuthorizationMiddlewareResultHandler, SubscriptionAuthorizationMiddlewareResultHandler>();
 
     return services;
   }

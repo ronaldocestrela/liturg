@@ -5,6 +5,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Liturg.Modules.Subscriptions.Application\Liturg.Modules.Subscriptions.Application.csproj" />
     <ProjectReference Include="..\Liturg.Modules.Subscriptions.Domain\Liturg.Modules.Subscriptions.Domain.csproj" />
   </ItemGroup>

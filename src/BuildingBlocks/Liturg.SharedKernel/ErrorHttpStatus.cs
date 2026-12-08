@@ -14,6 +14,8 @@ public static class ErrorHttpStatus
     errorType switch
     {
       ErrorType.Validation => 400,
+      ErrorType.Unauthorized => 401,
+      ErrorType.Forbidden => 403,
       ErrorType.NotFound => 404,
       ErrorType.Conflict => 422,
       ErrorType.ExternalFailure => 400,
