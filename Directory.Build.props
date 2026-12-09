@@ -10,7 +10,7 @@
     <NuGetAuditMode>direct</NuGetAuditMode>
   </PropertyGroup>
 
-  <PropertyGroup Condition="$(MSBuildProjectName.StartsWith('Liturg.Modules.Subscriptions.')) or $(MSBuildProjectName.StartsWith('Liturg.Modules.Assistant.')) or $(MSBuildProjectName.StartsWith('Liturg.Modules.Backoffice.')) or '$(MSBuildProjectName)' == 'Liturg.ApiHost'">
+  <PropertyGroup Condition="$(MSBuildProjectName.StartsWith('Liturg.Modules.Subscriptions.')) or $(MSBuildProjectName.StartsWith('Liturg.Modules.Assistant.')) or $(MSBuildProjectName.StartsWith('Liturg.Modules.Backoffice.')) or '$(MSBuildProjectName)' == 'Liturg.ApiHost' or '$(MSBuildProjectName)' == 'Liturg.Backoffice'">
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 

@@ -4,6 +4,7 @@
     <Project Path="src/BuildingBlocks/Liturg.SharedKernel/Liturg.SharedKernel.csproj" />
   </Folder>
   <Folder Name="/src/Client/">
+    <Project Path="src/Client/Liturg.Backoffice/Liturg.Backoffice.csproj" />
     <Project Path="src/Client/Liturg.Client.Device/Liturg.Client.Device.csproj" />
     <Project Path="src/Client/Liturg.Client.Shared/Liturg.Client.Shared.csproj" />
     <Project Path="src/Client/Liturg.Mobile/Liturg.Mobile.csproj" />

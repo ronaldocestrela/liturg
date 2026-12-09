@@ -1,0 +1,17 @@
+<Router AppAssembly="typeof(Program).Assembly">
+  <Found Context="routeData">
+    <RouteView RouteData="routeData" DefaultLayout="typeof(BackofficeLayout)" />
+    <FocusOnNavigate RouteData="routeData" Selector="h1" />
+  </Found>
+  <NotFound>
+    <LayoutView Layout="typeof(BackofficeLayout)">
+      <div class="bo-card">
+        <h1>Página não encontrada</h1>
+        <p class="bo-muted">A rota administrativa solicitada não existe.</p>
+        <div>
+          <a class="bo-btn bo-btn-primary" href="/llm">Voltar ao Dashboard LLM</a>
+        </div>
+      </div>
+    </LayoutView>
+  </NotFound>
+</Router>

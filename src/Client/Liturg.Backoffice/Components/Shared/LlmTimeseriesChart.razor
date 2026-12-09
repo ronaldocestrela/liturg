@@ -1,0 +1,110 @@
+@using System.Globalization
+@using System.Net
+
+<div class="bo-chart-wrap" data-bo-timeseries-chart="true">
+  @if (Buckets is null || Buckets.Count == 0)
+  {
+    <p class="bo-muted" style="margin: 8px 0;">Nenhum dado registrado na janela selecionada.</p>
+  }
+  else
+  {
+    var maxValue = ComputeMaxValue();
+    var chartWidth = Math.Max(520, Buckets.Count * 36);
+    var plotHeight = 160d;
+    var topPadding = 16d;
+    var leftPadding = 54d;
+    var plotWidth = chartWidth - leftPadding - 16d;
+    var slotWidth = plotWidth / Buckets.Count;
+    var barWidth = Math.Max(6d, Math.Min(28d, slotWidth * 0.66d));
+    var labelStep = Math.Max(1, Buckets.Count / 8);
+
+    <svg class="bo-chart-svg"
+         viewBox="0 0 @chartWidth 210"
+         role="img"
+         aria-label="Série temporal de consumo de LLM">
+      @for (var step = 0; step <= 3; step++)
+      {
+        var ratio = step / 3d;
+        var y = topPadding + plotHeight * (1d - ratio);
+        var tickValue = maxValue * ratio;
+        <line class="bo-chart-grid"
+              x1="@Fmt(leftPadding)"
+              y1="@Fmt(y)"
+              x2="@Fmt(chartWidth - 12)"
+              y2="@Fmt(y)" />
+        @SvgLabel(leftPadding - 6, y + 4, "end", FormatValue(tickValue))
+      }
+
+      @for (var i = 0; i < Buckets.Count; i++)
+      {
+        var bucket = Buckets[i];
+        var value = GetValue(bucket);
+        var height = maxValue > 0d ? (value / maxValue) * plotHeight : 0d;
+        var x = leftPadding + i * slotWidth + (slotWidth - barWidth) / 2d;
+        var y = topPadding + (plotHeight - height);
+        var label = BackofficeFormatters.FormatBucketLabel(bucket.BucketStartUtc, Granularity);
+
+        <g>
+          <rect class="bo-chart-bar"
+                x="@Fmt(x)"
+                y="@Fmt(y)"
+                width="@Fmt(barWidth)"
+                height="@Fmt(Math.Max(height, value > 0 ? 2d : 0d))"
+                rx="4">
+            <title>@($"{label}: {FormatValue(value)} ({bucket.RequestCount} req, {bucket.ErrorCount} erros)")</title>
+          </rect>
+          @if (i % labelStep == 0 || i == Buckets.Count - 1)
+          {
+            @SvgLabel(x + barWidth / 2d, 196, "middle", label)
+          }
+        </g>
+      }
+    </svg>
+  }
+</div>
+
+@code {
+  /// <summary>Pontos da série temporal ordenados cronologicamente.</summary>
+  [Parameter]
+  public IReadOnlyList<AdminLlmTimeseriesBucketModel>? Buckets { get; set; }
+
+  /// <summary>Granularidade (<c>hour</c> ou <c>day</c>).</summary>
+  [Parameter]
+  public string Granularity { get; set; } = "day";
+
+  /// <summary>Métrica exibida (<c>cost</c>, <c>tokens</c> ou <c>requests</c>).</summary>
+  [Parameter]
+  public string Metric { get; set; } = "cost";
+
+  private double GetValue(AdminLlmTimeseriesBucketModel bucket) =>
+    Metric switch
+    {
+      "tokens" => bucket.TotalTokens,
+      "requests" => bucket.RequestCount,
+      _ => (double)bucket.EstimatedCostUsd
+    };
+
+  private double ComputeMaxValue()
+  {
+    if (Buckets is null || Buckets.Count == 0)
+    {
+      return 1d;
+    }
+
+    var max = Buckets.Max(GetValue);
+    return max <= 0d ? 1d : max;
+  }
+
+  private string FormatValue(double value) =>
+    Metric switch
+    {
+      "tokens" => BackofficeFormatters.FormatInteger((long)Math.Round(value)),
+      "requests" => BackofficeFormatters.FormatInteger((long)Math.Round(value)),
+      _ => BackofficeFormatters.FormatUsd((decimal)value)
+    };
+
+  private static string Fmt(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+
+  private static MarkupString SvgLabel(double x, double y, string anchor, string text) =>
+    new($"<text class=\"bo-chart-axis-label\" x=\"{Fmt(x)}\" y=\"{Fmt(y)}\" text-anchor=\"{anchor}\">{WebUtility.HtmlEncode(text)}</text>");
+}

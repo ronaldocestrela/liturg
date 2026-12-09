@@ -1,0 +1,24 @@
+@page "/"
+@inject BackofficeSessionService Session
+@inject NavigationManager Navigation
+
+<PageTitle>LITURG Backoffice</PageTitle>
+
+<div class="bo-card">
+  <p class="bo-muted" style="margin: 0;">Redirecionando...</p>
+</div>
+
+@code {
+  /// <inheritdoc />
+  protected override void OnInitialized()
+  {
+    if (Session.IsAuthenticated)
+    {
+      Navigation.NavigateTo("/llm", replace: true);
+    }
+    else if (Session.IsInitialized)
+    {
+      Navigation.NavigateTo("/login", replace: true);
+    }
+  }
+}

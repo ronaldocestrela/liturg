@@ -25,6 +25,7 @@ public sealed class ContractsAndPackagingGuardTests
     "Liturg.Modules.Backoffice.Application",
     "Liturg.Modules.Backoffice.Infrastructure",
     "Liturg.Modules.Backoffice.Api",
+    "Liturg.Backoffice",
   ];
 
   /// <summary>
