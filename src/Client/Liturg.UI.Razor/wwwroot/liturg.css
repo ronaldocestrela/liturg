@@ -2935,6 +2935,152 @@ body:has(.liturg-aparencia-vigilia) {
   color: var(--liturg-text);
 }
 
+.assistant-message-markdown {
+  line-height: 1.65;
+  color: var(--liturg-text);
+  overflow-wrap: break-word;
+}
+
+.assistant-message-markdown > :first-child {
+  margin-top: 0;
+}
+
+.assistant-message-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.assistant-message-markdown p {
+  margin: 0 0 0.75em;
+}
+
+.assistant-message-markdown strong {
+  font-weight: 700;
+  color: var(--liturg-text);
+}
+
+.assistant-message-markdown em {
+  font-style: italic;
+}
+
+.assistant-message-markdown h1,
+.assistant-message-markdown h2 {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--liturg-primary);
+  margin: 1em 0 0.45em;
+}
+
+.assistant-message-markdown h1 {
+  font-size: 1.35em;
+}
+
+.assistant-message-markdown h2 {
+  font-size: 1.2em;
+}
+
+.assistant-message-markdown h3,
+.assistant-message-markdown h4 {
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--liturg-text);
+  margin: 0.9em 0 0.4em;
+}
+
+.assistant-message-markdown h3 {
+  font-size: 1.05em;
+}
+
+.assistant-message-markdown h4 {
+  font-size: 0.96em;
+  color: var(--liturg-secondary);
+}
+
+.assistant-message-markdown ul,
+.assistant-message-markdown ol {
+  margin: 0 0 0.75em;
+  padding-left: 1.35em;
+}
+
+.assistant-message-markdown li {
+  margin-bottom: 0.35em;
+}
+
+.assistant-message-markdown li:last-child {
+  margin-bottom: 0;
+}
+
+.assistant-message-markdown blockquote {
+  margin: 0.75em 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--liturg-secondary);
+  border-radius: 0 12px 12px 0;
+  background: var(--liturg-surface);
+  color: var(--liturg-text-muted);
+}
+
+.assistant-message-markdown blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+.assistant-message-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--liturg-border);
+  margin: 1em 0;
+}
+
+.assistant-message-markdown code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88em;
+  padding: 0.12em 0.4em;
+  border-radius: 6px;
+  background: var(--liturg-surface);
+  border: 1px solid var(--liturg-border);
+  color: var(--liturg-text);
+}
+
+.assistant-message-markdown pre {
+  margin: 0.75em 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--liturg-surface);
+  border: 1px solid var(--liturg-border);
+  overflow-x: auto;
+}
+
+.assistant-message-markdown pre code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.assistant-message-markdown a {
+  color: var(--liturg-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.assistant-message-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.75em 0;
+  font-size: 0.92em;
+}
+
+.assistant-message-markdown th,
+.assistant-message-markdown td {
+  padding: 8px 10px;
+  border: 1px solid var(--liturg-border);
+  text-align: left;
+}
+
+.assistant-message-markdown th {
+  background: var(--liturg-surface);
+  font-weight: 600;
+  color: var(--liturg-text);
+}
+
 .assistant-streaming-indicator {
   color: var(--liturg-text-muted);
   font-style: italic;

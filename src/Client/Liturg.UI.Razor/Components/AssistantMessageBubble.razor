@@ -1,4 +1,5 @@
 @namespace Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Formatting
 @using Liturg.UI.Razor.Models
 
 <article class="assistant-message @(Message.IsUser ? "assistant-message-user" : "assistant-message-bot")"
@@ -18,9 +19,13 @@
                 Consultando a Escritura e o Catecismo...
             </span>
         }
-        else
+        else if (Message.IsUser)
         {
             <p class="assistant-message-text">@Message.Content</p>
+        }
+        else
+        {
+            <div class="assistant-message-markdown" data-assistant-markdown="true">@_renderedMarkdown</div>
             @if (Message.IsStreaming)
             {
                 <span class="assistant-streaming-dot" aria-hidden="true"></span>
@@ -35,9 +40,30 @@
 </article>
 
 @code {
+  private string? _cachedContent;
+  private MarkupString _renderedMarkdown;
+
   /// <summary>
   /// Mensagem a ser renderizada na conversa.
   /// </summary>
   [Parameter, EditorRequired]
   public AssistantMessageModel Message { get; set; } = default!;
+
+  /// <inheritdoc />
+  protected override void OnParametersSet()
+  {
+    if (Message is null || Message.IsUser)
+    {
+      _cachedContent = null;
+      _renderedMarkdown = default;
+      return;
+    }
+
+    // Evita reprocessar Markdown em mensagens anteriores da conversa durante o streaming SSE.
+    if (!string.Equals(_cachedContent, Message.Content, StringComparison.Ordinal))
+    {
+      _cachedContent = Message.Content;
+      _renderedMarkdown = AssistantMarkdownRenderer.RenderToMarkupString(Message.Content);
+    }
+  }
 }
