@@ -48,5 +48,8 @@ public sealed class ProcessedWebhookEventEntityConfiguration : IEntityTypeConfig
     builder.Property(e => e.EventType)
       .HasMaxLength(128)
       .IsRequired();
+
+    builder.HasIndex(e => new { e.UserId, e.ProcessedAtUtc })
+      .HasDatabaseName("IX_ProcessedWebhookEvents_UserId_ProcessedAtUtc");
   }
 }

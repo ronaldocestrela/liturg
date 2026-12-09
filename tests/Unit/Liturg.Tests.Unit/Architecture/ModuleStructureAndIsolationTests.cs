@@ -132,7 +132,9 @@ public sealed class ModuleStructureAndIsolationTests
             [
                 "Liturg.SharedKernel",
                 "Liturg.Modules.Backoffice.Domain",
-                "Liturg.Modules.Account.Application"
+                "Liturg.Modules.Account.Application",
+                "Liturg.Modules.Subscriptions.Application",
+                "Liturg.Modules.Assistant.Application"
             ],
             forbidEfCore: true,
             violations);

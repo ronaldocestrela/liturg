@@ -108,4 +108,22 @@ public static class AccountErrors
   /// </summary>
   public static readonly Error AccountNotSuspended =
     new("account.not_suspended", "A conta não está suspensa.", ErrorType.Conflict);
+
+  /// <summary>
+  /// Conta de usuário não localizada pelo identificador informado.
+  /// </summary>
+  public static readonly Error AccountNotFound =
+    new("account.not_found", "Conta de usuário não encontrada.", ErrorType.NotFound);
+
+  /// <summary>
+  /// Papel operacional informado não é reconhecido.
+  /// </summary>
+  public static readonly Error InvalidRole =
+    new("account.invalid_role", "Papel de conta inválido. Utilize User, Analyst, Support ou Admin.", ErrorType.Validation);
+
+  /// <summary>
+  /// Tentativa de rebaixar o último administrador ativo do sistema.
+  /// </summary>
+  public static readonly Error CannotDemoteLastAdmin =
+    new("account.cannot_demote_last_admin", "Não é permitido rebaixar o último administrador ativo.", ErrorType.Conflict);
 }

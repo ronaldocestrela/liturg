@@ -75,4 +75,9 @@ public sealed class ProcessedWebhookEventEntity
   /// Data e hora em UTC em que o evento foi processado.
   /// </summary>
   public DateTimeOffset ProcessedAtUtc { get; set; }
+
+  /// <summary>
+  /// Identificador opcional da conta LITURG associada ao webhook para trilha administrativa (ADR-0044).
+  /// </summary>
+  public Guid? UserId { get; set; }
 }

@@ -109,6 +109,13 @@ public sealed class BackofficeAuthUseCasesTests
       Entries.Add(entry);
       return Task.CompletedTask;
     }
+
+    public Task<AdminAuditLogPage> QueryAsync(AdminAuditLogQueryFilter filter, CancellationToken cancellationToken)
+    {
+      var ordered = Entries.OrderByDescending(e => e.OccurredAtUtc).ToList();
+      var page = ordered.Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize).ToList();
+      return Task.FromResult(new AdminAuditLogPage(page, ordered.Count));
+    }
   }
 
   [Fact]

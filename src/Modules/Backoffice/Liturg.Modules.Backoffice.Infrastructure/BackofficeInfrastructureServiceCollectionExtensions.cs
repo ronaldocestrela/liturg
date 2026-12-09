@@ -1,4 +1,6 @@
 using Liturg.Modules.Backoffice.Application;
+using Liturg.Modules.Backoffice.Application.Audit;
+using Liturg.Modules.Backoffice.Application.Users;
 using Liturg.Modules.Backoffice.Domain;
 using Liturg.Modules.Backoffice.Infrastructure.Persistence;
 using Liturg.Modules.Backoffice.Infrastructure.Security;
@@ -49,6 +51,16 @@ public static class BackofficeInfrastructureServiceCollectionExtensions
     services.AddScoped<GetCurrentBackofficeOperator>();
     services.AddScoped<AuditedAdminActionExecutor>();
     services.AddScoped<BootstrapBackofficeAdmin>();
+
+    services.AddScoped<ListAdminUsersQuery>();
+    services.AddScoped<GetAdminUserDetailQuery>();
+    services.AddScoped<SuspendAdminUserCommand>();
+    services.AddScoped<ReactivateAdminUserCommand>();
+    services.AddScoped<RevokeAdminUserSessionsCommand>();
+    services.AddScoped<ChangeAdminUserRoleCommand>();
+    services.AddScoped<OverrideAdminUserSubscriptionCommand>();
+    services.AddScoped<SetAdminUserLlmQuotaCommand>();
+    services.AddScoped<ListAdminAuditLogsQuery>();
 
     return services;
   }

@@ -60,4 +60,16 @@ public static class BackofficeErrors
   /// </summary>
   public static readonly Error AuditActorEmailRequired =
     new("backoffice.audit_actor_email_required", "O e-mail do ator administrativo é obrigatório para auditoria.", ErrorType.Validation);
+
+  /// <summary>
+  /// Tentativa de um operador suspender ou alterar o papel da própria conta.
+  /// </summary>
+  public static readonly Error CannotModifyOwnAccount =
+    new("backoffice.cannot_modify_self", "Um operador não pode suspender nem alterar o papel da própria conta.", ErrorType.Conflict);
+
+  /// <summary>
+  /// Parâmetros de paginação ou filtro de consulta inválidos.
+  /// </summary>
+  public static readonly Error InvalidQueryFilter =
+    new("backoffice.invalid_query_filter", "Os parâmetros de filtro ou paginação informados são inválidos.", ErrorType.Validation);
 }

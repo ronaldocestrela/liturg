@@ -206,6 +206,40 @@ namespace Liturg.Modules.Assistant.Infrastructure.Migrations
                     b.ToTable("KnowledgeChunks", "assistant");
                 });
 
+            modelBuilder.Entity("Liturg.Modules.Assistant.Infrastructure.Persistence.LlmQuotaOverrideEntity", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("DailyMessageQuota")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long?>("MonthlyTokenQuota")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("IX_LlmQuotaOverrides_ExpiresAtUtc");
+
+                    b.ToTable("LlmQuotaOverrides", "assistant");
+                });
+
             modelBuilder.Entity("Liturg.Modules.Assistant.Infrastructure.Persistence.LlmUsageEventEntity", b =>
                 {
                     b.Property<Guid>("Id")

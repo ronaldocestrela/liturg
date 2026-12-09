@@ -80,7 +80,8 @@ public sealed class SqlSubscriptionRepository(SubscriptionsDbContext db) : ISubs
     string eventType,
     DateTimeOffset processedAtUtc,
     Func<CancellationToken, Task<Result<Subscription?>>> applyMutation,
-    CancellationToken cancellationToken = default)
+    CancellationToken cancellationToken = default,
+    Guid? userId = null)
   {
     var providerValue = (int)provider;
 
@@ -105,12 +106,14 @@ public sealed class SqlSubscriptionRepository(SubscriptionsDbContext db) : ISubs
       return Result.Failure<WebhookApplyStatus>(mutationResult.Error);
     }
 
+    var resolvedUserId = mutationResult.Value?.UserId ?? userId;
     db.ProcessedWebhookEvents.Add(new ProcessedWebhookEventEntity
     {
       Provider = providerValue,
       ExternalEventId = externalEventId,
       EventType = eventType.Length > 128 ? eventType[..128] : eventType,
-      ProcessedAtUtc = processedAtUtc.ToUniversalTime()
+      ProcessedAtUtc = processedAtUtc.ToUniversalTime(),
+      UserId = resolvedUserId
     });
 
     if (mutationResult.Value is { } updatedSubscription)
@@ -153,6 +156,98 @@ public sealed class SqlSubscriptionRepository(SubscriptionsDbContext db) : ISubs
         ? Result.Success(WebhookApplyStatus.Duplicate)
         : Result.Failure<WebhookApplyStatus>(SubscriptionErrors.InvalidStateTransition);
     }
+  }
+
+  /// <inheritdoc />
+  public async Task<IReadOnlyDictionary<Guid, Subscription>> GetLatestByUserIdsAsync(
+    IReadOnlyCollection<Guid> userIds,
+    CancellationToken cancellationToken = default)
+  {
+    if (userIds.Count == 0)
+    {
+      return new Dictionary<Guid, Subscription>();
+    }
+
+    var rows = await db.Subscriptions
+      .AsNoTracking()
+      .Where(s => userIds.Contains(s.UserId))
+      .ToListAsync(cancellationToken);
+
+    return rows
+      .GroupBy(s => s.UserId)
+      .ToDictionary(
+        g => g.Key,
+        g => MapToDomain(g
+          .OrderByDescending(s => s.UpdatedAtUtc)
+          .ThenByDescending(s => s.CurrentPeriodEndUtc)
+          .First()));
+  }
+
+  /// <inheritdoc />
+  public async Task<IReadOnlyList<Guid>> FindUserIdsByLatestFilterAsync(
+    SubscriptionStatus? status,
+    SubscriptionProvider? provider,
+    CancellationToken cancellationToken = default)
+  {
+    var rows = await db.Subscriptions
+      .AsNoTracking()
+      .Select(s => new { s.UserId, s.Status, s.Provider, s.UpdatedAtUtc, s.CurrentPeriodEndUtc })
+      .ToListAsync(cancellationToken);
+
+    var matched = new List<Guid>();
+    foreach (var group in rows.GroupBy(r => r.UserId))
+    {
+      var latest = group
+        .OrderByDescending(r => r.UpdatedAtUtc)
+        .ThenByDescending(r => r.CurrentPeriodEndUtc)
+        .First();
+
+      if (status.HasValue && latest.Status != (int)status.Value)
+      {
+        continue;
+      }
+
+      if (provider.HasValue && latest.Provider != (int)provider.Value)
+      {
+        continue;
+      }
+
+      matched.Add(group.Key);
+    }
+
+    return matched;
+  }
+
+  /// <inheritdoc />
+  public async Task<IReadOnlyList<Guid>> ListAllUserIdsWithSubscriptionAsync(
+    CancellationToken cancellationToken = default) =>
+    await db.Subscriptions
+      .AsNoTracking()
+      .Select(s => s.UserId)
+      .Distinct()
+      .ToListAsync(cancellationToken);
+
+  /// <inheritdoc />
+  public async Task<IReadOnlyList<ProcessedWebhookRecord>> ListRecentWebhooksByUserIdAsync(
+    Guid userId,
+    int limit,
+    CancellationToken cancellationToken = default)
+  {
+    var entities = await db.ProcessedWebhookEvents
+      .AsNoTracking()
+      .Where(e => e.UserId == userId)
+      .OrderByDescending(e => e.ProcessedAtUtc)
+      .Take(limit)
+      .ToListAsync(cancellationToken);
+
+    return entities
+      .Select(e => new ProcessedWebhookRecord(
+        (SubscriptionProvider)e.Provider,
+        e.ExternalEventId,
+        e.EventType,
+        e.ProcessedAtUtc,
+        e.UserId))
+      .ToList();
   }
 
   private static Subscription MapToDomain(SubscriptionEntity entity) =>

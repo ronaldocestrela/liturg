@@ -240,4 +240,94 @@ public sealed class FakeAccountRepository : IAccountRepository
     _activities[userId] = log;
     return Task.FromResult(log);
   }
+
+  /// <inheritdoc />
+  public Task<AccountUserPageResult> QueryUsersAsync(
+    AccountUserSearchFilter filter,
+    CancellationToken cancellationToken)
+  {
+    IEnumerable<AccountUser> query = _byId.Values;
+
+    if (!string.IsNullOrWhiteSpace(filter.Search))
+    {
+      var term = filter.Search.Trim();
+      query = query.Where(u =>
+        u.Email.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || u.DisplayName.Contains(term, StringComparison.OrdinalIgnoreCase));
+    }
+
+    if (filter.Status.HasValue)
+    {
+      query = query.Where(u => u.Status == filter.Status.Value);
+    }
+
+    if (filter.Role.HasValue)
+    {
+      query = query.Where(u => u.Role == filter.Role.Value);
+    }
+
+    if (filter.CreatedFromUtc.HasValue)
+    {
+      query = query.Where(u => u.CreatedAtUtc >= filter.CreatedFromUtc.Value);
+    }
+
+    if (filter.CreatedToUtc.HasValue)
+    {
+      query = query.Where(u => u.CreatedAtUtc <= filter.CreatedToUtc.Value);
+    }
+
+    if (filter.IncludeUserIds is not null)
+    {
+      var set = filter.IncludeUserIds.ToHashSet();
+      query = query.Where(u => set.Contains(u.Id));
+    }
+
+    if (filter.ExcludeUserIds is { Count: > 0 })
+    {
+      var set = filter.ExcludeUserIds.ToHashSet();
+      query = query.Where(u => !set.Contains(u.Id));
+    }
+
+    var ordered = query
+      .OrderByDescending(u => u.CreatedAtUtc)
+      .ThenBy(u => u.Email, StringComparer.Ordinal)
+      .ToList();
+
+    var page = ordered
+      .Skip((filter.Page - 1) * filter.PageSize)
+      .Take(filter.PageSize)
+      .ToList();
+
+    return Task.FromResult(new AccountUserPageResult(page, ordered.Count));
+  }
+
+  /// <inheritdoc />
+  public Task<AccountOperationalSummary?> GetOperationalSummaryAsync(
+    Guid userId,
+    DateTimeOffset nowUtc,
+    CancellationToken cancellationToken)
+  {
+    if (!_byId.TryGetValue(userId, out var user))
+    {
+      return Task.FromResult<AccountOperationalSummary?>(null);
+    }
+
+    var providers = _externals.Values
+      .Where(e => e.UserId == userId)
+      .Select(e => e.Provider)
+      .Distinct()
+      .ToList();
+
+    var activeRefresh = _refresh.Values.Count(id => id == userId);
+    var favCount = _favorites.TryGetValue(userId, out var fav) ? fav.PrayerIds.Count : 0;
+    var compCount = _completions.TryGetValue(userId, out var comp) ? comp.Entries.Count : 0;
+    var actCount = _activities.TryGetValue(userId, out var act) ? act.Entries.Count : 0;
+
+    return Task.FromResult<AccountOperationalSummary?>(
+      new AccountOperationalSummary(user, providers, activeRefresh, favCount, compCount, actCount));
+  }
+
+  /// <inheritdoc />
+  public Task<int> CountActiveAdminsAsync(CancellationToken cancellationToken) =>
+    Task.FromResult(_byId.Values.Count(u => u.Role == AccountRole.Admin && u.Status == AccountStatus.Active));
 }

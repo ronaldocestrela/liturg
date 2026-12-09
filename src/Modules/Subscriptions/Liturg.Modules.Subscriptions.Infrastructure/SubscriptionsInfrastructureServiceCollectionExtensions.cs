@@ -51,6 +51,7 @@ public static class SubscriptionsInfrastructureServiceCollectionExtensions
     services.AddSingleton<ISubscriptionWebhookVerifier, ConfiguredSubscriptionWebhookVerifier>();
 
     services.AddScoped<ISubscriptionAccessService, SubscriptionAccessService>();
+    services.AddScoped<ISubscriptionAdminService, SubscriptionAdminService>();
     services.AddScoped<GetCurrentSubscriptionQuery>();
     services.AddScoped<VerifyAndSyncStoreReceiptCommand>();
     services.AddScoped<ProcessSubscriptionWebhookCommand>();

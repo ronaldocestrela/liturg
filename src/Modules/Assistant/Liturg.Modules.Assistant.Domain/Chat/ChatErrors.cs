@@ -118,4 +118,12 @@ public static class ChatErrors
     "assistant.usage.invalid_event",
     "Os dados do evento de consumo de IA são inválidos.",
     ErrorType.Validation);
+
+  /// <summary>
+  /// Parâmetros inválidos para sobrescrita temporária de cota de LLM (ADR-0044).
+  /// </summary>
+  public static readonly Error InvalidQuotaOverride = new(
+    "assistant.quota.invalid_override",
+    "Os limites ou a data de expiração do override de cota de LLM são inválidos.",
+    ErrorType.Validation);
 }

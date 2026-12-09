@@ -20,7 +20,12 @@ public enum SubscriptionProvider
   /// <summary>
   /// Assinatura contratada via Stripe (Web/PWA).
   /// </summary>
-  Stripe = 3
+  Stripe = 3,
+
+  /// <summary>
+  /// Assinatura de cortesia ou ajuste manual concedido pelo Backoffice (ADR-0044).
+  /// </summary>
+  Manual = 4
 }
 
 /// <summary>
@@ -31,7 +36,7 @@ public static class SubscriptionProviderParser
   /// <summary>
   /// Interpreta o nome ou slug de um provedor de pagamento.
   /// </summary>
-  /// <param name="rawProvider">Identificador textual do provedor (ex.: <c>stripe</c>, <c>google-play</c>, <c>apple-app-store</c>).</param>
+  /// <param name="rawProvider">Identificador textual do provedor (ex.: <c>stripe</c>, <c>google-play</c>, <c>apple-app-store</c>, <c>manual</c>).</param>
   /// <returns>Um <see cref="Result{T}"/> com o provedor reconhecido ou erro de validação.</returns>
   public static Result<SubscriptionProvider> Parse(string? rawProvider)
   {
@@ -46,6 +51,7 @@ public static class SubscriptionProviderParser
       "google-play" or "googleplay" or "google_play" => Result.Success(SubscriptionProvider.GooglePlay),
       "apple-app-store" or "appleappstore" or "apple_app_store" or "apple" => Result.Success(SubscriptionProvider.AppleAppStore),
       "stripe" or "web" => Result.Success(SubscriptionProvider.Stripe),
+      "manual" or "courtesy" => Result.Success(SubscriptionProvider.Manual),
       _ => Result.Failure<SubscriptionProvider>(SubscriptionErrors.InvalidProvider)
     };
   }

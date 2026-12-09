@@ -411,6 +411,162 @@ public sealed class SqlAccountRepository(
     await dbContext.SaveChangesAsync(cancellationToken);
   }
 
+  /// <inheritdoc />
+  public async Task<AccountUserPageResult> QueryUsersAsync(
+    AccountUserSearchFilter filter,
+    CancellationToken cancellationToken)
+  {
+    var query = dbContext.Users.AsNoTracking().AsQueryable();
+
+    if (!string.IsNullOrWhiteSpace(filter.Search))
+    {
+      var term = filter.Search.Trim();
+      query = query.Where(u => u.Email.Contains(term) || u.DisplayName.Contains(term));
+    }
+
+    if (filter.Status.HasValue)
+    {
+      var statusName = filter.Status.Value.ToString();
+      query = query.Where(u => u.Status == statusName);
+    }
+
+    if (filter.Role.HasValue)
+    {
+      var roleName = filter.Role.Value.ToString();
+      query = query.Where(u => u.Role == roleName);
+    }
+
+    if (filter.CreatedFromUtc.HasValue)
+    {
+      var from = filter.CreatedFromUtc.Value;
+      query = query.Where(u => u.CreatedAtUtc >= from);
+    }
+
+    if (filter.CreatedToUtc.HasValue)
+    {
+      var to = filter.CreatedToUtc.Value;
+      query = query.Where(u => u.CreatedAtUtc <= to);
+    }
+
+    if (filter.IncludeUserIds is not null)
+    {
+      if (filter.IncludeUserIds.Count == 0)
+      {
+        return new AccountUserPageResult([], 0);
+      }
+
+      var included = filter.IncludeUserIds;
+      query = query.Where(u => included.Contains(u.Id));
+    }
+
+    if (filter.ExcludeUserIds is { Count: > 0 } excluded)
+    {
+      query = query.Where(u => !excluded.Contains(u.Id));
+    }
+
+    var totalCount = await query.CountAsync(cancellationToken);
+    if (totalCount == 0)
+    {
+      return new AccountUserPageResult([], 0);
+    }
+
+    var skip = (filter.Page - 1) * filter.PageSize;
+    var entities = await query
+      .OrderByDescending(u => u.CreatedAtUtc)
+      .ThenBy(u => u.Email)
+      .Skip(skip)
+      .Take(filter.PageSize)
+      .ToListAsync(cancellationToken);
+
+    return new AccountUserPageResult(entities.Select(MapUser).ToList(), totalCount);
+  }
+
+  /// <inheritdoc />
+  public async Task<AccountOperationalSummary?> GetOperationalSummaryAsync(
+    Guid userId,
+    DateTimeOffset nowUtc,
+    CancellationToken cancellationToken)
+  {
+    var entity = await dbContext.Users
+      .AsNoTracking()
+      .FirstOrDefaultAsync(u => u.Id == userId, cancellationToken);
+
+    if (entity is null)
+    {
+      return null;
+    }
+
+    var linkedProviderCodes = await dbContext.ExternalLogins
+      .AsNoTracking()
+      .Where(e => e.UserId == userId)
+      .Select(e => e.Provider)
+      .Distinct()
+      .ToListAsync(cancellationToken);
+
+    var linkedProviders = linkedProviderCodes
+      .Where(code => Enum.IsDefined(typeof(ExternalProvider), code))
+      .Select(code => (ExternalProvider)code)
+      .ToList();
+
+    var activeRefreshTokens = await dbContext.RefreshTokens
+      .AsNoTracking()
+      .CountAsync(t => t.UserId == userId && t.ExpiresAt > nowUtc, cancellationToken);
+
+    var favoritesJson = await dbContext.FavoriteDocuments
+      .AsNoTracking()
+      .Where(f => f.UserId == userId)
+      .Select(f => f.PrayerIdsJson)
+      .FirstOrDefaultAsync(cancellationToken);
+
+    var completionsJson = await dbContext.CompletionLogs
+      .AsNoTracking()
+      .Where(c => c.UserId == userId)
+      .Select(c => c.EntriesJson)
+      .FirstOrDefaultAsync(cancellationToken);
+
+    var activitiesJson = await dbContext.DevotionalActivityLogs
+      .AsNoTracking()
+      .Where(a => a.UserId == userId)
+      .Select(a => a.EntriesJson)
+      .FirstOrDefaultAsync(cancellationToken);
+
+    return new AccountOperationalSummary(
+      MapUser(entity),
+      linkedProviders,
+      activeRefreshTokens,
+      CountJsonArrayElements(favoritesJson),
+      CountJsonArrayElements(completionsJson),
+      CountJsonArrayElements(activitiesJson));
+  }
+
+  /// <inheritdoc />
+  public Task<int> CountActiveAdminsAsync(CancellationToken cancellationToken)
+  {
+    var adminRole = nameof(AccountRole.Admin);
+    var activeStatus = nameof(AccountStatus.Active);
+    return dbContext.Users
+      .AsNoTracking()
+      .CountAsync(u => u.Role == adminRole && u.Status == activeStatus, cancellationToken);
+  }
+
+  private static int CountJsonArrayElements(string? json)
+  {
+    if (string.IsNullOrWhiteSpace(json) || string.Equals(json, "[]", StringComparison.Ordinal))
+    {
+      return 0;
+    }
+
+    try
+    {
+      using var doc = JsonDocument.Parse(json);
+      return doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement.GetArrayLength() : 0;
+    }
+    catch (JsonException)
+    {
+      return 0;
+    }
+  }
+
   private static AccountUser MapUser(UserEntity entity) =>
     new(
       entity.Id,

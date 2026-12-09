@@ -38,7 +38,8 @@ public sealed class StreamAssistantReplyQuery(
   TimeProvider timeProvider,
   AssistantTelemetry? telemetry = null,
   IAssistantObservabilityLogger? observabilityLogger = null,
-  ILlmUsageEventRepository? usageEventRepository = null)
+  ILlmUsageEventRepository? usageEventRepository = null,
+  IAssistantQuotaOverrideRepository? quotaOverrideRepository = null)
 {
   private readonly IAssistantObservabilityLogger _logger = observabilityLogger ?? NullAssistantObservabilityLogger.Instance;
 
@@ -135,8 +136,22 @@ public sealed class StreamAssistantReplyQuery(
       return Result.Failure<PreparedAssistantReply>(usageResult.Error);
     }
 
-    if (options.DailyMessageQuotaPerUser > 0
-        && usageResult.Value.DailyMessageCount >= options.DailyMessageQuotaPerUser)
+    var effectiveDailyQuota = options.DailyMessageQuotaPerUser;
+    var effectiveMonthlyQuota = options.MonthlyTokenQuotaPerUser;
+    if (quotaOverrideRepository is not null)
+    {
+      var overrideResult = await quotaOverrideRepository.GetByUserIdAsync(userId, cancellationToken);
+      if (overrideResult.IsSuccess
+          && overrideResult.Value is { } quotaOverride
+          && quotaOverride.IsActiveAt(nowUtc))
+      {
+        effectiveDailyQuota = quotaOverride.DailyMessageQuota ?? effectiveDailyQuota;
+        effectiveMonthlyQuota = quotaOverride.MonthlyTokenQuota ?? effectiveMonthlyQuota;
+      }
+    }
+
+    if (effectiveDailyQuota > 0
+        && usageResult.Value.DailyMessageCount >= effectiveDailyQuota)
     {
       telemetry?.RecordRequest(LlmUsageOutcomes.RejectedQuota);
       await TryRecordUsageEventAsync(
@@ -148,8 +163,8 @@ public sealed class StreamAssistantReplyQuery(
       return Result.Failure<PreparedAssistantReply>(ChatErrors.DailyMessageQuotaExceeded);
     }
 
-    if (options.MonthlyTokenQuotaPerUser > 0
-        && usageResult.Value.MonthlyTokensUsed >= options.MonthlyTokenQuotaPerUser)
+    if (effectiveMonthlyQuota > 0
+        && usageResult.Value.MonthlyTokensUsed >= effectiveMonthlyQuota)
     {
       telemetry?.RecordRequest(LlmUsageOutcomes.RejectedQuota);
       await TryRecordUsageEventAsync(
