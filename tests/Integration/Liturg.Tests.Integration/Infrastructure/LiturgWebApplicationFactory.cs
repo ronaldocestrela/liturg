@@ -60,6 +60,8 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
     builder.UseEnvironment("IntegrationTesting");
     builder.UseSetting("ConnectionStrings:Liturg", _sql.ConnectionString);
     builder.UseSetting("Account:Jwt:SigningKey", "liturg-integration-signing-key-32chars!");
+    builder.UseSetting("Backoffice:Jwt:SigningKey", "liturg-backoffice-integration-key-32c!");
+    builder.UseSetting("Cors:BackofficeAllowedOrigins:0", "https://admin.liturg.test");
     builder.UseSetting("Account:External:Google:Enabled", "true");
     builder.UseSetting("Account:External:Microsoft:Enabled", "true");
     builder.UseSetting("Account:External:Apple:Enabled", "true");

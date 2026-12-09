@@ -19,6 +19,10 @@ public sealed class ModuleStructureAndIsolationTests
         "src/Modules/Assistant/Liturg.Modules.Assistant.Application/Liturg.Modules.Assistant.Application.csproj",
         "src/Modules/Assistant/Liturg.Modules.Assistant.Infrastructure/Liturg.Modules.Assistant.Infrastructure.csproj",
         "src/Modules/Assistant/Liturg.Modules.Assistant.Api/Liturg.Modules.Assistant.Api.csproj",
+        "src/Modules/Backoffice/Liturg.Modules.Backoffice.Domain/Liturg.Modules.Backoffice.Domain.csproj",
+        "src/Modules/Backoffice/Liturg.Modules.Backoffice.Application/Liturg.Modules.Backoffice.Application.csproj",
+        "src/Modules/Backoffice/Liturg.Modules.Backoffice.Infrastructure/Liturg.Modules.Backoffice.Infrastructure.csproj",
+        "src/Modules/Backoffice/Liturg.Modules.Backoffice.Api/Liturg.Modules.Backoffice.Api.csproj",
     ];
 
     /// <summary>
@@ -112,6 +116,36 @@ public sealed class ModuleStructureAndIsolationTests
         AssertAllowedProjectReferences(
             "src/Modules/Assistant/Liturg.Modules.Assistant.Api/Liturg.Modules.Assistant.Api.csproj",
             allowedProjectNames: ["Liturg.Modules.Assistant.Application", "Liturg.Modules.Assistant.Domain"],
+            forbidEfCore: true,
+            violations);
+
+        AssertAllowedProjectReferences(
+            "src/Modules/Backoffice/Liturg.Modules.Backoffice.Domain/Liturg.Modules.Backoffice.Domain.csproj",
+            allowedProjectNames: ["Liturg.SharedKernel"],
+            forbidEfCore: true,
+            violations);
+
+        // ADR-0041: Backoffice comunica-se com outros módulos exclusivamente pelos contratos públicos de Application.
+        AssertAllowedProjectReferences(
+            "src/Modules/Backoffice/Liturg.Modules.Backoffice.Application/Liturg.Modules.Backoffice.Application.csproj",
+            allowedProjectNames:
+            [
+                "Liturg.SharedKernel",
+                "Liturg.Modules.Backoffice.Domain",
+                "Liturg.Modules.Account.Application"
+            ],
+            forbidEfCore: true,
+            violations);
+
+        AssertAllowedProjectReferences(
+            "src/Modules/Backoffice/Liturg.Modules.Backoffice.Infrastructure/Liturg.Modules.Backoffice.Infrastructure.csproj",
+            allowedProjectNames: ["Liturg.Modules.Backoffice.Application", "Liturg.Modules.Backoffice.Domain"],
+            forbidEfCore: false,
+            violations);
+
+        AssertAllowedProjectReferences(
+            "src/Modules/Backoffice/Liturg.Modules.Backoffice.Api/Liturg.Modules.Backoffice.Api.csproj",
+            allowedProjectNames: ["Liturg.Modules.Backoffice.Application", "Liturg.Modules.Backoffice.Domain"],
             forbidEfCore: true,
             violations);
 

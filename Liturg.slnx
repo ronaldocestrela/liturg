@@ -39,6 +39,12 @@
     <Project Path="src/Modules/Assistant/Liturg.Modules.Assistant.Domain/Liturg.Modules.Assistant.Domain.csproj" />
     <Project Path="src/Modules/Assistant/Liturg.Modules.Assistant.Infrastructure/Liturg.Modules.Assistant.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Backoffice/">
+    <Project Path="src/Modules/Backoffice/Liturg.Modules.Backoffice.Api/Liturg.Modules.Backoffice.Api.csproj" />
+    <Project Path="src/Modules/Backoffice/Liturg.Modules.Backoffice.Application/Liturg.Modules.Backoffice.Application.csproj" />
+    <Project Path="src/Modules/Backoffice/Liturg.Modules.Backoffice.Domain/Liturg.Modules.Backoffice.Domain.csproj" />
+    <Project Path="src/Modules/Backoffice/Liturg.Modules.Backoffice.Infrastructure/Liturg.Modules.Backoffice.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Rosary/">
     <Project Path="src/Modules/Rosary/Liturg.Modules.Rosary.Api/Liturg.Modules.Rosary.Api.csproj" />
     <Project Path="src/Modules/Rosary/Liturg.Modules.Rosary.Application/Liturg.Modules.Rosary.Application.csproj" />

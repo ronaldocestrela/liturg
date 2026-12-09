@@ -57,6 +57,7 @@ public static class AccountInfrastructureServiceCollectionExtensions
     services.AddScoped<AppendCompletions>();
     services.AddScoped<GetDevotionalActivities>();
     services.AddScoped<AppendDevotionalActivities>();
+    services.AddScoped<IBackofficeIdentityService, BackofficeIdentityService>();
 
     return services;
   }
