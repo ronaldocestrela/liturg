@@ -214,6 +214,28 @@ public sealed class StreamAssistantReplyQuery(
     var searchResult = await searchKnowledgeQuery.ExecuteAsync(
       effectiveSearchQuery,
       cancellationToken: cancellationToken);
+    var embeddingTokens = searchResult.IsSuccess ? Math.Max(0, searchResult.Value.EmbeddingTokensUsed) : 0;
+
+    // Fallback seguro: se a consulta reescrita não encontrou trechos suficientes, tenta novamente com a pergunta original
+    // para evitar que uma reescrita influenciada pelo histórico bloqueie mudanças de assunto.
+    if (searchResult.IsSuccess
+        && !searchResult.Value.HasSufficientGround
+        && !string.Equals(effectiveSearchQuery, question, StringComparison.Ordinal))
+    {
+      var originalSearchResult = await searchKnowledgeQuery.ExecuteAsync(
+        question,
+        cancellationToken: cancellationToken);
+
+      if (originalSearchResult.IsSuccess)
+      {
+        embeddingTokens += Math.Max(0, originalSearchResult.Value.EmbeddingTokensUsed);
+        if (originalSearchResult.Value.HasSufficientGround)
+        {
+          searchResult = originalSearchResult;
+        }
+      }
+    }
+
     var retrievalMs = timeProvider.GetElapsedTime(retrievalStartedAt).TotalMilliseconds;
 
     if (searchResult.IsFailure)
@@ -238,7 +260,6 @@ public sealed class StreamAssistantReplyQuery(
     }
 
     var searchResponse = searchResult.Value;
-    var embeddingTokens = Math.Max(0, searchResponse.EmbeddingTokensUsed);
     telemetry?.RecordRetrievalDuration(retrievalMs, searchResponse.Hits.Count);
 
     // 3. Caminho fail-closed determinístico (ADR-0032 / ADR-0038): sem trechos confiáveis, abstém-se sem invocar LLM.
@@ -711,9 +732,36 @@ public sealed class StreamAssistantReplyQuery(
       return [];
     }
 
-    return messages.Count <= maxHistoryMessages
-      ? messages
-      : messages.Skip(messages.Count - maxHistoryMessages).ToArray();
+    var relevant = new List<Domain.Chat.ChatMessage>(messages.Count);
+    for (var i = 0; i < messages.Count; i++)
+    {
+      var current = messages[i];
+      if (current.Role == ChatMessageRole.User
+          && i + 1 < messages.Count
+          && AssistantPromptBuilder.IsCanonicalAbstention(messages[i + 1]))
+      {
+        // Descarta turnos completos de abstenção (pergunta sem retorno + resposta canônica de abstenção)
+        // para não contaminar a reescrita de consulta nem induzir o LLM a repetir a abstenção em novos assuntos.
+        i++;
+        continue;
+      }
+
+      if (AssistantPromptBuilder.IsCanonicalAbstention(current))
+      {
+        continue;
+      }
+
+      relevant.Add(current);
+    }
+
+    if (relevant.Count == 0)
+    {
+      return [];
+    }
+
+    return relevant.Count <= maxHistoryMessages
+      ? relevant
+      : relevant.Skip(relevant.Count - maxHistoryMessages).ToArray();
   }
 
   private static List<AiChatMessage> BuildAiMessages(

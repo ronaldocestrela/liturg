@@ -73,6 +73,42 @@ public sealed class AssistantPromptBuilderTests
     Assert.Contains("E o que o Catecismo diz sobre isso?", rewritePrompt, StringComparison.Ordinal);
     Assert.Contains("<HISTORICO_RECENTE>", rewritePrompt, StringComparison.Ordinal);
     Assert.Contains("<PERGUNTA_ATUAL>", rewritePrompt, StringComparison.Ordinal);
+    Assert.Contains("mudar de assunto", rewritePrompt, StringComparison.OrdinalIgnoreCase);
+  }
+
+  /// <summary>
+  /// Garante que a detecção de abstenção canônica identifica apenas a mensagem determinística do Assistente.
+  /// </summary>
+  [Fact]
+  public void IsCanonicalAbstention_identifies_only_canonical_assistant_abstention()
+  {
+    var sessionId = Guid.NewGuid();
+    var userId = Guid.NewGuid();
+    var now = DateTimeOffset.UtcNow;
+
+    var userMessage = ChatMessage.CreateUserMessage(
+      sessionId,
+      userId,
+      AssistantPromptBuilder.InsufficientGroundAbstentionMessage,
+      now).Value;
+    var abstentionMessage = ChatMessage.CreateAssistantMessage(
+      sessionId,
+      userId,
+      AssistantPromptBuilder.InsufficientGroundAbstentionMessage,
+      [],
+      0,
+      now).Value;
+    var regularAnswer = ChatMessage.CreateAssistantMessage(
+      sessionId,
+      userId,
+      "A Eucaristia é fonte e cume da vida cristã (cf. CIC, n. 1324).",
+      [],
+      50,
+      now).Value;
+
+    Assert.False(AssistantPromptBuilder.IsCanonicalAbstention(userMessage));
+    Assert.True(AssistantPromptBuilder.IsCanonicalAbstention(abstentionMessage));
+    Assert.False(AssistantPromptBuilder.IsCanonicalAbstention(regularAnswer));
   }
 
   /// <summary>

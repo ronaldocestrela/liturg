@@ -121,6 +121,8 @@ public sealed class OpenAiCompatibleChatClientTests
   [Theory]
   [InlineData("gpt-5.6-terra")]
   [InlineData("openai/gpt-5.6-terra")]
+  [InlineData("gpt-6.2-sol")]
+  [InlineData("openai/gpt-6.2-sol")]
   [InlineData("o3-mini")]
   public async Task Reasoning_model_uses_max_completion_tokens_and_omits_temperature(string modelName)
   {

@@ -256,16 +256,56 @@ public sealed class OpenAiCompatibleChatClient(
       normalized = normalized[(slashIndex + 1)..];
     }
 
-    return normalized.StartsWith("gpt-5", StringComparison.OrdinalIgnoreCase)
-      || HasReasoningOSeriesPrefix(normalized, "o1")
-      || HasReasoningOSeriesPrefix(normalized, "o3")
-      || HasReasoningOSeriesPrefix(normalized, "o4");
+    return IsGptReasoningGeneration(normalized)
+      || IsOSeriesReasoningModel(normalized);
   }
 
-  private static bool HasReasoningOSeriesPrefix(string model, string prefix) =>
-    model.Equals(prefix, StringComparison.OrdinalIgnoreCase)
-    || model.StartsWith($"{prefix}-", StringComparison.OrdinalIgnoreCase)
-    || model.StartsWith($"{prefix}.", StringComparison.OrdinalIgnoreCase);
+  private static bool IsGptReasoningGeneration(string model)
+  {
+    const string prefix = "gpt-";
+    if (!model.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || model.Length <= prefix.Length)
+    {
+      return false;
+    }
+
+    var span = model.AsSpan(prefix.Length);
+    var digitCount = 0;
+    while (digitCount < span.Length && char.IsAsciiDigit(span[digitCount]))
+    {
+      digitCount++;
+    }
+
+    if (digitCount == 0 || !int.TryParse(span[..digitCount], out var majorVersion) || majorVersion < 5)
+    {
+      return false;
+    }
+
+    return digitCount == span.Length
+      || span[digitCount] is '.' or '-' or '_';
+  }
+
+  private static bool IsOSeriesReasoningModel(string model)
+  {
+    if (model.Length < 2 || (model[0] != 'o' && model[0] != 'O'))
+    {
+      return false;
+    }
+
+    var span = model.AsSpan(1);
+    var digitCount = 0;
+    while (digitCount < span.Length && char.IsAsciiDigit(span[digitCount]))
+    {
+      digitCount++;
+    }
+
+    if (digitCount == 0 || !int.TryParse(span[..digitCount], out var series) || series < 1)
+    {
+      return false;
+    }
+
+    return digitCount == span.Length
+      || span[digitCount] is '.' or '-' or '_';
+  }
 
   private static async Task EnsureSuccessOrThrowAsync(
     HttpResponseMessage response,

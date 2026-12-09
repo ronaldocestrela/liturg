@@ -196,6 +196,123 @@ public sealed class StreamAssistantReplyQueryTests
   }
 
   /// <summary>
+  /// Garante que turnos anteriores de abstenção canônica não contaminam a reescrita de consulta nem o histórico enviado ao LLM em novos assuntos.
+  /// </summary>
+  [Fact]
+  public async Task StreamAsync_excludes_previous_abstention_turns_from_rewrite_and_chat_history()
+  {
+    var userId = Guid.NewGuid();
+    var repo = new ChatSessionUseCasesTests.InMemoryChatSessionRepository();
+    var session = ChatSession.Create(userId, "Conversa", FixedNow).Value;
+    session.RecordCompletedExchange(
+      "Qual a cotação do dólar hoje?",
+      AssistantPromptBuilder.InsufficientGroundAbstentionMessage,
+      [],
+      0,
+      FixedNow);
+    await repo.CreateAsync(session);
+
+    var hit = new KnowledgeSearchHit(
+      Guid.NewGuid(),
+      KnowledgeSourceType.Catechism,
+      "cic:1213",
+      "CIC, n. 1213",
+      "O santo Batismo é o fundamento de toda a vida cristã.",
+      1.0,
+      KnowledgeMatchKind.ExactReference);
+
+    var fakeChat = new FakeChatClient(
+      ["O Batismo é o fundamento de toda a vida cristã (cf. CIC, n. 1213)."],
+      rewriteResponse: "Dólar hoje e CIC 1324",
+      totalTokens: 120);
+
+    var sut = BuildSut(
+      hasActiveSubscription: true,
+      repo: repo,
+      searchHits: [hit],
+      chatClient: fakeChat);
+
+    var prepared = await sut.PrepareAsync(userId, session.Id, "O que é o Batismo?");
+    Assert.True(prepared.IsSuccess);
+
+    var events = await CollectEventsAsync(sut.StreamAsync(prepared.Value));
+
+    Assert.Equal(0, fakeChat.RewriteCallCount);
+    Assert.Equal(1, fakeChat.StreamingCallCount);
+    Assert.DoesNotContain(
+      fakeChat.LastStreamingMessages,
+      m => m.Text?.Contains("cotação do dólar", StringComparison.OrdinalIgnoreCase) == true
+        || m.Text?.Contains("Não encontrei trechos suficientes", StringComparison.OrdinalIgnoreCase) == true);
+    Assert.Contains(events, e => e.EventType == AssistantStreamEvent.CompletedEvent);
+  }
+
+  /// <summary>
+  /// Garante que, quando uma consulta reescrita não encontra trechos, o orquestrador faz fallback para a pergunta original antes de abster-se.
+  /// </summary>
+  [Fact]
+  public async Task StreamAsync_falls_back_to_original_question_when_rewritten_query_has_no_hits()
+  {
+    var userId = Guid.NewGuid();
+    var repo = new ChatSessionUseCasesTests.InMemoryChatSessionRepository();
+    var session = ChatSession.Create(userId, "Eucaristia", FixedNow).Value;
+    session.RecordCompletedExchange(
+      "O que é a Eucaristia?",
+      "A Eucaristia é fonte e cume da vida cristã (cf. CIC, n. 1324).",
+      [],
+      80,
+      FixedNow);
+    await repo.CreateAsync(session);
+
+    var baptismHit = new KnowledgeSearchHit(
+      Guid.NewGuid(),
+      KnowledgeSourceType.Catechism,
+      "cic:1213",
+      "CIC, n. 1213",
+      "O santo Batismo é o fundamento de toda a vida cristã.",
+      1.0,
+      KnowledgeMatchKind.ExactReference);
+
+    var options = new AssistantAiOptions
+    {
+      ChatModel = "gpt-4o-mini",
+      EmbeddingModel = "text-embedding-3-small",
+      EmbeddingDimensions = 4,
+      MinimumSimilarityThreshold = 0.72,
+      DailyMessageQuotaPerUser = 50,
+      MonthlyTokenQuotaPerUser = 200_000
+    };
+
+    var selectiveSearchRepo = new ConditionalKnowledgeSearchRepository(
+      catechismResolver: (start, end) => start == 1213 && end == 1213 ? [baptismHit] : []);
+    var searchQuery = new SearchKnowledgeQuery(selectiveSearchRepo, new FakeEmbeddingGenerator(4), options);
+
+    // Simula uma reescrita contaminada pelo assunto anterior sem referência válida ao novo tema.
+    var fakeChat = new FakeChatClient(
+      ["O Batismo é o fundamento de toda a vida cristã (cf. CIC, n. 1213)."],
+      rewriteResponse: "Tema sem correspondência misturado com Eucaristia",
+      totalTokens: 130);
+
+    var sut = new StreamAssistantReplyQuery(
+      new ChatSessionUseCasesTests.FakeSubscriptionAccessService(true),
+      repo,
+      searchQuery,
+      fakeChat,
+      options,
+      new ChatSessionUseCasesTests.FixedTimeProvider(FixedNow));
+
+    var prepared = await sut.PrepareAsync(userId, session.Id, "O que diz o CIC 1213?");
+    Assert.True(prepared.IsSuccess);
+
+    var events = await CollectEventsAsync(sut.StreamAsync(prepared.Value));
+
+    Assert.Equal(1, fakeChat.RewriteCallCount);
+    Assert.Equal(1, fakeChat.StreamingCallCount);
+    var citationsEvent = Assert.Single(events, e => e.EventType == AssistantStreamEvent.CitationsEvent);
+    Assert.Single(citationsEvent.Citations!);
+    Assert.Equal("CIC, n. 1213", citationsEvent.Citations![0].CanonicalReference);
+  }
+
+  /// <summary>
   /// Garante que cancelamento cooperativo no meio do stream não persiste resposta parcial (ADR-0035).
   /// </summary>
   [Fact]
@@ -794,6 +911,33 @@ public sealed class StreamAssistantReplyQueryTests
     }
   }
 
+  private sealed class ConditionalKnowledgeSearchRepository(
+    Func<int, int, IReadOnlyList<KnowledgeSearchHit>>? catechismResolver = null,
+    IReadOnlyList<KnowledgeSearchHit>? vectorHits = null) : IKnowledgeSearchRepository
+  {
+    public Task<Result<IReadOnlyList<KnowledgeSearchHit>>> FindByCatechismParagraphsAsync(
+      int startParagraph,
+      int endParagraph,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(Result.Success(catechismResolver?.Invoke(startParagraph, endParagraph) ?? []));
+
+    public Task<Result<IReadOnlyList<KnowledgeSearchHit>>> FindByBibleReferenceAsync(
+      string bookAbbreviation,
+      int chapter,
+      int? verseStart,
+      int? verseEnd,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(Result.Success<IReadOnlyList<KnowledgeSearchHit>>([]));
+
+    public Task<Result<IReadOnlyList<KnowledgeSearchHit>>> SearchByVectorAsync(
+      ReadOnlyMemory<float> queryVector,
+      string embeddingModel,
+      int topK,
+      double minimumSimilarity,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(Result.Success<IReadOnlyList<KnowledgeSearchHit>>(vectorHits ?? []));
+  }
+
   private sealed class FakeChatClient(
     IReadOnlyList<string> chunks,
     string? rewriteResponse = null,
@@ -808,6 +952,8 @@ public sealed class StreamAssistantReplyQueryTests
     public int StreamingCallCount { get; private set; }
 
     public int RewriteCallCount { get; private set; }
+
+    public IReadOnlyList<AiChatMessage> LastStreamingMessages { get; private set; } = [];
 
     public Task<ChatResponse> GetResponseAsync(
       IEnumerable<AiChatMessage> messages,
@@ -825,6 +971,7 @@ public sealed class StreamAssistantReplyQueryTests
       [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
       StreamingCallCount++;
+      LastStreamingMessages = messages.ToArray();
       if (throwNotConfigured)
       {
         throw new InvalidOperationException("Provedor de chat não configurado.");
