@@ -571,6 +571,91 @@ public sealed class StreamAssistantReplyQueryTests
     Assert.Equal(LlmUsageOutcomes.Cancelled, ledger.Events[6].Outcome);
   }
 
+  /// <summary>
+  /// Garante que falha HTTP do provedor registra detalhe técnico no logger 5004 sem vazar detalhes no evento SSE.
+  /// </summary>
+  [Fact]
+  public async Task StreamAsync_logs_sanitized_http_detail_on_provider_failure_without_leaking_to_client()
+  {
+    var userId = Guid.NewGuid();
+    var repo = new ChatSessionUseCasesTests.InMemoryChatSessionRepository();
+    var session = ChatSession.Create(userId, "Dúvida", FixedNow).Value;
+    await repo.CreateAsync(session);
+    var hit = new KnowledgeSearchHit(
+      Guid.NewGuid(),
+      KnowledgeSourceType.Catechism,
+      "cic:1324",
+      "CIC, n. 1324",
+      "A Eucaristia é fonte e cume.",
+      0.91,
+      KnowledgeMatchKind.ExactReference);
+    var logger = new RecordingObservabilityLogger();
+
+    var httpException = new HttpRequestException(
+      "HttpStatus=400 (BadRequest) Type=invalid_request_error Code=unsupported_parameter Param=max_tokens",
+      inner: null,
+      System.Net.HttpStatusCode.BadRequest);
+
+    var sut = BuildSut(
+      true,
+      repo,
+      searchHits: [hit],
+      chatClient: new FakeChatClient([], exceptionToThrow: httpException),
+      logger: logger);
+
+    var prepared = await sut.PrepareAsync(userId, session.Id, "O que diz o CIC 1324?");
+    Assert.True(prepared.IsSuccess);
+
+    var events = await CollectEventsAsync(sut.StreamAsync(prepared.Value));
+
+    var errorEvent = Assert.Single(events, e => e.EventType == AssistantStreamEvent.ErrorEvent);
+    Assert.Equal(ChatErrors.ChatProviderUnavailable.Code, errorEvent.ErrorCode);
+    Assert.Equal(ChatErrors.ChatProviderUnavailable.Message, errorEvent.ErrorMessage);
+    Assert.DoesNotContain("max_tokens", errorEvent.ErrorMessage ?? string.Empty);
+
+    Assert.Contains(ChatErrors.ChatProviderUnavailable.Code, logger.ProviderFailures);
+    var detail = Assert.Single(logger.ProviderFailureDetails);
+    Assert.Contains("HttpStatus=400", detail);
+    Assert.Contains("Code=unsupported_parameter", detail);
+  }
+
+  /// <summary>
+  /// Garante que resposta vazia do provedor registra failureDetail=empty_response no logger 5004.
+  /// </summary>
+  [Fact]
+  public async Task StreamAsync_logs_empty_response_detail_when_provider_returns_no_text()
+  {
+    var userId = Guid.NewGuid();
+    var repo = new ChatSessionUseCasesTests.InMemoryChatSessionRepository();
+    var session = ChatSession.Create(userId, "Dúvida", FixedNow).Value;
+    await repo.CreateAsync(session);
+    var hit = new KnowledgeSearchHit(
+      Guid.NewGuid(),
+      KnowledgeSourceType.Catechism,
+      "cic:1324",
+      "CIC, n. 1324",
+      "A Eucaristia é fonte e cume.",
+      0.91,
+      KnowledgeMatchKind.ExactReference);
+    var logger = new RecordingObservabilityLogger();
+
+    var sut = BuildSut(
+      true,
+      repo,
+      searchHits: [hit],
+      chatClient: new FakeChatClient([]),
+      logger: logger);
+
+    var prepared = await sut.PrepareAsync(userId, session.Id, "O que diz o CIC 1324?");
+    Assert.True(prepared.IsSuccess);
+
+    var events = await CollectEventsAsync(sut.StreamAsync(prepared.Value));
+
+    var errorEvent = Assert.Single(events, e => e.EventType == AssistantStreamEvent.ErrorEvent);
+    Assert.Equal(ChatErrors.ChatProviderUnavailable.Code, errorEvent.ErrorCode);
+    Assert.Equal(["empty_response"], logger.ProviderFailureDetails);
+  }
+
   private static StreamAssistantReplyQuery BuildSut(
     bool hasActiveSubscription,
     ChatSessionUseCasesTests.InMemoryChatSessionRepository repo,
@@ -671,6 +756,8 @@ public sealed class StreamAssistantReplyQueryTests
 
     public List<string> ProviderFailures { get; } = [];
 
+    public List<string?> ProviderFailureDetails { get; } = [];
+
     public void LogRequestCompleted(
       Guid userId,
       Guid sessionId,
@@ -695,8 +782,16 @@ public sealed class StreamAssistantReplyQueryTests
       long monthlyTokensAfterRequest,
       decimal estimatedCostUsd) => Anomalies.Add(anomalyKind);
 
-    public void LogProviderFailure(Guid userId, Guid sessionId, string stage, string errorCode) =>
+    public void LogProviderFailure(
+      Guid userId,
+      Guid sessionId,
+      string stage,
+      string errorCode,
+      string? failureDetail = null)
+    {
       ProviderFailures.Add(errorCode);
+      ProviderFailureDetails.Add(failureDetail);
+    }
   }
 
   private sealed class FakeChatClient(
@@ -707,7 +802,8 @@ public sealed class StreamAssistantReplyQueryTests
     bool throwAfterFirstChunk = false,
     int? inputTokens = null,
     int? outputTokens = null,
-    bool throwNotConfigured = false) : IChatClient
+    bool throwNotConfigured = false,
+    Exception? exceptionToThrow = null) : IChatClient
   {
     public int StreamingCallCount { get; private set; }
 
@@ -732,6 +828,11 @@ public sealed class StreamAssistantReplyQueryTests
       if (throwNotConfigured)
       {
         throw new InvalidOperationException("Provedor de chat não configurado.");
+      }
+
+      if (exceptionToThrow is not null)
+      {
+        throw exceptionToThrow;
       }
 
       for (var i = 0; i < chunks.Count; i++)

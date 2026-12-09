@@ -34,6 +34,7 @@ A experiência devocional básica funciona **offline-first e sem login**; conta,
 | [docs/roadmaps/roadmap_ai_assistent_implementation.md](docs/roadmaps/roadmap_ai_assistent_implementation.md) | Roteiro de implementação das assinaturas e do Assistente de IA (RAG) |
 | [docs/roadmaps/roadmap_backoffice_implementation.md](docs/roadmaps/roadmap_backoffice_implementation.md) | Roteiro de implementação do Backoffice separado e governança de LLM |
 | [docs/calendario-atividades-conta.md](docs/calendario-atividades-conta.md) | Especificação da aba Calendário e log de atividades devocionais |
+| [docs/assistant/configuracao-agente-ia.md](docs/assistant/configuracao-agente-ia.md) | Guia prático de configuração do Assistente de IA (provedores, exemplos e troubleshooting) |
 | [docs/assistant/corpus-curation.md](docs/assistant/corpus-curation.md) | Curadoria do corpus oficial (Bíblia Católica 73 livros + CIC 1–2865) |
 | [docs/assistant/rollout-checklist.md](docs/assistant/rollout-checklist.md) | Checklist operacional de rollout do Assistente e migrações |
 | [docs/backoffice/rollout-checklist.md](docs/backoffice/rollout-checklist.md) | Checklist operacional de Go-Live, proxy reverso e rollback do Backoffice |

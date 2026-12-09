@@ -40,7 +40,12 @@ public interface IAssistantObservabilityLogger
   /// <summary>
   /// Registra falha de integração externa com o provedor de embeddings ou chat.
   /// </summary>
-  void LogProviderFailure(Guid userId, Guid sessionId, string stage, string errorCode);
+  void LogProviderFailure(
+    Guid userId,
+    Guid sessionId,
+    string stage,
+    string errorCode,
+    string? failureDetail = null);
 }
 
 /// <summary>
@@ -86,7 +91,12 @@ public sealed class NullAssistantObservabilityLogger : IAssistantObservabilityLo
   }
 
   /// <inheritdoc />
-  public void LogProviderFailure(Guid userId, Guid sessionId, string stage, string errorCode)
+  public void LogProviderFailure(
+    Guid userId,
+    Guid sessionId,
+    string stage,
+    string errorCode,
+    string? failureDetail = null)
   {
   }
 }

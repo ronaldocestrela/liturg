@@ -40,7 +40,7 @@ public sealed class OpenAiCompatibleChatClient(
     var client = httpClientFactory.CreateClient(HttpClientName);
 
     using var response = await client.SendAsync(request, cancellationToken);
-    response.EnsureSuccessStatusCode();
+    await EnsureSuccessOrThrowAsync(response, cancellationToken);
 
     var apiResponse = await response.Content.ReadFromJsonAsync<ChatCompletionsResponse>(SerializerOptions, cancellationToken)
       ?? throw new InvalidOperationException("Resposta vazia do provedor de chat.");
@@ -73,7 +73,7 @@ public sealed class OpenAiCompatibleChatClient(
     var client = httpClientFactory.CreateClient(HttpClientName);
 
     using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-    response.EnsureSuccessStatusCode();
+    await EnsureSuccessOrThrowAsync(response, cancellationToken);
 
     await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
     using var reader = new StreamReader(stream);
@@ -179,13 +179,26 @@ public sealed class OpenAiCompatibleChatClient(
       .Select(m => new ChatCompletionMessagePayload(MapRole(m.Role), m.Text ?? string.Empty))
       .ToArray();
 
+    var isReasoningModel = IsReasoningModel(model);
+    var reasoningEffort = isReasoningModel && !string.IsNullOrWhiteSpace(options.ReasoningEffort)
+      ? options.ReasoningEffort.Trim()
+      : null;
+    var maxOutputTokens = chatOptions?.MaxOutputTokens ?? options.ChatMaxOutputTokens;
+    var allowTemperature = !isReasoningModel
+      || string.Equals(reasoningEffort, "none", StringComparison.OrdinalIgnoreCase);
+    var temperature = allowTemperature
+      ? (chatOptions?.Temperature ?? options.ChatTemperature)
+      : (float?)null;
+
     var payload = new ChatCompletionsRequest(
-      model,
-      mappedMessages,
-      chatOptions?.Temperature ?? options.ChatTemperature,
-      chatOptions?.MaxOutputTokens ?? options.ChatMaxOutputTokens,
-      stream,
-      stream ? new StreamOptionsPayload(true) : null);
+      Model: model,
+      Messages: mappedMessages,
+      Temperature: temperature,
+      MaxTokens: isReasoningModel ? null : maxOutputTokens,
+      MaxCompletionTokens: isReasoningModel ? maxOutputTokens : null,
+      ReasoningEffort: reasoningEffort,
+      Stream: stream,
+      StreamOptions: stream ? new StreamOptionsPayload(true) : null);
 
     request.Content = JsonContent.Create(payload, options: SerializerOptions);
     return request;
@@ -229,13 +242,127 @@ public sealed class OpenAiCompatibleChatClient(
       : new Uri($"{trimmed}/v1/chat/completions", UriKind.Absolute);
   }
 
+  private static bool IsReasoningModel(string model)
+  {
+    if (string.IsNullOrWhiteSpace(model))
+    {
+      return false;
+    }
+
+    var normalized = model.Trim();
+    var slashIndex = normalized.LastIndexOf('/');
+    if (slashIndex >= 0 && slashIndex < normalized.Length - 1)
+    {
+      normalized = normalized[(slashIndex + 1)..];
+    }
+
+    return normalized.StartsWith("gpt-5", StringComparison.OrdinalIgnoreCase)
+      || HasReasoningOSeriesPrefix(normalized, "o1")
+      || HasReasoningOSeriesPrefix(normalized, "o3")
+      || HasReasoningOSeriesPrefix(normalized, "o4");
+  }
+
+  private static bool HasReasoningOSeriesPrefix(string model, string prefix) =>
+    model.Equals(prefix, StringComparison.OrdinalIgnoreCase)
+    || model.StartsWith($"{prefix}-", StringComparison.OrdinalIgnoreCase)
+    || model.StartsWith($"{prefix}.", StringComparison.OrdinalIgnoreCase);
+
+  private static async Task EnsureSuccessOrThrowAsync(
+    HttpResponseMessage response,
+    CancellationToken cancellationToken)
+  {
+    if (response.IsSuccessStatusCode)
+    {
+      return;
+    }
+
+    var statusCode = response.StatusCode;
+    string? rawBody = null;
+    try
+    {
+      rawBody = await response.Content.ReadAsStringAsync(cancellationToken);
+    }
+    catch
+    {
+      // Ignora falha secundária ao ler o corpo de erro do provedor.
+    }
+
+    var detail = FormatProviderError(statusCode, rawBody);
+    throw new HttpRequestException(detail, inner: null, statusCode);
+  }
+
+  private static string FormatProviderError(System.Net.HttpStatusCode statusCode, string? rawBody)
+  {
+    var prefix = $"HttpStatus={(int)statusCode} ({statusCode})";
+    if (string.IsNullOrWhiteSpace(rawBody))
+    {
+      return prefix;
+    }
+
+    try
+    {
+      var envelope = JsonSerializer.Deserialize<ProviderErrorEnvelope>(rawBody, SerializerOptions);
+      if (envelope?.Error is not { } error)
+      {
+        return prefix;
+      }
+
+      var parts = new List<string>(5) { prefix };
+      if (!string.IsNullOrWhiteSpace(error.Type))
+      {
+        parts.Add($"Type={error.Type.Trim()}");
+      }
+
+      if (!string.IsNullOrWhiteSpace(error.Code))
+      {
+        parts.Add($"Code={error.Code.Trim()}");
+      }
+
+      if (!string.IsNullOrWhiteSpace(error.Param))
+      {
+        parts.Add($"Param={error.Param.Trim()}");
+      }
+
+      if (!string.IsNullOrWhiteSpace(error.Message))
+      {
+        var sanitizedMessage = error.Message
+          .Replace('\r', ' ')
+          .Replace('\n', ' ')
+          .Trim();
+        if (sanitizedMessage.Length > 160)
+        {
+          sanitizedMessage = sanitizedMessage[..160];
+        }
+
+        parts.Add($"Message={sanitizedMessage}");
+      }
+
+      return string.Join(' ', parts);
+    }
+    catch (JsonException)
+    {
+      return prefix;
+    }
+  }
+
   private sealed record ChatCompletionsRequest(
     [property: JsonPropertyName("model")] string Model,
     [property: JsonPropertyName("messages")] ChatCompletionMessagePayload[] Messages,
     [property: JsonPropertyName("temperature")] float? Temperature,
     [property: JsonPropertyName("max_tokens")] int? MaxTokens,
+    [property: JsonPropertyName("max_completion_tokens")] int? MaxCompletionTokens,
+    [property: JsonPropertyName("reasoning_effort")] string? ReasoningEffort,
     [property: JsonPropertyName("stream")] bool Stream,
     [property: JsonPropertyName("stream_options")] StreamOptionsPayload? StreamOptions);
+
+  private sealed record ProviderErrorEnvelope(
+    [property: JsonPropertyName("error")] ProviderErrorBody? Error);
+
+  private sealed record ProviderErrorBody(
+    [property: JsonPropertyName("type")] string? Type,
+    [property: JsonPropertyName("code")] string? Code,
+    [property: JsonPropertyName("param")] string? Param,
+    [property: JsonPropertyName("message")] string? Message);
 
   private sealed record StreamOptionsPayload(
     [property: JsonPropertyName("include_usage")] bool IncludeUsage);

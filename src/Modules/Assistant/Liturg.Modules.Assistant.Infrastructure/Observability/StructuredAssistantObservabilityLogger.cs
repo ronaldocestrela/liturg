@@ -59,8 +59,19 @@ public sealed partial class StructuredAssistantObservabilityLogger(
       estimatedCostUsd);
 
   /// <inheritdoc />
-  public void LogProviderFailure(Guid userId, Guid sessionId, string stage, string errorCode) =>
-    LogProviderFailureCore(logger, userId, sessionId, stage, errorCode);
+  public void LogProviderFailure(
+    Guid userId,
+    Guid sessionId,
+    string stage,
+    string errorCode,
+    string? failureDetail = null) =>
+    LogProviderFailureCore(
+      logger,
+      userId,
+      sessionId,
+      stage,
+      errorCode,
+      string.IsNullOrWhiteSpace(failureDetail) ? "none" : failureDetail);
 
   [LoggerMessage(
     EventId = 5001,
@@ -106,11 +117,12 @@ public sealed partial class StructuredAssistantObservabilityLogger(
   [LoggerMessage(
     EventId = 5004,
     Level = LogLevel.Error,
-    Message = "Assistant AI provider failure: UserId={UserId} SessionId={SessionId} Stage={Stage} ErrorCode={ErrorCode}")]
+    Message = "Assistant AI provider failure: UserId={UserId} SessionId={SessionId} Stage={Stage} ErrorCode={ErrorCode} Detail={FailureDetail}")]
   private static partial void LogProviderFailureCore(
     ILogger logger,
     Guid userId,
     Guid sessionId,
     string stage,
-    string errorCode);
+    string errorCode,
+    string failureDetail);
 }

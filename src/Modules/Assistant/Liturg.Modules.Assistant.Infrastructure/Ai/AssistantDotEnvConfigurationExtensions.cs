@@ -18,6 +18,8 @@ public static class AssistantDotEnvConfigurationExtensions
       ["ASSISTANT_AI_EMBEDDING_BASE_URL"] = "Assistant:Ai:EmbeddingBaseUrl",
       ["ASSISTANT_AI_EMBEDDING_API_KEY"] = "Assistant:Ai:EmbeddingApiKey",
       ["ASSISTANT_AI_MIN_SIMILARITY"] = "Assistant:Ai:MinimumSimilarityThreshold",
+      ["ASSISTANT_AI_REASONING_EFFORT"] = "Assistant:Ai:ReasoningEffort",
+      ["ASSISTANT_AI_HTTP_TIMEOUT_SECONDS"] = "Assistant:Ai:HttpTimeoutSeconds",
       ["ASSISTANT_QUOTA_DAILY_MESSAGES"] = "Assistant:Ai:DailyMessageQuotaPerUser",
       ["ASSISTANT_QUOTA_MONTHLY_TOKENS"] = "Assistant:Ai:MonthlyTokenQuotaPerUser",
       ["ASSISTANT_COST_INPUT_PER_1M_USD"] = "Assistant:Ai:InputCostPerMillionTokensUsd",

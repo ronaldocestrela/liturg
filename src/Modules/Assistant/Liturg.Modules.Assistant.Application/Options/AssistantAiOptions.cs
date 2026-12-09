@@ -83,6 +83,12 @@ public sealed class AssistantAiOptions
   public int ChatMaxOutputTokens { get; init; } = 1024;
 
   /// <summary>
+  /// Nível opcional de esforço de raciocínio enviado em modelos compatíveis (ex.: "none", "low", "medium", "high").
+  /// Quando vazio, o parâmetro é omitido do payload.
+  /// </summary>
+  public string ReasoningEffort { get; init; } = string.Empty;
+
+  /// <summary>
   /// Comprimento máximo em caracteres permitido para a pergunta enviada pelo assinante.
   /// </summary>
   public int MaxQuestionLength { get; init; } = 2000;

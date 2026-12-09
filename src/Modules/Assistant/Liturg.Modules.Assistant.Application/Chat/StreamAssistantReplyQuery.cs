@@ -332,6 +332,7 @@ public sealed class StreamAssistantReplyQuery(
     var reportedTotalTokens = 0;
     double? ttftMs = null;
     Error? streamError = null;
+    string? streamFailureDetail = null;
     var generationStartedAt = timeProvider.GetTimestamp();
 
     IAsyncEnumerator<ChatResponseUpdate>? enumerator = null;
@@ -368,15 +369,17 @@ public sealed class StreamAssistantReplyQuery(
             cancellationToken: CancellationToken.None);
           yield break;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException ex)
         {
           streamError = ChatErrors.ChatProviderNotConfigured;
+          streamFailureDetail = FormatFailureDetail(ex);
           break;
         }
-        catch
+        catch (Exception ex)
         {
           // Timeout HTTP ou indisponibilidade externa: fallback amigável sem vazar detalhes internos.
           streamError = ChatErrors.ChatProviderUnavailable;
+          streamFailureDetail = FormatFailureDetail(ex);
           break;
         }
 
@@ -436,7 +439,7 @@ public sealed class StreamAssistantReplyQuery(
       var totalMsErr = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
       telemetry?.RecordRequest(LlmUsageOutcomes.ProviderError);
       telemetry?.RecordStreamDuration(totalMsErr, LlmUsageOutcomes.ProviderError);
-      _logger.LogProviderFailure(session.UserId, session.Id, "chat", err.Code);
+      _logger.LogProviderFailure(session.UserId, session.Id, "chat", err.Code, streamFailureDetail);
 
       await TryRecordUsageEventAsync(
         userId: session.UserId,
@@ -482,7 +485,12 @@ public sealed class StreamAssistantReplyQuery(
       var totalMsEmpty = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
       telemetry?.RecordRequest(LlmUsageOutcomes.ProviderError);
       telemetry?.RecordStreamDuration(totalMsEmpty, LlmUsageOutcomes.ProviderError);
-      _logger.LogProviderFailure(session.UserId, session.Id, "chat", ChatErrors.ChatProviderUnavailable.Code);
+      _logger.LogProviderFailure(
+        session.UserId,
+        session.Id,
+        "chat",
+        ChatErrors.ChatProviderUnavailable.Code,
+        "empty_response");
 
       await TryRecordUsageEventAsync(
         userId: session.UserId,
@@ -787,5 +795,37 @@ public sealed class StreamAssistantReplyQuery(
     {
       _logger.LogProviderFailure(userId, sessionId ?? Guid.Empty, "usage_ledger", appendResult.Error.Code);
     }
+  }
+
+  private static string FormatFailureDetail(Exception exception)
+  {
+    if (exception is TaskCanceledException or TimeoutException)
+    {
+      return "timeout";
+    }
+
+    if (exception is HttpRequestException httpException)
+    {
+      if (!string.IsNullOrWhiteSpace(httpException.Message)
+          && httpException.Message.StartsWith("HttpStatus=", StringComparison.Ordinal))
+      {
+        return SanitizeLogDetail(httpException.Message);
+      }
+
+      return httpException.StatusCode is { } statusCode
+        ? $"HttpStatus={(int)statusCode} ({statusCode})"
+        : "HttpRequestException";
+    }
+
+    return exception.GetType().Name;
+  }
+
+  private static string SanitizeLogDetail(string value)
+  {
+    var singleLine = value
+      .Replace('\r', ' ')
+      .Replace('\n', ' ')
+      .Trim();
+    return singleLine.Length <= 240 ? singleLine : singleLine[..240];
   }
 }
