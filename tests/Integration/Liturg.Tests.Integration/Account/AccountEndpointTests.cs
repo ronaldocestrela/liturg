@@ -1,7 +1,10 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
+using Liturg.Modules.Account.Domain;
 using Liturg.Tests.Integration.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Liturg.Tests.Integration.Account;
@@ -260,6 +263,79 @@ public sealed class AccountEndpointTests(SqlServerFixture sql)
         }
       });
     Assert.Equal(HttpStatusCode.UnprocessableEntity, conflict.StatusCode);
+  }
+
+  /// <summary>
+  /// Garante que contas suspensas recebem 403 Forbidden (ProblemDetails) em login, refresh e requisições autenticadas,
+  /// e que a revogação global remove todos os refresh tokens do usuário (ADR-0043).
+  /// </summary>
+  [Fact]
+  public async Task Conta_suspensa_retorna_403_no_login_refresh_e_rotas_autenticadas_e_revoga_todos_refresh_tokens()
+  {
+    await using var factory = new LiturgWebApplicationFactory(sql);
+    var client = factory.CreateClient();
+
+    var email = $"suspensa-{Guid.NewGuid():N}@liturg.test";
+    var register = await client.PostAsJsonAsync(
+      "/conta/cadastro",
+      new { Email = email, Password = "senha1234", DisplayName = "Suspensa" });
+    register.EnsureSuccessStatusCode();
+    var session1 = await register.Content.ReadFromJsonAsync<SessionDto>();
+    Assert.NotNull(session1);
+
+    // Emite segundo refresh token para validar revogação global.
+    var login2 = await client.PostAsJsonAsync(
+      "/conta/entrar",
+      new { Email = email, Password = "senha1234" });
+    login2.EnsureSuccessStatusCode();
+    var session2 = await login2.Content.ReadFromJsonAsync<SessionDto>();
+    Assert.NotNull(session2);
+
+    // Suspende a conta via repositório do módulo Account.
+    await using (var scope = factory.Services.CreateAsyncScope())
+    {
+      var repo = scope.ServiceProvider.GetRequiredService<IAccountRepository>();
+      var user = await repo.FindByEmailAsync(email, CancellationToken.None);
+      Assert.NotNull(user);
+      Assert.NotNull(user!.LastLoginAtUtc);
+
+      var suspended = user.Suspend("Suspensão de teste de integração", DateTimeOffset.UtcNow);
+      Assert.True(suspended.IsSuccess);
+      await repo.UpdateUserAsync(suspended.Value, CancellationToken.None);
+    }
+
+    // 1. Requisição autenticada com JWT ainda válido deve retornar 403 Forbidden em ProblemDetails.
+    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session1!.AccessToken);
+    var authed = await client.GetAsync("/conta/preferencias");
+    Assert.Equal(HttpStatusCode.Forbidden, authed.StatusCode);
+    Assert.Equal("application/problem+json", authed.Content.Headers.ContentType?.MediaType);
+    using (var doc = JsonDocument.Parse(await authed.Content.ReadAsStringAsync()))
+    {
+      Assert.Equal("account.suspended", doc.RootElement.GetProperty("code").GetString());
+    }
+
+    // 2. Login por senha deve retornar 403 Forbidden.
+    client.DefaultRequestHeaders.Authorization = null;
+    var blockedLogin = await client.PostAsJsonAsync(
+      "/conta/entrar",
+      new { Email = email, Password = "senha1234" });
+    Assert.Equal(HttpStatusCode.Forbidden, blockedLogin.StatusCode);
+    using (var doc = JsonDocument.Parse(await blockedLogin.Content.ReadAsStringAsync()))
+    {
+      Assert.Equal("account.suspended", doc.RootElement.GetProperty("code").GetString());
+    }
+
+    // 3. Refresh token deve retornar 403 Forbidden e revogar globalmente o segundo refresh token.
+    var blockedRefresh = await client.PostAsJsonAsync(
+      "/conta/atualizar-token",
+      new { RefreshToken = session1.RefreshToken });
+    Assert.Equal(HttpStatusCode.Forbidden, blockedRefresh.StatusCode);
+
+    // 4. Segundo refresh token não é mais válido (400 BadRequest: account.invalid_refresh).
+    var secondRefresh = await client.PostAsJsonAsync(
+      "/conta/atualizar-token",
+      new { RefreshToken = session2!.RefreshToken });
+    Assert.Equal(HttpStatusCode.BadRequest, secondRefresh.StatusCode);
   }
 
   private sealed record SessionDto(

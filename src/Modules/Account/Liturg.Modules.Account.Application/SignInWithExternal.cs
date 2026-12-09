@@ -9,8 +9,10 @@ namespace Liturg.Modules.Account.Application;
 public sealed class SignInWithExternal(
   IAccountRepository repository,
   IExternalIdentityVerifier verifier,
-  ITokenIssuer tokenIssuer)
+  ITokenIssuer tokenIssuer,
+  TimeProvider? timeProvider = null)
 {
+  private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
   /// <summary>
   /// Valida id token e associa ou cria conta.
   /// </summary>
@@ -63,12 +65,20 @@ public sealed class SignInWithExternal(
       await repository.LinkExternalAsync(user.Id, provider, claims.Subject, cancellationToken);
     }
 
+    if (user.IsSuspended)
+    {
+      return Result.Failure<SessionResponse>(AccountErrors.AccountSuspended);
+    }
+
+    var nowUtc = _timeProvider.GetUtcNow();
+    await repository.UpdateLastLoginAsync(user.Id, nowUtc, cancellationToken);
+
     var pair = tokenIssuer.IssueTokenPair(user);
     var hash = tokenIssuer.HashRefreshToken(pair.RefreshToken);
     await repository.StoreRefreshTokenAsync(
       user.Id,
       hash,
-      DateTimeOffset.UtcNow.AddDays(30),
+      nowUtc.AddDays(30),
       cancellationToken);
 
     return Result.Success(SessionResponseMapping.From(user, pair));

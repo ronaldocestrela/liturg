@@ -25,9 +25,25 @@ public interface IAccountRepository
     CancellationToken cancellationToken);
 
   /// <summary>
-  /// Atualiza hash de senha e nome.
+  /// Atualiza hash de senha, nome e metadados operacionais da conta.
   /// </summary>
   Task UpdateUserAsync(AccountUser user, CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Atualiza o instante UTC do último login bem-sucedido do usuário (ADR-0043).
+  /// </summary>
+  Task UpdateLastLoginAsync(Guid userId, DateTimeOffset loginAtUtc, CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Consulta exclusivamente o status operacional da conta para enforcement de bloqueio em requisições autenticadas (ADR-0043).
+  /// </summary>
+  Task<AccountStatus?> GetAccountStatusAsync(Guid userId, CancellationToken cancellationToken);
+
+  /// <summary>
+  /// Revoga globalmente todos os refresh tokens ativos de um usuário (ADR-0043).
+  /// </summary>
+  /// <returns>Quantidade de refresh tokens revogados.</returns>
+  Task<int> RevokeAllRefreshTokensAsync(Guid userId, CancellationToken cancellationToken);
 
   /// <summary>
   /// Associa provedor externo ao usuário.

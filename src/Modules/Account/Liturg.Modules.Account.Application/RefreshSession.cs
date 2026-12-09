@@ -8,8 +8,10 @@ namespace Liturg.Modules.Account.Application;
 /// </summary>
 public sealed class RefreshSession(
   IAccountRepository repository,
-  ITokenIssuer tokenIssuer)
+  ITokenIssuer tokenIssuer,
+  TimeProvider? timeProvider = null)
 {
+  private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
   /// <summary>
   /// Troca refresh válido por novo par.
   /// </summary>
@@ -22,8 +24,9 @@ public sealed class RefreshSession(
       return Result.Failure<SessionResponse>(AccountErrors.InvalidRefresh);
     }
 
+    var nowUtc = _timeProvider.GetUtcNow();
     var hash = tokenIssuer.HashRefreshToken(refreshToken);
-    var userId = await repository.FindUserIdByRefreshHashAsync(hash, DateTimeOffset.UtcNow, cancellationToken);
+    var userId = await repository.FindUserIdByRefreshHashAsync(hash, nowUtc, cancellationToken);
     if (userId is null)
     {
       return Result.Failure<SessionResponse>(AccountErrors.InvalidRefresh);
@@ -37,12 +40,18 @@ public sealed class RefreshSession(
       return Result.Failure<SessionResponse>(AccountErrors.InvalidRefresh);
     }
 
+    if (user.IsSuspended)
+    {
+      await repository.RevokeAllRefreshTokensAsync(user.Id, cancellationToken);
+      return Result.Failure<SessionResponse>(AccountErrors.AccountSuspended);
+    }
+
     var pair = tokenIssuer.IssueTokenPair(user);
     var newHash = tokenIssuer.HashRefreshToken(pair.RefreshToken);
     await repository.StoreRefreshTokenAsync(
       user.Id,
       newHash,
-      DateTimeOffset.UtcNow.AddDays(30),
+      nowUtc.AddDays(30),
       cancellationToken);
 
     return Result.Success(SessionResponseMapping.From(user, pair));

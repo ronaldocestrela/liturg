@@ -37,7 +37,8 @@ public sealed class StreamAssistantReplyQuery(
   AssistantAiOptions options,
   TimeProvider timeProvider,
   AssistantTelemetry? telemetry = null,
-  IAssistantObservabilityLogger? observabilityLogger = null)
+  IAssistantObservabilityLogger? observabilityLogger = null,
+  ILlmUsageEventRepository? usageEventRepository = null)
 {
   private readonly IAssistantObservabilityLogger _logger = observabilityLogger ?? NullAssistantObservabilityLogger.Instance;
 
@@ -70,7 +71,13 @@ public sealed class StreamAssistantReplyQuery(
 
     if (!accessResult.Value.HasActiveAccess)
     {
-      telemetry?.RecordRequest("rejected_subscription");
+      telemetry?.RecordRequest(LlmUsageOutcomes.RejectedSubscription);
+      await TryRecordUsageEventAsync(
+        userId: userId,
+        sessionId: sessionId,
+        outcome: LlmUsageOutcomes.RejectedSubscription,
+        errorCode: ChatErrors.InactiveSubscription.Code,
+        cancellationToken: cancellationToken);
       return Result.Failure<PreparedAssistantReply>(ChatErrors.InactiveSubscription);
     }
 
@@ -88,8 +95,14 @@ public sealed class StreamAssistantReplyQuery(
       if (injectionResult.IsFailure)
       {
         telemetry?.RecordGuardrailBlocked("prompt_injection");
-        telemetry?.RecordRequest("rejected_injection");
+        telemetry?.RecordRequest(LlmUsageOutcomes.RejectedInjection);
         _logger.LogGuardrailBlocked(userId, sessionId, "prompt_injection");
+        await TryRecordUsageEventAsync(
+          userId: userId,
+          sessionId: sessionId,
+          outcome: LlmUsageOutcomes.RejectedInjection,
+          errorCode: injectionResult.Error.Code,
+          cancellationToken: cancellationToken);
         return Result.Failure<PreparedAssistantReply>(injectionResult.Error);
       }
     }
@@ -125,14 +138,26 @@ public sealed class StreamAssistantReplyQuery(
     if (options.DailyMessageQuotaPerUser > 0
         && usageResult.Value.DailyMessageCount >= options.DailyMessageQuotaPerUser)
     {
-      telemetry?.RecordRequest("rejected_quota");
+      telemetry?.RecordRequest(LlmUsageOutcomes.RejectedQuota);
+      await TryRecordUsageEventAsync(
+        userId: userId,
+        sessionId: sessionId,
+        outcome: LlmUsageOutcomes.RejectedQuota,
+        errorCode: ChatErrors.DailyMessageQuotaExceeded.Code,
+        cancellationToken: cancellationToken);
       return Result.Failure<PreparedAssistantReply>(ChatErrors.DailyMessageQuotaExceeded);
     }
 
     if (options.MonthlyTokenQuotaPerUser > 0
         && usageResult.Value.MonthlyTokensUsed >= options.MonthlyTokenQuotaPerUser)
     {
-      telemetry?.RecordRequest("rejected_quota");
+      telemetry?.RecordRequest(LlmUsageOutcomes.RejectedQuota);
+      await TryRecordUsageEventAsync(
+        userId: userId,
+        sessionId: sessionId,
+        outcome: LlmUsageOutcomes.RejectedQuota,
+        errorCode: ChatErrors.MonthlyTokenQuotaExceeded.Code,
+        cancellationToken: cancellationToken);
       return Result.Failure<PreparedAssistantReply>(ChatErrors.MonthlyTokenQuotaExceeded);
     }
 
@@ -178,16 +203,27 @@ public sealed class StreamAssistantReplyQuery(
 
     if (searchResult.IsFailure)
     {
+      var totalMsFailure = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
       telemetry?.RecordRetrievalDuration(retrievalMs, 0);
-      telemetry?.RecordRequest("provider_error");
-      telemetry?.RecordStreamDuration(timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds, "provider_error");
+      telemetry?.RecordRequest(LlmUsageOutcomes.ProviderError);
+      telemetry?.RecordStreamDuration(totalMsFailure, LlmUsageOutcomes.ProviderError);
       _logger.LogProviderFailure(session.UserId, session.Id, "retrieval", searchResult.Error.Code);
+
+      await TryRecordUsageEventAsync(
+        userId: session.UserId,
+        sessionId: session.Id,
+        outcome: LlmUsageOutcomes.ProviderError,
+        retrievalMs: retrievalMs,
+        totalMs: totalMsFailure,
+        errorCode: searchResult.Error.Code,
+        cancellationToken: cancellationToken);
 
       yield return AssistantStreamEvent.FromError(searchResult.Error.Code, searchResult.Error.Message);
       yield break;
     }
 
     var searchResponse = searchResult.Value;
+    var embeddingTokens = Math.Max(0, searchResponse.EmbeddingTokensUsed);
     telemetry?.RecordRetrievalDuration(retrievalMs, searchResponse.Hits.Count);
 
     // 3. Caminho fail-closed determinístico (ADR-0032 / ADR-0038): sem trechos confiáveis, abstém-se sem invocar LLM.
@@ -206,26 +242,57 @@ public sealed class StreamAssistantReplyQuery(
 
       if (abstentionPersist.IsFailure)
       {
-        telemetry?.RecordRequest("provider_error");
+        var totalMsPersistFail = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
+        telemetry?.RecordRequest(LlmUsageOutcomes.ProviderError);
+        await TryRecordUsageEventAsync(
+          userId: session.UserId,
+          sessionId: session.Id,
+          outcome: LlmUsageOutcomes.ProviderError,
+          embeddingTokens: embeddingTokens,
+          totalTokens: embeddingTokens,
+          estimatedCostUsd: AssistantCostEstimator.EstimateUsd(0, 0, embeddingTokens, 0m, 0m, options.EmbeddingCostPerMillionTokensUsd),
+          retrievalMs: retrievalMs,
+          totalMs: totalMsPersistFail,
+          errorCode: abstentionPersist.Error.Code,
+          cancellationToken: cancellationToken);
         yield return AssistantStreamEvent.FromError(abstentionPersist.Error.Code, abstentionPersist.Error.Message);
         yield break;
       }
 
       var totalMsAbstention = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
-      telemetry?.RecordRequest("abstention");
-      telemetry?.RecordStreamDuration(totalMsAbstention, "abstention");
+      var abstentionCostUsd = AssistantCostEstimator.EstimateUsd(
+        0,
+        0,
+        embeddingTokens,
+        0m,
+        0m,
+        options.EmbeddingCostPerMillionTokensUsd);
+      telemetry?.RecordRequest(LlmUsageOutcomes.Abstention);
+      telemetry?.RecordStreamDuration(totalMsAbstention, LlmUsageOutcomes.Abstention);
       _logger.LogRequestCompleted(
         session.UserId,
         session.Id,
-        "abstention",
+        LlmUsageOutcomes.Abstention,
         retrievalMs,
         ttftMs: null,
         totalMsAbstention,
         hitsCount: 0,
         inputTokens: 0,
         outputTokens: 0,
-        totalTokens: 0,
-        estimatedCostUsd: 0m);
+        totalTokens: embeddingTokens,
+        estimatedCostUsd: abstentionCostUsd);
+
+      await TryRecordUsageEventAsync(
+        userId: session.UserId,
+        sessionId: session.Id,
+        outcome: LlmUsageOutcomes.Abstention,
+        embeddingTokens: embeddingTokens,
+        totalTokens: embeddingTokens,
+        estimatedCostUsd: abstentionCostUsd,
+        retrievalMs: retrievalMs,
+        totalMs: totalMsAbstention,
+        hitsCount: 0,
+        cancellationToken: cancellationToken);
 
       yield return AssistantStreamEvent.FromCitations([]);
       yield return AssistantStreamEvent.FromCompleted(
@@ -269,8 +336,21 @@ public sealed class StreamAssistantReplyQuery(
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
           // ADR-0035: cancelamento cooperativo interrompe imediatamente sem persistir resposta parcial.
-          telemetry?.RecordRequest("cancelled");
-          telemetry?.RecordStreamDuration(timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds, "cancelled");
+          var totalMsCancelled = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
+          telemetry?.RecordRequest(LlmUsageOutcomes.Cancelled);
+          telemetry?.RecordStreamDuration(totalMsCancelled, LlmUsageOutcomes.Cancelled);
+          await TryRecordUsageEventAsync(
+            userId: session.UserId,
+            sessionId: session.Id,
+            outcome: LlmUsageOutcomes.Cancelled,
+            embeddingTokens: embeddingTokens,
+            totalTokens: embeddingTokens,
+            estimatedCostUsd: AssistantCostEstimator.EstimateUsd(0, 0, embeddingTokens, 0m, 0m, options.EmbeddingCostPerMillionTokensUsd),
+            retrievalMs: retrievalMs,
+            ttftMs: ttftMs,
+            totalMs: totalMsCancelled,
+            hitsCount: searchResponse.Hits.Count,
+            cancellationToken: CancellationToken.None);
           yield break;
         }
         catch (InvalidOperationException)
@@ -338,9 +418,24 @@ public sealed class StreamAssistantReplyQuery(
 
     if (streamError is { } err)
     {
-      telemetry?.RecordRequest("provider_error");
-      telemetry?.RecordStreamDuration(timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds, "provider_error");
+      var totalMsErr = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
+      telemetry?.RecordRequest(LlmUsageOutcomes.ProviderError);
+      telemetry?.RecordStreamDuration(totalMsErr, LlmUsageOutcomes.ProviderError);
       _logger.LogProviderFailure(session.UserId, session.Id, "chat", err.Code);
+
+      await TryRecordUsageEventAsync(
+        userId: session.UserId,
+        sessionId: session.Id,
+        outcome: LlmUsageOutcomes.ProviderError,
+        embeddingTokens: embeddingTokens,
+        totalTokens: embeddingTokens,
+        estimatedCostUsd: AssistantCostEstimator.EstimateUsd(0, 0, embeddingTokens, 0m, 0m, options.EmbeddingCostPerMillionTokensUsd),
+        retrievalMs: retrievalMs,
+        ttftMs: ttftMs,
+        totalMs: totalMsErr,
+        hitsCount: searchResponse.Hits.Count,
+        errorCode: err.Code,
+        cancellationToken: cancellationToken);
 
       yield return AssistantStreamEvent.FromError(err.Code, err.Message);
       yield break;
@@ -348,17 +443,45 @@ public sealed class StreamAssistantReplyQuery(
 
     if (cancellationToken.IsCancellationRequested)
     {
-      telemetry?.RecordRequest("cancelled");
-      telemetry?.RecordStreamDuration(timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds, "cancelled");
+      var totalMsCancelled = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
+      telemetry?.RecordRequest(LlmUsageOutcomes.Cancelled);
+      telemetry?.RecordStreamDuration(totalMsCancelled, LlmUsageOutcomes.Cancelled);
+      await TryRecordUsageEventAsync(
+        userId: session.UserId,
+        sessionId: session.Id,
+        outcome: LlmUsageOutcomes.Cancelled,
+        embeddingTokens: embeddingTokens,
+        totalTokens: embeddingTokens,
+        estimatedCostUsd: AssistantCostEstimator.EstimateUsd(0, 0, embeddingTokens, 0m, 0m, options.EmbeddingCostPerMillionTokensUsd),
+        retrievalMs: retrievalMs,
+        ttftMs: ttftMs,
+        totalMs: totalMsCancelled,
+        hitsCount: searchResponse.Hits.Count,
+        cancellationToken: CancellationToken.None);
       yield break;
     }
 
     var finalAnswer = answerBuilder.ToString().Trim();
     if (string.IsNullOrWhiteSpace(finalAnswer))
     {
-      telemetry?.RecordRequest("provider_error");
-      telemetry?.RecordStreamDuration(timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds, "provider_error");
+      var totalMsEmpty = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
+      telemetry?.RecordRequest(LlmUsageOutcomes.ProviderError);
+      telemetry?.RecordStreamDuration(totalMsEmpty, LlmUsageOutcomes.ProviderError);
       _logger.LogProviderFailure(session.UserId, session.Id, "chat", ChatErrors.ChatProviderUnavailable.Code);
+
+      await TryRecordUsageEventAsync(
+        userId: session.UserId,
+        sessionId: session.Id,
+        outcome: LlmUsageOutcomes.ProviderError,
+        embeddingTokens: embeddingTokens,
+        totalTokens: embeddingTokens,
+        estimatedCostUsd: AssistantCostEstimator.EstimateUsd(0, 0, embeddingTokens, 0m, 0m, options.EmbeddingCostPerMillionTokensUsd),
+        retrievalMs: retrievalMs,
+        ttftMs: ttftMs,
+        totalMs: totalMsEmpty,
+        hitsCount: searchResponse.Hits.Count,
+        errorCode: ChatErrors.ChatProviderUnavailable.Code,
+        cancellationToken: cancellationToken);
 
       yield return AssistantStreamEvent.FromError(
         ChatErrors.ChatProviderUnavailable.Code,
@@ -375,9 +498,18 @@ public sealed class StreamAssistantReplyQuery(
     var effectiveOutputTokens = reportedOutputTokens > 0
       ? reportedOutputTokens
       : EstimateFallbackTokens(finalAnswer);
-    var effectiveTotalTokens = reportedTotalTokens > 0
+    var effectiveChatTotalTokens = reportedTotalTokens > 0
       ? reportedTotalTokens
       : effectiveInputTokens + effectiveOutputTokens;
+    var ledgerTotalTokens = effectiveChatTotalTokens + embeddingTokens;
+
+    var estimatedCostUsd = AssistantCostEstimator.EstimateUsd(
+      effectiveInputTokens,
+      effectiveOutputTokens,
+      embeddingTokens,
+      options.InputCostPerMillionTokensUsd,
+      options.OutputCostPerMillionTokensUsd,
+      options.EmbeddingCostPerMillionTokensUsd);
 
     // 6. Persistência exclusiva de respostas concluídas.
     var persistResult = await PersistCompletedExchangeAsync(
@@ -385,45 +517,56 @@ public sealed class StreamAssistantReplyQuery(
       question,
       finalAnswer,
       verifiedCitations,
-      effectiveTotalTokens,
+      effectiveChatTotalTokens,
       cancellationToken);
 
     if (persistResult.IsFailure)
     {
-      telemetry?.RecordRequest("provider_error");
+      var totalMsPersistFail = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
+      telemetry?.RecordRequest(LlmUsageOutcomes.ProviderError);
       _logger.LogProviderFailure(session.UserId, session.Id, "persistence", persistResult.Error.Code);
+
+      await TryRecordUsageEventAsync(
+        userId: session.UserId,
+        sessionId: session.Id,
+        outcome: LlmUsageOutcomes.ProviderError,
+        inputTokens: effectiveInputTokens,
+        outputTokens: effectiveOutputTokens,
+        embeddingTokens: embeddingTokens,
+        totalTokens: ledgerTotalTokens,
+        estimatedCostUsd: estimatedCostUsd,
+        retrievalMs: retrievalMs,
+        ttftMs: ttftMs,
+        totalMs: totalMsPersistFail,
+        hitsCount: searchResponse.Hits.Count,
+        errorCode: persistResult.Error.Code,
+        cancellationToken: cancellationToken);
 
       yield return AssistantStreamEvent.FromError(persistResult.Error.Code, persistResult.Error.Message);
       yield break;
     }
 
-    // 7. Observabilidade: custo estimado, métricas e alertas de consumo anômalo (ADR-0040).
-    var estimatedCostUsd = AssistantCostEstimator.EstimateUsd(
-      effectiveInputTokens,
-      effectiveOutputTokens,
-      options.InputCostPerMillionTokensUsd,
-      options.OutputCostPerMillionTokensUsd);
-
+    // 7. Observabilidade: custo estimado, métricas, alertas de anomalia e gravação imutável no ledger (ADRs 0040 e 0043).
     var totalMs = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
     telemetry?.RecordTokensAndCost(effectiveInputTokens, effectiveOutputTokens, estimatedCostUsd);
-    telemetry?.RecordRequest("completed");
-    telemetry?.RecordStreamDuration(totalMs, "completed");
+    telemetry?.RecordRequest(LlmUsageOutcomes.Completed);
+    telemetry?.RecordStreamDuration(totalMs, LlmUsageOutcomes.Completed);
 
     _logger.LogRequestCompleted(
       session.UserId,
       session.Id,
-      "completed",
+      LlmUsageOutcomes.Completed,
       retrievalMs,
       ttftMs,
       totalMs,
       searchResponse.Hits.Count,
       effectiveInputTokens,
       effectiveOutputTokens,
-      effectiveTotalTokens,
+      ledgerTotalTokens,
       estimatedCostUsd);
 
     var dailyAfter = prepared.DailyMessagesBeforeRequest + 1;
-    var monthlyAfter = prepared.MonthlyTokensBeforeRequest + effectiveTotalTokens;
+    var monthlyAfter = prepared.MonthlyTokensBeforeRequest + ledgerTotalTokens;
     var anomalies = AssistantCostEstimator.EvaluateAnomalies(
       dailyAfter,
       options.DailyMessageQuotaPerUser,
@@ -440,11 +583,27 @@ public sealed class StreamAssistantReplyQuery(
       _logger.LogAnomalyDetected(session.UserId, session.Id, anomaly, dailyAfter, monthlyAfter, estimatedCostUsd);
     }
 
+    await TryRecordUsageEventAsync(
+      userId: session.UserId,
+      sessionId: session.Id,
+      outcome: LlmUsageOutcomes.Completed,
+      inputTokens: effectiveInputTokens,
+      outputTokens: effectiveOutputTokens,
+      embeddingTokens: embeddingTokens,
+      totalTokens: ledgerTotalTokens,
+      estimatedCostUsd: estimatedCostUsd,
+      retrievalMs: retrievalMs,
+      ttftMs: ttftMs,
+      totalMs: totalMs,
+      hitsCount: searchResponse.Hits.Count,
+      anomalyFlags: anomalies,
+      cancellationToken: cancellationToken);
+
     var citationDtos = verifiedCitations.Select(SourceCitationDto.FromDomain).ToArray();
     yield return AssistantStreamEvent.FromCitations(citationDtos);
     yield return AssistantStreamEvent.FromCompleted(
       persistResult.Value.Id,
-      effectiveTotalTokens,
+      effectiveChatTotalTokens,
       session.Title);
   }
 
@@ -558,5 +717,60 @@ public sealed class StreamAssistantReplyQuery(
   {
     // Estimativa conservadora (~4 caracteres/token) usada apenas quando o provedor não informa UsageContent.
     return Math.Max(1, (int)Math.Ceiling(text.Length / 4.0));
+  }
+
+  private async Task TryRecordUsageEventAsync(
+    Guid userId,
+    Guid? sessionId,
+    string outcome,
+    int inputTokens = 0,
+    int outputTokens = 0,
+    int embeddingTokens = 0,
+    int totalTokens = 0,
+    decimal estimatedCostUsd = 0m,
+    double retrievalMs = 0,
+    double? ttftMs = null,
+    double totalMs = 0,
+    int hitsCount = 0,
+    IReadOnlyList<string>? anomalyFlags = null,
+    string? errorCode = null,
+    CancellationToken cancellationToken = default)
+  {
+    if (usageEventRepository is null)
+    {
+      return;
+    }
+
+    var eventResult = LlmUsageEvent.Create(
+      occurredAtUtc: timeProvider.GetUtcNow(),
+      userId: userId,
+      sessionId: sessionId,
+      provider: options.Provider,
+      chatModel: options.ChatModel,
+      embeddingModel: options.EmbeddingModel,
+      inputTokens: inputTokens,
+      outputTokens: outputTokens,
+      embeddingTokens: embeddingTokens,
+      totalTokens: totalTokens,
+      estimatedCostUsd: estimatedCostUsd,
+      retrievalMs: retrievalMs,
+      ttftMs: ttftMs,
+      totalMs: totalMs,
+      hitsCount: hitsCount,
+      outcome: outcome,
+      anomalyFlags: anomalyFlags,
+      errorCode: errorCode);
+
+    if (eventResult.IsFailure)
+    {
+      _logger.LogProviderFailure(userId, sessionId ?? Guid.Empty, "usage_ledger", eventResult.Error.Code);
+      return;
+    }
+
+    var appendResult = await usageEventRepository.AppendAsync(eventResult.Value, cancellationToken);
+    if (appendResult.IsFailure)
+    {
+      _logger.LogProviderFailure(userId, sessionId ?? Guid.Empty, "usage_ledger", appendResult.Error.Code);
+    }
   }
 }

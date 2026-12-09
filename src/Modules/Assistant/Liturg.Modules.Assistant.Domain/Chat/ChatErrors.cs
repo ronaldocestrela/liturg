@@ -110,4 +110,12 @@ public static class ChatErrors
     "assistant.chat.persistence_failure",
     "Não foi possível acessar o histórico de conversas no momento.",
     ErrorType.ExternalFailure);
+
+  /// <summary>
+  /// Metadados inválidos ao registrar um evento no ledger de consumo de LLM (ADR-0043).
+  /// </summary>
+  public static readonly Error InvalidUsageEvent = new(
+    "assistant.usage.invalid_event",
+    "Os dados do evento de consumo de IA são inválidos.",
+    ErrorType.Validation);
 }

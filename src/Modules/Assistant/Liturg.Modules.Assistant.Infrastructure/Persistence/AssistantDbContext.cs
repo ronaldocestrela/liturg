@@ -23,6 +23,11 @@ public sealed class AssistantDbContext(DbContextOptions<AssistantDbContext> opti
   /// </summary>
   public DbSet<ChatMessageEntity> ChatMessages => Set<ChatMessageEntity>();
 
+  /// <summary>
+  /// Ledger imutável (append-only) de eventos de consumo, custos, latência e desfechos de LLM (ADR-0043).
+  /// </summary>
+  public DbSet<LlmUsageEventEntity> LlmUsageEvents => Set<LlmUsageEventEntity>();
+
   /// <inheritdoc />
   protected override void OnModelCreating(ModelBuilder modelBuilder)
   {

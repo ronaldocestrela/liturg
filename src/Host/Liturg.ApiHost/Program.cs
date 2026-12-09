@@ -7,6 +7,7 @@ using Liturg.Modules.Liturgy.Infrastructure;
 using Liturg.Modules.Account.Api;
 using Liturg.Modules.Account.Infrastructure;
 using Liturg.Modules.Account.Infrastructure.Identity;
+using Liturg.Modules.Account.Infrastructure.Security;
 using Liturg.Modules.Assistant.Api;
 using Liturg.Modules.Assistant.Infrastructure;
 using Liturg.Modules.Assistant.Infrastructure.Ai;
@@ -201,6 +202,7 @@ await app.ApplyModuleMigrationsAsync();
 app.UseResponseCompression();
 app.UseCors("LiturgWeb");
 app.UseAuthentication();
+app.UseAccountStatusEnforcement();
 app.UseAuthorization();
 app.UseRateLimiter();
 

@@ -78,4 +78,34 @@ public static class AccountErrors
   /// </summary>
   public static readonly Error InvalidActivityEntry =
     new("account.invalid_activity_entry", "Registro de atividade devocional inválido.", ErrorType.Validation);
+
+  /// <summary>
+  /// Conta suspensa administrativamente, impedida de autenticar ou acessar recursos protegidos (ADR-0043).
+  /// </summary>
+  public static readonly Error AccountSuspended =
+    new("account.suspended", "Esta conta está suspensa. Entre em contato com o suporte.", ErrorType.Forbidden);
+
+  /// <summary>
+  /// Motivo da suspensão não informado.
+  /// </summary>
+  public static readonly Error SuspensionReasonRequired =
+    new("account.suspension_reason_required", "Informe o motivo da suspensão da conta.", ErrorType.Validation);
+
+  /// <summary>
+  /// Motivo da suspensão excede o tamanho máximo permitido.
+  /// </summary>
+  public static readonly Error SuspensionReasonTooLong =
+    new("account.suspension_reason_too_long", "O motivo da suspensão excede o limite de caracteres permitido.", ErrorType.Validation);
+
+  /// <summary>
+  /// Tentativa de suspender uma conta que já se encontra suspensa.
+  /// </summary>
+  public static readonly Error AccountAlreadySuspended =
+    new("account.already_suspended", "A conta já se encontra suspensa.", ErrorType.Conflict);
+
+  /// <summary>
+  /// Tentativa de reativar uma conta que já está ativa.
+  /// </summary>
+  public static readonly Error AccountNotSuspended =
+    new("account.not_suspended", "A conta não está suspensa.", ErrorType.Conflict);
 }

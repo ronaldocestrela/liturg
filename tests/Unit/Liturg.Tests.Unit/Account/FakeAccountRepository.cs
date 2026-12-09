@@ -34,7 +34,14 @@ public sealed class FakeAccountRepository : IAccountRepository
     string? passwordHash,
     CancellationToken cancellationToken)
   {
-    var user = new AccountUser(Guid.NewGuid(), email, displayName, passwordHash);
+    var nowUtc = DateTimeOffset.UtcNow;
+    var user = new AccountUser(
+      Guid.NewGuid(),
+      email,
+      displayName,
+      passwordHash,
+      CreatedAtUtc: nowUtc,
+      LastLoginAtUtc: nowUtc);
     _byEmail[email] = user;
     _byId[user.Id] = user;
     _favorites[user.Id] = new FavoriteSnapshot(0, []);
@@ -50,6 +57,43 @@ public sealed class FakeAccountRepository : IAccountRepository
     _byId[user.Id] = user;
     _byEmail[user.Email] = user;
     return Task.CompletedTask;
+  }
+
+  /// <inheritdoc />
+  public Task UpdateLastLoginAsync(Guid userId, DateTimeOffset loginAtUtc, CancellationToken cancellationToken)
+  {
+    if (_byId.TryGetValue(userId, out var user))
+    {
+      var updated = user.RecordLogin(loginAtUtc);
+      _byId[userId] = updated;
+      _byEmail[updated.Email] = updated;
+    }
+
+    return Task.CompletedTask;
+  }
+
+  /// <inheritdoc />
+  public Task<AccountStatus?> GetAccountStatusAsync(Guid userId, CancellationToken cancellationToken) =>
+    Task.FromResult(_byId.TryGetValue(userId, out var user) ? (AccountStatus?)user.Status : null);
+
+  /// <inheritdoc />
+  public Task<int> RevokeAllRefreshTokensAsync(Guid userId, CancellationToken cancellationToken)
+  {
+    var keysToRemove = _refresh
+      .Where(kv => kv.Value == userId)
+      .Select(kv => kv.Key)
+      .ToList();
+
+    var removed = 0;
+    foreach (var key in keysToRemove)
+    {
+      if (_refresh.TryRemove(key, out _))
+      {
+        removed++;
+      }
+    }
+
+    return Task.FromResult(removed);
   }
 
   /// <inheritdoc />

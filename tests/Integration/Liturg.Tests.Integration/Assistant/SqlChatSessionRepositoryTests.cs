@@ -22,6 +22,7 @@ public sealed class SqlChatSessionRepositoryTests(SqlServerFixture sql)
     await db.Database.MigrateAsync();
 
     var repo = new SqlChatSessionRepository(db);
+    var ledgerRepo = new SqlLlmUsageEventRepository(db);
     var userId = Guid.NewGuid();
     var now = new DateTimeOffset(2026, 12, 8, 17, 0, 0, TimeSpan.Zero);
 
@@ -48,6 +49,46 @@ public sealed class SqlChatSessionRepositoryTests(SqlServerFixture sql)
 
     var appendResult = await repo.AppendExchangeAsync(session, exchange.UserMessage, exchange.AssistantMessage);
     Assert.True(appendResult.IsSuccess);
+
+    var usageEvent = LlmUsageEvent.Create(
+      occurredAtUtc: now.AddMinutes(1),
+      userId: userId,
+      sessionId: session.Id,
+      provider: "openai",
+      chatModel: "gpt-4o-mini",
+      embeddingModel: "text-embedding-3-small",
+      inputTokens: 200,
+      outputTokens: 100,
+      embeddingTokens: 20,
+      totalTokens: 320,
+      estimatedCostUsd: 0.000120m,
+      retrievalMs: 30.0,
+      ttftMs: 120.0,
+      totalMs: 650.0,
+      hitsCount: 1,
+      outcome: LlmUsageOutcomes.Completed).Value;
+    Assert.True((await ledgerRepo.AppendAsync(usageEvent)).IsSuccess);
+
+    // Eventos rejeitados também ficam no ledger, mas não consomem cota.
+    var rejectedEvent = LlmUsageEvent.Create(
+      occurredAtUtc: now.AddMinutes(2),
+      userId: userId,
+      sessionId: session.Id,
+      provider: "openai",
+      chatModel: "gpt-4o-mini",
+      embeddingModel: "text-embedding-3-small",
+      inputTokens: 0,
+      outputTokens: 0,
+      embeddingTokens: 0,
+      totalTokens: 0,
+      estimatedCostUsd: 0m,
+      retrievalMs: 0,
+      ttftMs: null,
+      totalMs: 0,
+      hitsCount: 0,
+      outcome: LlmUsageOutcomes.RejectedInjection,
+      errorCode: ChatErrors.PromptInjectionDetected.Code).Value;
+    Assert.True((await ledgerRepo.AppendAsync(rejectedEvent)).IsSuccess);
 
     var loaded = await repo.GetByIdWithMessagesAsync(session.Id, userId);
     Assert.True(loaded.IsSuccess);
@@ -77,6 +118,18 @@ public sealed class SqlChatSessionRepositoryTests(SqlServerFixture sql)
 
     var remainingMessages = await db.ChatMessages.CountAsync(m => m.SessionId == session.Id);
     Assert.Equal(0, remainingMessages);
+
+    // ADR-0043: excluir a sessão preserva integralmente assistant.LlmUsageEvents e a cota do assinante.
+    var remainingLedger = await db.LlmUsageEvents.CountAsync(e => e.SessionId == session.Id);
+    Assert.Equal(2, remainingLedger);
+
+    var usageAfterDelete = await repo.GetUsageSummaryAsync(
+      userId,
+      dayStartUtc: new DateTimeOffset(2026, 12, 8, 0, 0, 0, TimeSpan.Zero),
+      monthStartUtc: new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero));
+    Assert.True(usageAfterDelete.IsSuccess);
+    Assert.Equal(1, usageAfterDelete.Value.DailyMessageCount);
+    Assert.Equal(320, usageAfterDelete.Value.MonthlyTokensUsed);
   }
 
   private AssistantDbContext CreateDbContext()

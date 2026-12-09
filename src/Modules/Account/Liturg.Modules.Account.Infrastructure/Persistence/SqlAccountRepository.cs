@@ -7,9 +7,12 @@ namespace Liturg.Modules.Account.Infrastructure.Persistence;
 /// <summary>
 /// Repositório EF do módulo Account.
 /// </summary>
-public sealed class SqlAccountRepository(AccountDbContext dbContext) : IAccountRepository
+public sealed class SqlAccountRepository(
+  AccountDbContext dbContext,
+  TimeProvider? timeProvider = null) : IAccountRepository
 {
   private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+  private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
   /// <inheritdoc />
   public async Task<AccountUser?> FindByEmailAsync(string email, CancellationToken cancellationToken)
@@ -35,12 +38,17 @@ public sealed class SqlAccountRepository(AccountDbContext dbContext) : IAccountR
     CancellationToken cancellationToken)
   {
     var id = Guid.NewGuid();
+    var nowUtc = _timeProvider.GetUtcNow();
     var entity = new UserEntity
     {
       Id = id,
       Email = email,
       DisplayName = displayName,
-      PasswordHash = passwordHash
+      PasswordHash = passwordHash,
+      CreatedAtUtc = nowUtc,
+      LastLoginAtUtc = nowUtc,
+      Status = nameof(AccountStatus.Active),
+      Role = nameof(AccountRole.User)
     };
 
     dbContext.Users.Add(entity);
@@ -55,8 +63,41 @@ public sealed class SqlAccountRepository(AccountDbContext dbContext) : IAccountR
     var entity = await dbContext.Users.FirstAsync(u => u.Id == user.Id, cancellationToken);
     entity.DisplayName = user.DisplayName;
     entity.PasswordHash = user.PasswordHash;
+    entity.LastLoginAtUtc = user.LastLoginAtUtc;
+    entity.Status = user.Status.ToString();
+    entity.SuspendedAtUtc = user.SuspendedAtUtc;
+    entity.SuspensionReason = user.SuspensionReason;
+    entity.Role = user.Role.ToString();
     await dbContext.SaveChangesAsync(cancellationToken);
   }
+
+  /// <inheritdoc />
+  public async Task UpdateLastLoginAsync(Guid userId, DateTimeOffset loginAtUtc, CancellationToken cancellationToken)
+  {
+    await dbContext.Users
+      .Where(u => u.Id == userId)
+      .ExecuteUpdateAsync(
+        setters => setters.SetProperty(u => u.LastLoginAtUtc, loginAtUtc),
+        cancellationToken);
+  }
+
+  /// <inheritdoc />
+  public async Task<AccountStatus?> GetAccountStatusAsync(Guid userId, CancellationToken cancellationToken)
+  {
+    var rawStatus = await dbContext.Users
+      .AsNoTracking()
+      .Where(u => u.Id == userId)
+      .Select(u => u.Status)
+      .FirstOrDefaultAsync(cancellationToken);
+
+    return rawStatus is null ? null : ParseStatus(rawStatus);
+  }
+
+  /// <inheritdoc />
+  public async Task<int> RevokeAllRefreshTokensAsync(Guid userId, CancellationToken cancellationToken) =>
+    await dbContext.RefreshTokens
+      .Where(t => t.UserId == userId)
+      .ExecuteDeleteAsync(cancellationToken);
 
   /// <inheritdoc />
   public async Task LinkExternalAsync(
@@ -371,5 +412,25 @@ public sealed class SqlAccountRepository(AccountDbContext dbContext) : IAccountR
   }
 
   private static AccountUser MapUser(UserEntity entity) =>
-    new(entity.Id, entity.Email, entity.DisplayName, entity.PasswordHash);
+    new(
+      entity.Id,
+      entity.Email,
+      entity.DisplayName,
+      entity.PasswordHash,
+      entity.CreatedAtUtc,
+      entity.LastLoginAtUtc,
+      ParseStatus(entity.Status),
+      entity.SuspendedAtUtc,
+      entity.SuspensionReason,
+      ParseRole(entity.Role));
+
+  private static AccountStatus ParseStatus(string? value) =>
+    Enum.TryParse<AccountStatus>(value, ignoreCase: true, out var parsed)
+      ? parsed
+      : AccountStatus.Active;
+
+  private static AccountRole ParseRole(string? value) =>
+    Enum.TryParse<AccountRole>(value, ignoreCase: true, out var parsed)
+      ? parsed
+      : AccountRole.User;
 }

@@ -123,6 +123,11 @@ public sealed class AssistantAiOptions
   public decimal OutputCostPerMillionTokensUsd { get; init; } = 0m;
 
   /// <summary>
+  /// Tarifa estimada em USD por 1 milhão de tokens de embedding para apuração de custos no ledger (ADR-0043).
+  /// </summary>
+  public decimal EmbeddingCostPerMillionTokensUsd { get; init; } = 0m;
+
+  /// <summary>
   /// Fração da cota diária de mensagens (0 a 1) a partir da qual um alerta de consumo elevado é emitido.
   /// </summary>
   public double AnomalyDailyMessageWarningRatio { get; init; } = 0.80;
