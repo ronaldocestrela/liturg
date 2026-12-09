@@ -126,4 +126,12 @@ public static class ChatErrors
     "assistant.quota.invalid_override",
     "Os limites ou a data de expiração do override de cota de LLM são inválidos.",
     ErrorType.Validation);
+
+  /// <summary>
+  /// Parâmetros de período, granularidade, limite ou paginação inválidos nas consultas analíticas de LLM (ADR-0045).
+  /// </summary>
+  public static readonly Error InvalidAnalyticsFilter = new(
+    "assistant.analytics.invalid_filter",
+    "Os parâmetros de período, granularidade, limite ou filtro analítico informados são inválidos.",
+    ErrorType.Validation);
 }

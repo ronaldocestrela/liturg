@@ -116,6 +116,7 @@ public static class BackofficeEndpoints
       .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
     BackofficeUserEndpoints.MapUserAndAuditEndpoints(admin);
+    BackofficeLlmEndpoints.MapLlmAnalyticsEndpoints(admin);
 
     return endpoints;
   }
