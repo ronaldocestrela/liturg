@@ -186,10 +186,10 @@
 
 ## Checklist de Conclusão (Definition of Done)
 
-- [ ] ADRs `0041`–`0044` documentados em `docs/adr/`.
-- [ ] Excluir sessão do Assistente não altera histórico nem cota em `assistant.LlmUsageEvents`.
-- [ ] Token de usuário comum (`liturg-clients`) bloqueado (`401`/`403`) em todas as rotas `/api/v1/admin/*`.
-- [ ] Toda ação administrativa mutável exige motivo e registra `AdminAuditLog`.
-- [ ] Conteúdo textual de conversas de usuários não é exposto no Backoffice.
-- [ ] `Liturg.Backoffice` executa em container separado, sem acoplamento a `Liturg.Web`, `Infrastructure` ou EF Core.
-- [ ] Pipeline CI verde com scripts SQL idempotentes validados.
+- [x] ADRs `0041`–`0044` documentados em `docs/adr/` (expandido até `0047`).
+- [x] Excluir sessão do Assistente não altera histórico nem cota em `assistant.LlmUsageEvents`.
+- [x] Token de usuário comum (`liturg-clients`) bloqueado (`401`/`403`) em todas as rotas `/api/v1/admin/*`.
+- [x] Toda ação administrativa mutável exige motivo e registra `AdminAuditLog`.
+- [x] Conteúdo textual de conversas de usuários não é exposto no Backoffice.
+- [x] `Liturg.Backoffice` executa em container separado, sem acoplamento a `Liturg.Web`, `Infrastructure` ou EF Core.
+- [x] Pipeline CI verde com scripts SQL idempotentes validados.

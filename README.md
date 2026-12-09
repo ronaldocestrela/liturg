@@ -32,9 +32,11 @@ A experiência devocional básica funciona **offline-first e sem login**; conta,
 | [docs/roadmaps/initial_roadmap.md](docs/roadmaps/initial_roadmap.md) | Roteiro inicial (fases 0–9) |
 | [docs/roadmaps/roadmap-pwa-desempenho.md](docs/roadmaps/roadmap-pwa-desempenho.md) | Otimizações de PWA, fontes, cache e desempenho |
 | [docs/roadmaps/roadmap_ai_assistent_implementation.md](docs/roadmaps/roadmap_ai_assistent_implementation.md) | Roteiro de implementação das assinaturas e do Assistente de IA (RAG) |
+| [docs/roadmaps/roadmap_backoffice_implementation.md](docs/roadmaps/roadmap_backoffice_implementation.md) | Roteiro de implementação do Backoffice separado e governança de LLM |
 | [docs/calendario-atividades-conta.md](docs/calendario-atividades-conta.md) | Especificação da aba Calendário e log de atividades devocionais |
 | [docs/assistant/corpus-curation.md](docs/assistant/corpus-curation.md) | Curadoria do corpus oficial (Bíblia Católica 73 livros + CIC 1–2865) |
 | [docs/assistant/rollout-checklist.md](docs/assistant/rollout-checklist.md) | Checklist operacional de rollout do Assistente e migrações |
+| [docs/backoffice/rollout-checklist.md](docs/backoffice/rollout-checklist.md) | Checklist operacional de Go-Live, proxy reverso e rollback do Backoffice |
 | [docs/politica-de-privacidade.md](docs/politica-de-privacidade.md) | Política de Privacidade (exibida em `/privacidade`) |
 | [docs/termos-de-servico.md](docs/termos-de-servico.md) | Termos de Serviço (exibidos em `/termos`) |
 | [first_version/](first_version/) | Protótipo Android original (referência histórica de conteúdo; fora da solution) |
@@ -57,11 +59,12 @@ A experiência devocional básica funciona **offline-first e sem login**; conta,
 
 | Camada | Tecnologia |
 | --- | --- |
-| **Backend** | Monólito modular em C# / **.NET 10** (`Liturg.slnx`) com 6 módulos: `Liturgy`, `Rosary`, `Prayers`, `Account`, `Subscriptions` e `Assistant` |
-| **Host HTTP** | `Liturg.ApiHost` — Minimal APIs, OpenAPI nativo (`/openapi/v1.json`), **Scalar**, compressão Brotli/Gzip, CORS, Rate Limiting, JWT e `/health` |
-| **Persistência** | **SQL Server 2025** + EF Core, com isolamento por schemas (`liturgy`, `rosary`, `prayers`, `account`, `subscriptions`, `assistant`) e armazenamento vetorial nativo para RAG |
+| **Backend** | Monólito modular em C# / **.NET 10** (`Liturg.slnx`) com 7 módulos: `Liturgy`, `Rosary`, `Prayers`, `Account`, `Subscriptions`, `Assistant` e `Backoffice` |
+| **Host HTTP** | `Liturg.ApiHost` — Minimal APIs, OpenAPI nativo (`/openapi/v1.json`), **Scalar**, compressão Brotli/Gzip, CORS, Rate Limiting, JWT segregado e `/health` |
+| **Persistência** | **SQL Server 2025** + EF Core, com isolamento por schemas (`liturgy`, `rosary`, `prayers`, `account`, `subscriptions`, `assistant`, `backoffice`) e armazenamento vetorial nativo para RAG |
 | **IA & RAG** | `Microsoft.Extensions.AI` + adaptador HTTP compatível com `/v1/embeddings` e `/v1/chat/completions` (OpenAI, Azure OpenAI, Gemini OpenAI-compat ou Ollama) |
 | **Frontend Web** | Blazor Web (`Liturg.Web`) + WebAssembly (`Liturg.Web.Client`) com suporte a PWA (`manifest.webmanifest`, `service-worker.js`) |
+| **Backoffice Web** | Blazor Web independente (`Liturg.Backoffice`, `InteractiveServer`), container isolado e desacoplado do app público |
 | **Frontend Mobile** | .NET MAUI Blazor Hybrid (`Liturg.Mobile` — Android/iOS) + SQLite local sem EF (`Liturg.Client.Device`) |
 | **UI Compartilhada** | `Liturg.UI.Razor` (design system desacoplado de módulos) + `Liturg.Client.Shared` (páginas, estado, serviços HTTP e SSE) |
 | **Testes** | xUnit (unitários, arquitetura e integração com **Testcontainers** + SQL Server), bUnit (`Liturg.Tests.Ui`) |
@@ -88,9 +91,11 @@ src/
     Account/                        # Domain, Application, Infrastructure, Api (schema: account)
     Subscriptions/                  # Domain, Application, Infrastructure, Api (schema: subscriptions)
     Assistant/                      # Domain, Application, Infrastructure, Api (schema: assistant)
+    Backoffice/                     # Domain, Application, Infrastructure, Api (schema: backoffice)
   Host/
-    Liturg.ApiHost/                 # Composição dos 6 módulos, Scalar, CORS, Rate Limit, Auth, Migrations
+    Liturg.ApiHost/                 # Composição dos 7 módulos, Scalar, CORS, Rate Limit, Auth, Migrations
   Client/
+    Liturg.Backoffice/              # Backoffice administrativo separado (Blazor InteractiveServer)
     Liturg.UI.Razor/                # Biblioteca visual e componentes (sem acoplamento a módulos)
     Liturg.Client.Shared/           # Páginas, navegação, clientes HTTP/SSE e serviços de sincronização
     Liturg.Client.Device/           # Persistência local SQLite para o Mobile (Microsoft.Data.Sqlite)
@@ -105,10 +110,11 @@ tools/
   Liturg.KnowledgeIngestor/         # CLI para validar, ingerir e avaliar o corpus RAG (Bíblia + CIC)
   ExportPwaAssets/                  # Scripts Python para ícones PWA e fontes WOFF2
 scripts/
-  generate-migration-scripts.sh     # Gera scripts SQL idempotentes dos 6 DbContexts
+  generate-migration-scripts.sh     # Gera scripts SQL idempotentes dos 7 DbContexts
 docs/
-  adr/                              # ADRs 0001–0040
+  adr/                              # ADRs 0001–0047
   assistant/                        # Curadoria de corpus, dataset de eval e checklist de rollout
+  backoffice/                       # Checklist de Go-Live, hardening de proxy e rollback do Backoffice
   roadmaps/                         # Roteiros de evolução do projeto
 ```
 
@@ -238,7 +244,7 @@ Consulte [docs/assistant/corpus-curation.md](docs/assistant/corpus-curation.md) 
 
 ### Scripts SQL idempotentes (`scripts/generate-migration-scripts.sh`)
 
-Gera os scripts `.idempotent.sql` para todos os 6 `DbContext`s (`Liturgy`, `Rosary`, `Prayers`, `Account`, `Subscriptions`, `Assistant`) para aplicação controlada em produção (quando `DATABASE_AUTO_MIGRATE=false`):
+Gera os scripts `.idempotent.sql` para todos os 7 `DbContext`s (`Liturgy`, `Rosary`, `Prayers`, `Account`, `Subscriptions`, `Assistant`, `Backoffice`) para aplicação controlada em produção (quando `DATABASE_AUTO_MIGRATE=false`):
 
 ```bash
 dotnet build src/Host/Liturg.ApiHost/Liturg.ApiHost.csproj
@@ -274,10 +280,12 @@ Em terminais separados:
 ```bash
 dotnet run --project src/Host/Liturg.ApiHost/Liturg.ApiHost.csproj
 dotnet run --project src/Client/Liturg.Web/Liturg.Web.csproj
+dotnet run --project src/Client/Liturg.Backoffice/Liturg.Backoffice.csproj
 ```
 
 - **API:** `http://localhost:5001` (HTTPS `7134`) — OpenAPI em `/openapi/v1.json` e documentação interativa **Scalar**.
 - **Web/PWA:** `http://localhost:5148/` (pré-visualização estática de componentes em `/preview`).
+- **Backoffice:** `http://localhost:5250/` (HTTPS `7250`) — login administrativo, dashboard LLM, usuários 360° e auditoria.
 
 ### 3. Executar no Android (MAUI)
 
@@ -314,7 +322,7 @@ curl -s "http://localhost:5001/conta/favoritos" -H "Authorization: Bearer $TOKEN
 
 ## Deploy em produção (Docker Compose)
 
-O repositório inclui [docker-compose.prod.yml](docker-compose.prod.yml) (SQL Server 2025, `Liturg.ApiHost` e `Liturg.Web`) e [.env.example](.env.example).
+O repositório inclui [docker-compose.prod.yml](docker-compose.prod.yml) (SQL Server 2025, `Liturg.ApiHost`, `Liturg.Web` e `Liturg.Backoffice`) e [.env.example](.env.example).
 
 1. Crie o arquivo `.env` (mantido fora do Git):
 
@@ -324,6 +332,7 @@ cp .env.example .env
 
 2. Preencha os grupos de variáveis no `.env`:
    - **Infraestrutura e segurança:** `MSSQL_SA_PASSWORD`, `JWT_SIGNING_KEY` (mín. 32 caracteres), `WEB_PUBLIC_URL`, `API_PUBLIC_BASE_URL`, `DATABASE_AUTO_MIGRATE`.
+   - **Backoffice administrativo:** `BACKOFFICE_JWT_SIGNING_KEY` (independente de `JWT_SIGNING_KEY`), `BACKOFFICE_PUBLIC_URL`, `BACKOFFICE_BIND_ADDRESS` (padrão `127.0.0.1`), `BACKOFFICE_HTTP_PORT` (padrão `8082`) e `BACKOFFICE_ADMIN_SEED_*` para o primeiro provisionamento.
    - **Login social (opcional):** `GOOGLE_AUTH_ENABLED`, `MICROSOFT_AUTH_ENABLED`, `APPLE_AUTH_ENABLED` e respectivas credenciais.
    - **Assinaturas (opcional):** `SUBSCRIPTIONS_STRIPE_*`, `SUBSCRIPTIONS_GOOGLE_PLAY_*`, `SUBSCRIPTIONS_APPLE_*`.
    - **Assistente IA / RAG (opcional):** `ASSISTANT_AI_PROVIDER`, `ASSISTANT_AI_CHAT_*`, `ASSISTANT_AI_EMBEDDING_*`, `ASSISTANT_AI_MIN_SIMILARITY`, cotas (`ASSISTANT_QUOTA_*`) e parâmetros de custo/anomalia (`ASSISTANT_COST_*`, `ASSISTANT_ANOMALY_*`).
@@ -334,7 +343,7 @@ cp .env.example .env
 docker compose --env-file .env -f docker-compose.prod.yml up -d --build
 ```
 
-> **Nota:** `API_PUBLIC_BASE_URL` é embutida no build da imagem `web`; ao alterá-la, reconstrua com `--build`. Para o procedimento completo de ativação do Assistente em produção, consulte [docs/assistant/rollout-checklist.md](docs/assistant/rollout-checklist.md).
+> **Nota:** `API_PUBLIC_BASE_URL` é embutida no build da imagem `web`; ao alterá-la, reconstrua com `--build`. Para os procedimentos completos de produção, consulte [docs/assistant/rollout-checklist.md](docs/assistant/rollout-checklist.md) e [docs/backoffice/rollout-checklist.md](docs/backoffice/rollout-checklist.md).
 
 ---
 
@@ -361,10 +370,11 @@ dotnet test tests/Integration/Liturg.Tests.Integration/Liturg.Tests.Integration.
 
 ### Pipeline CI (`.github/workflows/ci-tests.yml`)
 
-Disparado em push para `main` / `feat/**` e pull requests para `main`, com três jobs:
-1. **Build, Unit & UI Tests** (instala `maui-android`, roda `Liturg.Tests.Unit` e `Liturg.Tests.Ui` em `Release`).
+Disparado em push para `main` / `feat/**` e pull requests para `main`, com quatro jobs:
+1. **Build, Unit & UI Tests** (instala `maui-android`, roda `Liturg.Tests.Unit`, `Liturg.Tests.Ui` e valida publish em `Release` de `Liturg.Backoffice`).
 2. **Integration Tests** (roda `Liturg.Tests.Integration` em `Release` com SQL Server).
-3. **Generate Idempotent SQL Migration Scripts** (executa `scripts/generate-migration-scripts.sh` e publica os arquivos `.sql` como artefato `liturg-sql-migrations`).
+3. **Generate Idempotent SQL Migration Scripts** (executa `scripts/generate-migration-scripts.sh`, verifica os 7 arquivos `.idempotent.sql` e publica o artefato `liturg-sql-migrations`).
+4. **Validate Production Compose & Backoffice Docker Image** (valida `docker-compose.prod.yml` e compila `src/Client/Liturg.Backoffice/Dockerfile`).
 
 ---
 
@@ -400,6 +410,18 @@ Disparado em push para `main` / `feat/**` e pull requests para `main`, com três
 | 3 | Módulo `Assistant` (orquestração RAG, SSE, cotas, histórico) | **Concluída** |
 | 4 | Interface compartilhada do Assistente (`Web` e `MAUI`) | **Concluída** |
 | 5 | Guardrails, observabilidade, custos, supressão de anúncios e rollout | **Concluída** |
+
+### Backoffice Separado ([roadmap_backoffice_implementation.md](docs/roadmaps/roadmap_backoffice_implementation.md))
+
+| Fase | Nome | Status |
+| --- | --- | --- |
+| 0 | Governança, ADRs e estrutura na solution (`Backoffice` + `Liturg.Backoffice`) | **Concluída** |
+| 1 | Ledger imutável de LLM (`assistant.LlmUsageEvents`) e ciclo de vida de contas | **Concluída** |
+| 2 | Segurança administrativa, RBAC (`BackofficeBearer`) e auditoria (`AdminAuditLogs`) | **Concluída** |
+| 3 | APIs de gestão de usuários, assinaturas, cotas e auditoria (`/api/v1/admin/*`) | **Concluída** |
+| 4 | APIs analíticas de consumo, custos, anomalias e exportação CSV de LLM | **Concluída** |
+| 5 | Aplicação web separada (`Liturg.Backoffice`, Blazor `InteractiveServer` + `bUnit`) | **Concluída** |
+| 6 | Infraestrutura separada (Docker/Compose), endurecimento, CI/CD e Go-Live | **Concluída** |
 
 ---
 
@@ -447,6 +469,13 @@ Disparado em push para `main` / `feat/**` e pull requests para `main`, com três
 | [0038](docs/adr/0038-orquestracao-rag-cotas-e-adaptador-chat.md) | Orquestração RAG em duas fases (SSE), cotas por assinante e adaptador `/v1/chat/completions` |
 | [0039](docs/adr/0039-interface-assistente-navegacao-e-streaming-cliente.md) | Interface compartilhada do Assistente, navegação principal e transporte SSE nos clientes |
 | [0040](docs/adr/0040-guardrails-observabilidade-custos-e-rollout-assistente.md) | Guarda-corpos de segurança, observabilidade nativa, supressão de anúncios e rollout do Assistente |
+| [0041](docs/adr/0041-modulo-backoffice-e-isolamento.md) | Módulo `Backoffice`, schema dedicado e isolamento inter-módulos |
+| [0042](docs/adr/0042-seguranca-administrativa-rbac-e-auditoria.md) | Segurança administrativa, RBAC (`BackofficeBearer`), bootstrap e auditoria imutável |
+| [0043](docs/adr/0043-ledger-imutavel-llm-e-ciclo-de-vida-conta.md) | Ledger imutável de consumo de LLM (`LlmUsageEvents`) e ciclo de vida de conta |
+| [0044](docs/adr/0044-privacidade-lgpd-e-gestao-administrativa.md) | Privacidade (LGPD) e APIs de gestão administrativa 360° |
+| [0045](docs/adr/0045-apis-analiticas-custos-anomalias-llm.md) | APIs analíticas de consumo, custos, anomalias e exportação CSV de LLM |
+| [0046](docs/adr/0046-aplicacao-web-separada-backoffice.md) | Aplicação web separada `Liturg.Backoffice` (`InteractiveServer`) |
+| [0047](docs/adr/0047-infraestrutura-isolada-cicd-golive-backoffice.md) | Infraestrutura isolada, endurecimento de rede, CI/CD e Go-Live do Backoffice |
 
 ---
 

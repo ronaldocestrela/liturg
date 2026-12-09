@@ -37,8 +37,16 @@ if (!app.Environment.IsDevelopment())
   app.UseHsts();
 }
 
+app.Use(async (context, next) =>
+{
+  context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+  await next();
+});
+
 app.UseHttpsRedirection();
 app.UseAntiforgery();
+
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

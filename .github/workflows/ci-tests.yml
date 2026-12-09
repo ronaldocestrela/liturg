@@ -48,6 +48,9 @@ jobs:
       - name: Run UI Tests (bUnit - Release)
         run: dotnet test tests/Ui/Liturg.Tests.Ui/Liturg.Tests.Ui.csproj --configuration Release --verbosity normal
 
+      - name: Publish Backoffice Web (Release validation)
+        run: dotnet publish src/Client/Liturg.Backoffice/Liturg.Backoffice.csproj --configuration Release --no-restore -o artifacts/backoffice-publish
+
   integration-tests:
     name: Integration Tests (SQL Server + WebApplicationFactory)
     runs-on: ubuntu-latest
@@ -89,10 +92,23 @@ jobs:
       - name: Build ApiHost
         run: dotnet build src/Host/Liturg.ApiHost/Liturg.ApiHost.csproj --configuration Debug
 
-      - name: Generate idempotent SQL scripts for all modules (including subscriptions & assistant)
+      - name: Generate idempotent SQL scripts for all 7 modules (including account, assistant & backoffice)
         run: |
           chmod +x scripts/generate-migration-scripts.sh
           ./scripts/generate-migration-scripts.sh artifacts/migrations
+
+      - name: Verify generated SQL migration scripts
+        run: |
+          for script in \
+            01-liturgy.idempotent.sql \
+            02-rosary.idempotent.sql \
+            03-prayers.idempotent.sql \
+            04-account.idempotent.sql \
+            05-subscriptions.idempotent.sql \
+            06-assistant.idempotent.sql \
+            07-backoffice.idempotent.sql; do
+            test -s "artifacts/migrations/${script}" || { echo "Script ausente ou vazio: ${script}"; exit 1; }
+          done
 
       - name: Upload idempotent SQL migration scripts
         uses: actions/upload-artifact@v7
@@ -100,3 +116,26 @@ jobs:
           name: liturg-sql-migrations
           path: artifacts/migrations/*.sql
           retention-days: 14
+
+  docker-validation:
+    name: Validate Production Compose & Backoffice Docker Image
+    runs-on: ubuntu-latest
+    needs:
+      - unit-and-ui-tests
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Validate docker-compose.prod.yml interpolation
+        env:
+          MSSQL_SA_PASSWORD: CiTestPassword123!
+          MSSQL_SERVER: sqlserver
+          JWT_SIGNING_KEY: ci-public-jwt-signing-key-minimum-32-chars!!
+          BACKOFFICE_JWT_SIGNING_KEY: ci-backoffice-jwt-signing-key-min-32-chars!!
+          WEB_PUBLIC_URL: https://liturg.exemplo
+          API_PUBLIC_BASE_URL: https://api.liturg.exemplo
+          BACKOFFICE_PUBLIC_URL: https://admin.liturg.exemplo
+        run: docker compose -f docker-compose.prod.yml config --quiet
+
+      - name: Build Backoffice Docker image
+        run: docker build -f src/Client/Liturg.Backoffice/Dockerfile -t liturg-backoffice:ci .
