@@ -230,4 +230,26 @@ public sealed class AssistantScreenTests
 
     Assert.Contains("não substitui direção espiritual", disclaimer.TextContent, StringComparison.OrdinalIgnoreCase);
   }
+
+  [Fact]
+  public void Estado_erro_exibe_mensagem_e_aciona_nova_tentativa()
+  {
+    using var ctx = new BunitContext();
+    var retried = false;
+    var model = new AssistantScreenModel
+    {
+      AccessState = AssistantAccessState.Error,
+      ErrorMessage = "Não foi possível consultar o status da sua assinatura no momento."
+    };
+
+    var cut = ctx.Render<AssistantScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnRetryConnection, () => retried = true));
+
+    var errorBanner = cut.Find("[data-assistant-error=\"true\"]");
+    Assert.Contains("Não foi possível consultar o status da sua assinatura no momento.", errorBanner.TextContent, StringComparison.Ordinal);
+
+    cut.Find("[data-assistant-retry=\"true\"]").Click();
+    Assert.True(retried);
+  }
 }

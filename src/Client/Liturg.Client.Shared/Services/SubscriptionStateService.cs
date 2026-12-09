@@ -12,6 +12,7 @@ public sealed class SubscriptionStateService : IDisposable
   private readonly AccountSessionService _accountSession;
   private readonly SubscriptionsApiClient _api;
   private readonly ISubscriptionPurchaseClient _purchaseClient;
+  private Task<Result<CurrentSubscriptionJson>>? _inFlightRefresh;
 
   /// <summary>
   /// Evento disparado quando o estado da assinatura é atualizado.
@@ -51,6 +52,11 @@ public sealed class SubscriptionStateService : IDisposable
   public bool IsOffline { get; private set; }
 
   /// <summary>
+  /// Último erro retornado ao consultar o status da assinatura, quando houver.
+  /// </summary>
+  public Error? LastError { get; private set; }
+
+  /// <summary>
   /// Estado textual da assinatura retornado pelo servidor (ex.: <c>Active</c>, <c>GracePeriod</c>).
   /// </summary>
   public string? Status { get; private set; }
@@ -88,6 +94,39 @@ public sealed class SubscriptionStateService : IDisposable
       return Result.Success(new CurrentSubscriptionJson(false, null, null, null, null, null));
     }
 
+    var inFlight = _inFlightRefresh;
+    if (inFlight is not null)
+    {
+      try
+      {
+        return await inFlight.WaitAsync(ct);
+      }
+      catch (OperationCanceledException) when (ct.IsCancellationRequested)
+      {
+        return Result.Failure<CurrentSubscriptionJson>(new Error(
+          "subscriptions.cancelled",
+          "Operação cancelada.",
+          ErrorType.Validation));
+      }
+    }
+
+    var refreshTask = RefreshCoreAsync(ct);
+    _inFlightRefresh = refreshTask;
+    try
+    {
+      return await refreshTask;
+    }
+    finally
+    {
+      if (ReferenceEquals(_inFlightRefresh, refreshTask))
+      {
+        _inFlightRefresh = null;
+      }
+    }
+  }
+
+  private async Task<Result<CurrentSubscriptionJson>> RefreshCoreAsync(CancellationToken ct)
+  {
     var result = await _api.GetCurrentAsync(ct);
     if (result.IsSuccess)
     {
@@ -95,15 +134,28 @@ public sealed class SubscriptionStateService : IDisposable
       return result;
     }
 
+    if (result.Error.Code == "subscriptions.cancelled" && ct.IsCancellationRequested)
+    {
+      return result;
+    }
+
     if (result.Error.Code == "subscriptions.offline")
     {
       IsOffline = true;
       IsLoaded = true;
+      LastError = result.Error;
       Changed?.Invoke();
     }
     else if (result.Error.ErrorType == ErrorType.Unauthorized)
     {
       ResetState(loaded: true);
+    }
+    else
+    {
+      IsOffline = false;
+      IsLoaded = true;
+      LastError = result.Error;
+      Changed?.Invoke();
     }
 
     return result;
@@ -195,6 +247,33 @@ public sealed class SubscriptionStateService : IDisposable
     if (result.IsSuccess)
     {
       Apply(result.Value);
+      return result;
+    }
+
+    if (!IsLoaded)
+    {
+      if (result.Error.Code == "subscriptions.offline")
+      {
+        IsOffline = true;
+        IsLoaded = true;
+        LastError = result.Error;
+        Changed?.Invoke();
+      }
+      else if (result.Error.ErrorType == ErrorType.Unauthorized)
+      {
+        ResetState(loaded: true);
+      }
+      else
+      {
+        var fallback = await RefreshAsync(ct);
+        if (fallback.IsFailure && !IsLoaded)
+        {
+          IsOffline = false;
+          IsLoaded = true;
+          LastError = result.Error;
+          Changed?.Invoke();
+        }
+      }
     }
 
     return result;
@@ -209,11 +288,13 @@ public sealed class SubscriptionStateService : IDisposable
     HasActiveAccess = false;
     IsLoaded = true;
     IsOffline = false;
+    LastError = null;
     Changed?.Invoke();
   }
 
   private void OnAccountSessionChanged()
   {
+    _inFlightRefresh = null;
     if (!_accountSession.IsAuthenticated)
     {
       ResetState(loaded: true);
@@ -222,6 +303,7 @@ public sealed class SubscriptionStateService : IDisposable
     {
       IsLoaded = false;
       IsOffline = false;
+      LastError = null;
       Changed?.Invoke();
     }
   }
@@ -235,6 +317,7 @@ public sealed class SubscriptionStateService : IDisposable
     CurrentPeriodEndUtc = dto.CurrentPeriodEndUtc;
     IsOffline = false;
     IsLoaded = true;
+    LastError = null;
     Changed?.Invoke();
   }
 
@@ -247,6 +330,7 @@ public sealed class SubscriptionStateService : IDisposable
     CurrentPeriodEndUtc = null;
     IsOffline = false;
     IsLoaded = loaded;
+    LastError = null;
     Changed?.Invoke();
   }
 

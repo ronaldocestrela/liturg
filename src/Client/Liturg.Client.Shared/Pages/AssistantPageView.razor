@@ -23,6 +23,7 @@
 
 @code {
   private readonly CancellationTokenSource _lifetimeCts = new();
+  private bool _isInitializing;
   private bool _isProcessingSubscription;
   private string? _errorMessage;
   private string? _noticeMessage;
@@ -30,7 +31,7 @@
   /// <inheritdoc />
   protected override async Task OnInitializedAsync()
   {
-    AccountSession.Changed += OnStateChanged;
+    AccountSession.Changed += OnAccountSessionChanged;
     SubscriptionState.Changed += OnStateChanged;
     ChatService.Changed += OnStateChanged;
 
@@ -39,63 +40,82 @@
 
   private async Task InitializeAssistantStateAsync()
   {
-    _errorMessage = null;
-    _noticeMessage = null;
-
-    if (!AccountSession.IsAuthenticated)
+    if (_isInitializing || _lifetimeCts.IsCancellationRequested)
     {
-      ChatService.Reset();
       return;
     }
 
-    // Caso o usuário tenha retornado do checkout Web (Stripe) com session_id na URL,
-    // valida o recibo sincronamente no backend (ADR-0034) para liberar o acesso na hora.
-    var checkoutSessionId = TryExtractQueryParam(Navigation.Uri, "session_id");
-    var checkoutStatus = TryExtractQueryParam(Navigation.Uri, "checkout");
-    if (!string.IsNullOrWhiteSpace(checkoutSessionId))
+    _isInitializing = true;
+    try
     {
-      _isProcessingSubscription = true;
-      StateHasChanged();
+      _errorMessage = null;
+      _noticeMessage = null;
 
-      var verifyResult = await SubscriptionState.VerifyReceiptAndRefreshAsync(
-        "stripe",
-        checkoutSessionId,
-        productId: null,
-        _lifetimeCts.Token);
-
-      _isProcessingSubscription = false;
-      if (verifyResult.IsSuccess && verifyResult.Value.HasActiveAccess)
+      await AccountSession.InitializeAsync();
+      if (_lifetimeCts.IsCancellationRequested)
       {
-        _noticeMessage = "Assinatura confirmada! Seu acesso ao Assistente já está ativo.";
-      }
-      else if (verifyResult.IsFailure)
-      {
-        _errorMessage = verifyResult.Error.Message;
+        return;
       }
 
-      Navigation.NavigateTo("/assistente", replace: true);
+      if (!AccountSession.IsAuthenticated)
+      {
+        ChatService.Reset();
+        return;
+      }
+
+      // Caso o usuário tenha retornado do checkout Web (Stripe) com session_id na URL,
+      // valida o recibo sincronamente no backend (ADR-0034) para liberar o acesso na hora.
+      var checkoutSessionId = TryExtractQueryParam(Navigation.Uri, "session_id");
+      var checkoutStatus = TryExtractQueryParam(Navigation.Uri, "checkout");
+      if (!string.IsNullOrWhiteSpace(checkoutSessionId))
+      {
+        _isProcessingSubscription = true;
+        StateHasChanged();
+
+        var verifyResult = await SubscriptionState.VerifyReceiptAndRefreshAsync(
+          "stripe",
+          checkoutSessionId,
+          productId: null,
+          _lifetimeCts.Token);
+
+        _isProcessingSubscription = false;
+        if (verifyResult.IsSuccess && verifyResult.Value.HasActiveAccess)
+        {
+          _noticeMessage = "Assinatura confirmada! Seu acesso ao Assistente já está ativo.";
+        }
+        else if (verifyResult.IsFailure)
+        {
+          _errorMessage = verifyResult.Error.Message;
+        }
+
+        Navigation.NavigateTo("/assistente", replace: true);
+      }
+      else
+      {
+        if (string.Equals(checkoutStatus, "cancelado", StringComparison.OrdinalIgnoreCase))
+        {
+          _noticeMessage = "A contratação foi cancelada. Você pode retomar quando desejar.";
+        }
+
+        var refreshResult = await SubscriptionState.RefreshAsync(_lifetimeCts.Token);
+        if (refreshResult.IsFailure && !SubscriptionState.IsOffline)
+        {
+          _errorMessage = refreshResult.Error.Message;
+        }
+      }
+
+      if (SubscriptionState.HasActiveAccess)
+      {
+        var loadResult = await ChatService.LoadSessionsAsync(_lifetimeCts.Token);
+        if (loadResult.IsFailure && !ChatService.IsOffline)
+        {
+          _errorMessage = loadResult.Error.Message;
+        }
+      }
     }
-    else
+    finally
     {
-      if (string.Equals(checkoutStatus, "cancelado", StringComparison.OrdinalIgnoreCase))
-      {
-        _noticeMessage = "A contratação foi cancelada. Você pode retomar quando desejar.";
-      }
-
-      var refreshResult = await SubscriptionState.RefreshAsync(_lifetimeCts.Token);
-      if (refreshResult.IsFailure && !SubscriptionState.IsOffline)
-      {
-        _errorMessage = refreshResult.Error.Message;
-      }
-    }
-
-    if (SubscriptionState.HasActiveAccess)
-    {
-      var loadResult = await ChatService.LoadSessionsAsync(_lifetimeCts.Token);
-      if (loadResult.IsFailure && !ChatService.IsOffline)
-      {
-        _errorMessage = loadResult.Error.Message;
-      }
+      _isInitializing = false;
     }
   }
 
@@ -114,6 +134,10 @@
     else if (!SubscriptionState.IsLoaded)
     {
       accessState = AssistantAccessState.Loading;
+    }
+    else if (SubscriptionState.LastError is not null && !SubscriptionState.HasActiveAccess)
+    {
+      accessState = AssistantAccessState.Error;
     }
     else if (!SubscriptionState.HasActiveAccess)
     {
@@ -170,7 +194,7 @@
       Messages = messages,
       IsLoadingSession = ChatService.IsLoading,
       IsStreaming = ChatService.IsStreaming,
-      ErrorMessage = _errorMessage,
+      ErrorMessage = _errorMessage ?? SubscriptionState.LastError?.Message,
       NoticeMessage = _noticeMessage
     };
   }
@@ -301,6 +325,28 @@
     StateHasChanged();
   }
 
+  private void OnAccountSessionChanged() => InvokeAsync(async () =>
+  {
+    if (_lifetimeCts.IsCancellationRequested)
+    {
+      return;
+    }
+
+    if (!AccountSession.IsAuthenticated)
+    {
+      ChatService.Reset();
+      StateHasChanged();
+      return;
+    }
+
+    if (!SubscriptionState.IsLoaded)
+    {
+      await InitializeAssistantStateAsync();
+    }
+
+    StateHasChanged();
+  });
+
   private void OnStateChanged() => InvokeAsync(StateHasChanged);
 
   private static string FormatRelativeTimestamp(DateTimeOffset utc)
@@ -342,7 +388,7 @@
   /// <inheritdoc />
   public void Dispose()
   {
-    AccountSession.Changed -= OnStateChanged;
+    AccountSession.Changed -= OnAccountSessionChanged;
     SubscriptionState.Changed -= OnStateChanged;
     ChatService.Changed -= OnStateChanged;
     ChatService.CancelStreaming();

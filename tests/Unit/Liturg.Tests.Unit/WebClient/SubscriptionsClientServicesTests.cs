@@ -113,6 +113,101 @@ public sealed class SubscriptionsClientServicesTests
     Assert.True(state.IsLoaded);
   }
 
+  [Fact]
+  public async Task GetCurrentAsync_com_json_invalido_retorna_erro_previsivel_sem_excecao()
+  {
+    using var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+    {
+      Content = new StringContent("<html><body>Fallback</body></html>", Encoding.UTF8, "text/html")
+    }));
+
+    var client = CreateSubscriptionsClient(handler, accessToken: "jwt-token-123");
+    var result = await client.GetCurrentAsync(CancellationToken.None);
+
+    Assert.True(result.IsFailure);
+    Assert.Equal("subscriptions.invalid_response", result.Error.Code);
+    Assert.Equal(ErrorType.ExternalFailure, result.Error.ErrorType);
+  }
+
+  [Fact]
+  public async Task RefreshAsync_em_erro_500_marca_IsLoaded_e_registra_LastError_sem_travar_loading()
+  {
+    using var handler = new StubHttpMessageHandler((_, _) =>
+      Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError)));
+
+    var (state, _) = CreateStateService(handler, new StubPurchaseClient(true), authenticated: true);
+    var result = await state.RefreshAsync(CancellationToken.None);
+
+    Assert.True(result.IsFailure);
+    Assert.True(state.IsLoaded);
+    Assert.False(state.IsOffline);
+    Assert.False(state.HasActiveAccess);
+    Assert.NotNull(state.LastError);
+    Assert.Equal("subscriptions.unavailable", state.LastError.Value.Code);
+  }
+
+  [Fact]
+  public async Task RefreshAsync_concorrente_dispara_apenas_uma_requisicao_http()
+  {
+    var requestCount = 0;
+    var requestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var allowResponse = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    using var handler = new StubHttpMessageHandler(async (_, _) =>
+    {
+      Interlocked.Increment(ref requestCount);
+      requestStarted.TrySetResult();
+      await allowResponse.Task;
+      return new HttpResponseMessage(HttpStatusCode.OK)
+      {
+        Content = new StringContent(
+          """{"hasActiveAccess":true,"status":"Active","provider":"Stripe","planCode":"mensal"}""",
+          Encoding.UTF8,
+          "application/json")
+      };
+    });
+
+    var (state, _) = CreateStateService(handler, new StubPurchaseClient(true), authenticated: true);
+    var first = state.RefreshAsync(CancellationToken.None);
+    await requestStarted.Task;
+    var second = state.RefreshAsync(CancellationToken.None);
+
+    allowResponse.SetResult();
+    var results = await Task.WhenAll(first, second);
+
+    Assert.Equal(1, requestCount);
+    Assert.All(results, r => Assert.True(r.IsSuccess));
+    Assert.True(state.IsLoaded);
+    Assert.True(state.HasActiveAccess);
+  }
+
+  [Fact]
+  public async Task VerifyReceiptAndRefreshAsync_em_falha_nao_deixa_IsLoaded_falso()
+  {
+    using var handler = new StubHttpMessageHandler((req, _) =>
+    {
+      if (req.RequestUri?.AbsolutePath == "/assinaturas/recibos/verificar")
+      {
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest));
+      }
+
+      return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+      {
+        Content = new StringContent(
+          """{"hasActiveAccess":false,"status":null,"provider":null,"planCode":null}""",
+          Encoding.UTF8,
+          "application/json")
+      });
+    });
+
+    var (state, _) = CreateStateService(handler, new StubPurchaseClient(true), authenticated: true);
+    var result = await state.VerifyReceiptAndRefreshAsync("stripe", "cs_invalid", null, CancellationToken.None);
+
+    Assert.True(result.IsFailure);
+    Assert.True(state.IsLoaded);
+    Assert.False(state.HasActiveAccess);
+  }
+
   private static SubscriptionsApiClient CreateSubscriptionsClient(HttpMessageHandler handler, string? accessToken)
   {
     var config = new ConfigurationBuilder()

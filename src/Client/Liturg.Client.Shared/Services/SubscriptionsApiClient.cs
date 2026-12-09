@@ -117,7 +117,7 @@ public sealed class SubscriptionsApiClient
         "Operação cancelada.",
         ErrorType.Validation));
     }
-    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+    catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
     {
       return Result.Failure<CurrentSubscriptionJson>(new Error(
         "subscriptions.offline",
@@ -129,7 +129,26 @@ public sealed class SubscriptionsApiClient
     {
       if (response.IsSuccessStatusCode)
       {
-        var payload = await response.Content.ReadFromJsonAsync<CurrentSubscriptionJson>(JsonOptions, ct);
+        CurrentSubscriptionJson? payload;
+        try
+        {
+          payload = await response.Content.ReadFromJsonAsync<CurrentSubscriptionJson>(JsonOptions, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+          return Result.Failure<CurrentSubscriptionJson>(new Error(
+            "subscriptions.cancelled",
+            "Operação cancelada.",
+            ErrorType.Validation));
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+          return Result.Failure<CurrentSubscriptionJson>(new Error(
+            "subscriptions.invalid_response",
+            "Resposta inesperada do servidor ao consultar assinatura.",
+            ErrorType.ExternalFailure));
+        }
+
         return payload is not null
           ? Result.Success(payload)
           : Result.Failure<CurrentSubscriptionJson>(new Error(

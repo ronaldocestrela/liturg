@@ -18,6 +18,7 @@ public sealed class AccountSessionService : IDisposable
   private readonly IExternalAuthProviderClient _externalAuth;
   private readonly AccountSessionRefresher? _refresher;
   private IReadOnlyList<ExternalProviderOptionJson>? _cachedProviders;
+  private Task? _initializeTask;
 
   /// <summary>
   /// Inicializa o serviço de sessão de conta.
@@ -61,18 +62,38 @@ public sealed class AccountSessionService : IDisposable
   public string? DisplayName => _store.DisplayName;
 
   /// <summary>
-  /// Restaura sessão salva localmente e atualiza para os dados mais recentes da conta quando autenticado.
+  /// Indica se a inicialização local da sessão já foi concluída.
   /// </summary>
-  public async Task InitializeAsync()
-  {
-    await _store.LoadAsync();
-    if (_store.IsAuthenticated)
-    {
-      // Em modo offline ou falha de rede, mantém a sessão e os dados locais sem interromper a UI.
-      await _sync.SyncLatestOnSessionAsync(CancellationToken.None);
-    }
+  public bool IsInitialized { get; private set; }
 
-    Changed?.Invoke();
+  /// <summary>
+  /// Restaura sessão salva localmente e atualiza para os dados mais recentes da conta quando autenticado.
+  /// Chamadas concorrentes ou subsequentes compartilham a mesma operação de inicialização.
+  /// </summary>
+  public Task InitializeAsync()
+  {
+    return _initializeTask ??= InitializeCoreAsync();
+  }
+
+  private async Task InitializeCoreAsync()
+  {
+    try
+    {
+      await _store.LoadAsync();
+      if (_store.IsAuthenticated)
+      {
+        // Em modo offline ou falha de rede, mantém a sessão e os dados locais sem interromper a UI.
+        await _sync.SyncLatestOnSessionAsync(CancellationToken.None);
+      }
+
+      IsInitialized = true;
+      Changed?.Invoke();
+    }
+    catch
+    {
+      _initializeTask = null;
+      throw;
+    }
   }
 
   /// <summary>

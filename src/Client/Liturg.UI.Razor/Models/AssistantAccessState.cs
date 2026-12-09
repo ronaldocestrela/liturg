@@ -28,5 +28,10 @@ public enum AssistantAccessState
   /// <summary>
   /// Dispositivo sem conectividade com o servidor; Assistente indisponível offline.
   /// </summary>
-  Offline
+  Offline,
+
+  /// <summary>
+  /// Falha temporária ao verificar o status de assinatura no servidor; permite nova tentativa.
+  /// </summary>
+  Error
 }

@@ -121,6 +121,29 @@ public sealed class AccountSessionServiceTests
   }
 
   /// <summary>
+  /// Chamadas concorrentes e repetidas a InitializeAsync compartilham a mesma inicialização.
+  /// </summary>
+  [Fact]
+  public async Task InitializeAsync_coalesces_concurrent_and_repeated_calls()
+  {
+    var loadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var allowLoadToFinish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var store = new CountingAsyncSessionStore(loadStarted, allowLoadToFinish);
+    var service = CreateService(store, _ => new HttpResponseMessage(HttpStatusCode.OK));
+
+    var first = service.InitializeAsync();
+    await loadStarted.Task;
+    var second = service.InitializeAsync();
+
+    allowLoadToFinish.SetResult();
+    await Task.WhenAll(first, second);
+    await service.InitializeAsync();
+
+    Assert.Equal(1, store.LoadCount);
+    Assert.True(service.IsInitialized);
+  }
+
+  /// <summary>
   /// Logout limpa a sessão local e notifica ouvintes.
   /// </summary>
   [Fact]
@@ -453,6 +476,32 @@ public sealed class AccountSessionServiceTests
   {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
       Task.FromResult(handler(request));
+  }
+
+  private sealed class CountingAsyncSessionStore(
+    TaskCompletionSource loadStarted,
+    TaskCompletionSource allowFinish) : IAccountSessionStore
+  {
+    public int LoadCount { get; private set; }
+    public string? AccessToken => null;
+    public string? RefreshToken => null;
+    public string? Email => null;
+    public string? DisplayName => null;
+    public bool IsAuthenticated => false;
+
+    public async Task LoadAsync()
+    {
+      LoadCount++;
+      loadStarted.TrySetResult();
+      await allowFinish.Task;
+    }
+
+    public Task SaveSessionAsync(string accessToken, string refreshToken, string email, string displayName) =>
+      Task.CompletedTask;
+
+    public Task ClearAsync() => Task.CompletedTask;
+
+    public Task UpdateAccessAsync(string accessToken, string refreshToken) => Task.CompletedTask;
   }
 
   private sealed class InMemoryAccountSessionStore : IAccountSessionStore

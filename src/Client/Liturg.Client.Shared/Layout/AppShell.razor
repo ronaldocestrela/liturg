@@ -87,13 +87,14 @@
   /// <inheritdoc />
   protected override async Task OnInitializedAsync()
   {
-    await Preferences.LoadAsync();
-    await AccountSession.InitializeAsync();
     SettingsPanel.Changed += OnSettingsChanged;
     AchievementCelebration.Changed += OnAchievementCelebrationChanged;
     AccountSession.Changed += OnAccountSessionChanged;
     SubscriptionState.Changed += OnSubscriptionStateChanged;
     Navigation.LocationChanged += OnLocationChanged;
+
+    await Preferences.LoadAsync();
+    await AccountSession.InitializeAsync();
   }
 
   /// <inheritdoc />

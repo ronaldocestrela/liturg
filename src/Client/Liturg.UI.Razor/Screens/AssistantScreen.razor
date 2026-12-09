@@ -67,6 +67,26 @@
                 <p>Verificando acesso da sua conta...</p>
             </div>
         }
+        else if (Model.AccessState == AssistantAccessState.Error)
+        {
+            <div class="assistant-offline-banner" data-assistant-error="true" role="alert">
+                <p class="assistant-offline-text">
+                    @(string.IsNullOrWhiteSpace(Model.ErrorMessage)
+                        ? "Não foi possível verificar o acesso da sua conta no momento."
+                        : Model.ErrorMessage)
+                </p>
+                @if (OnRetryConnection.HasDelegate)
+                {
+                    <button type="button"
+                            class="assistant-btn assistant-btn-secondary"
+                            data-assistant-retry="true"
+                            @onclick="OnRetryConnection">
+                        <LiturgIcon Name="LiturgIconKind.Refresh" Size="18" />
+                        <span>Tentar novamente</span>
+                    </button>
+                }
+            </div>
+        }
         else if (Model.AccessState is AssistantAccessState.Unauthenticated or AssistantAccessState.Paywall)
         {
             <AssistantPaywall IsUnauthenticated="@(Model.AccessState == AssistantAccessState.Unauthenticated)"
