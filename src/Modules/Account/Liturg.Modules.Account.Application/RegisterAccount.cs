@@ -9,8 +9,10 @@ namespace Liturg.Modules.Account.Application;
 public sealed class RegisterAccount(
   IAccountRepository repository,
   IPasswordHasher passwordHasher,
-  ITokenIssuer tokenIssuer)
+  ITokenIssuer tokenIssuer,
+  TimeProvider? timeProvider = null)
 {
+  private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
   /// <summary>
   /// Cria conta e devolve tokens.
   /// </summary>
@@ -58,7 +60,7 @@ public sealed class RegisterAccount(
   private async Task StoreRefreshAsync(Guid userId, string refreshToken, CancellationToken cancellationToken)
   {
     var hash = tokenIssuer.HashRefreshToken(refreshToken);
-    var expires = DateTimeOffset.UtcNow.AddDays(30);
+    var expires = _timeProvider.GetUtcNow().AddDays(30);
     await repository.StoreRefreshTokenAsync(userId, hash, expires, cancellationToken);
   }
 }

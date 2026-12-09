@@ -64,6 +64,11 @@ public static class AssistantInfrastructureServiceCollectionExtensions
     services.AddScoped<IKnowledgeChunkRepository, SqlKnowledgeChunkRepository>();
     services.AddScoped<IKnowledgeSearchRepository, SqlKnowledgeSearchRepository>();
     services.AddScoped<IChatSessionRepository, SqlChatSessionRepository>();
+    services.AddScoped<ILlmUsageEventRepository, SqlLlmUsageEventRepository>();
+    services.AddScoped<ILlmUsageAnalyticsRepository, SqlLlmUsageAnalyticsRepository>();
+    services.AddScoped<IAssistantQuotaOverrideRepository, SqlAssistantQuotaOverrideRepository>();
+    services.AddScoped<IAssistantQuotaOverrideService, AssistantQuotaOverrideService>();
+    services.AddScoped<IAssistantUsageAnalyticsService, AssistantUsageAnalyticsService>();
 
     services.AddScoped<ValidateKnowledgeCorpusQuery>();
     services.AddScoped<IngestKnowledgeCorpusCommand>();

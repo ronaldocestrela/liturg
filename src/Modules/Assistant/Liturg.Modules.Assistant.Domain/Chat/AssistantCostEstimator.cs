@@ -53,6 +53,37 @@ public static class AssistantCostEstimator
   }
 
   /// <summary>
+  /// Calcula o custo estimado em dólares americanos (USD) incluindo tokens de entrada, saída e embeddings (ADR-0043).
+  /// </summary>
+  /// <param name="inputTokens">Quantidade de tokens de entrada (prompt + contexto recuperado).</param>
+  /// <param name="outputTokens">Quantidade de tokens de saída gerados pelo modelo.</param>
+  /// <param name="embeddingTokens">Quantidade de tokens consumidos na vetorização da consulta.</param>
+  /// <param name="inputCostPerMillionUsd">Tarifa em USD por 1 milhão de tokens de entrada.</param>
+  /// <param name="outputCostPerMillionUsd">Tarifa em USD por 1 milhão de tokens de saída.</param>
+  /// <param name="embeddingCostPerMillionUsd">Tarifa em USD por 1 milhão de tokens de embedding.</param>
+  /// <returns>Custo estimado total em USD arredondado em até 6 casas decimais.</returns>
+  public static decimal EstimateUsd(
+    int inputTokens,
+    int outputTokens,
+    int embeddingTokens,
+    decimal inputCostPerMillionUsd,
+    decimal outputCostPerMillionUsd,
+    decimal embeddingCostPerMillionUsd)
+  {
+    var safeInputTokens = Math.Max(0, inputTokens);
+    var safeOutputTokens = Math.Max(0, outputTokens);
+    var safeEmbeddingTokens = Math.Max(0, embeddingTokens);
+    var safeInputRate = Math.Max(0m, inputCostPerMillionUsd);
+    var safeOutputRate = Math.Max(0m, outputCostPerMillionUsd);
+    var safeEmbeddingRate = Math.Max(0m, embeddingCostPerMillionUsd);
+
+    var inputCost = (safeInputTokens / OneMillion) * safeInputRate;
+    var outputCost = (safeOutputTokens / OneMillion) * safeOutputRate;
+    var embeddingCost = (safeEmbeddingTokens / OneMillion) * safeEmbeddingRate;
+    return Math.Round(inputCost + outputCost + embeddingCost, 6, MidpointRounding.AwayFromZero);
+  }
+
+  /// <summary>
   /// Avalia se o consumo após a requisição atingiu algum limiar de anomalia para emissão de alerta operacional.
   /// </summary>
   /// <param name="dailyMessagesAfterRequest">Total de mensagens do usuário no dia UTC atual após a requisição.</param>

@@ -33,7 +33,7 @@ public sealed class VerifyAndSyncStoreReceiptCommand(
       return Result.Failure<CurrentSubscriptionDto>(SubscriptionErrors.InvalidUserId);
     }
 
-    if (!Enum.IsDefined(provider))
+    if (!Enum.IsDefined(provider) || provider == SubscriptionProvider.Manual)
     {
       return Result.Failure<CurrentSubscriptionDto>(SubscriptionErrors.InvalidProvider);
     }

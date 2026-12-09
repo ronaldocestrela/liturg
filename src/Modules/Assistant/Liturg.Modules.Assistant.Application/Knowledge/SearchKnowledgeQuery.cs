@@ -11,10 +11,12 @@ namespace Liturg.Modules.Assistant.Application.Knowledge;
 /// <param name="Query">Pergunta original submetida à busca.</param>
 /// <param name="ParsedReferences">Referências explícitas do CIC e da Bíblia identificadas na Camada 1.</param>
 /// <param name="Hits">Trechos recuperados ordenados de forma determinística (exatos primeiro, depois vetoriais acima do limiar).</param>
+/// <param name="EmbeddingTokensUsed">Quantidade de tokens consumidos na geração do vetor de consulta (0 quando apenas Camada 1 respondeu).</param>
 public sealed record KnowledgeSearchResponse(
   string Query,
   ParsedCanonicalReferences ParsedReferences,
-  IReadOnlyList<KnowledgeSearchHit> Hits)
+  IReadOnlyList<KnowledgeSearchHit> Hits,
+  int EmbeddingTokensUsed = 0)
 {
   /// <summary>
   /// Indica se ao menos um trecho confiável foi recuperado (quando <c>false</c>, o assistente deve abster-se no modo fail-closed).
@@ -102,6 +104,7 @@ public sealed class SearchKnowledgeQuery(
     }
 
     // Camada 2: Busca semântica vetorial quando ainda há espaço no Top-K ou não houve lookup suficiente.
+    var embeddingTokensUsed = 0;
     if (merged.Count < effectiveTopK)
     {
       if (string.IsNullOrWhiteSpace(options.EmbeddingModel))
@@ -128,6 +131,11 @@ public sealed class SearchKnowledgeQuery(
         {
           return Result.Failure<KnowledgeSearchResponse>(KnowledgeErrors.EmbeddingProviderUnavailable);
         }
+
+        var reportedEmbeddingTokens = generated.Usage?.InputTokenCount ?? generated.Usage?.TotalTokenCount;
+        embeddingTokensUsed = reportedEmbeddingTokens is > 0
+          ? (int)Math.Clamp(reportedEmbeddingTokens.Value, 0, int.MaxValue)
+          : Math.Max(1, (int)Math.Ceiling(trimmedQuery.Length / 4.0));
 
         queryVector = generated[0].Vector;
       }
@@ -181,6 +189,7 @@ public sealed class SearchKnowledgeQuery(
       }
     }
 
-    return Result.Success(new KnowledgeSearchResponse(trimmedQuery, parsed, merged.Take(effectiveTopK).ToArray()));
+    return Result.Success(
+      new KnowledgeSearchResponse(trimmedQuery, parsed, merged.Take(effectiveTopK).ToArray(), embeddingTokensUsed));
   }
 }

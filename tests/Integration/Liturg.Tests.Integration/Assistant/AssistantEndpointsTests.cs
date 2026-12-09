@@ -4,11 +4,14 @@ using System.Net.Http.Json;
 using System.Net.ServerSentEvents;
 using System.Text.Json;
 using Liturg.Modules.Assistant.Api;
+using Liturg.Modules.Assistant.Domain.Chat;
 using Liturg.Modules.Assistant.Domain.Knowledge;
+using Liturg.Modules.Assistant.Infrastructure.Persistence;
 using Liturg.Modules.Subscriptions.Api;
 using Liturg.Modules.Subscriptions.Domain;
 using Liturg.SharedKernel;
 using Liturg.Tests.Integration.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Liturg.Tests.Integration.Assistant;
@@ -247,6 +250,53 @@ public sealed class AssistantEndpointsTests : IDisposable
 
     using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
     Assert.Equal("assistant.chat.prompt_injection_detected", problem.RootElement.GetProperty("code").GetString());
+  }
+
+  /// <summary>
+  /// Garante que DELETE /api/v1/assistant/sessions/{id} remove a sessão mas preserva assistant.LlmUsageEvents (ADR-0043).
+  /// </summary>
+  [Fact]
+  public async Task Deleting_session_via_http_preserves_llm_usage_events_in_sql_server()
+  {
+    await SeedCatechismChunkAsync(_factory.Services, 1324, "A Eucaristia é fonte e cume de toda a vida cristã.");
+    await RegisterActiveSubscriberAsync(_client, _factory);
+
+    var created = await _client.PostAsJsonAsync(
+      "/api/v1/assistant/sessions",
+      new CreateChatSessionRequest("Sessão para Exclusão"));
+    Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+    var session = await created.Content.ReadFromJsonAsync<ChatSessionSummaryResponse>();
+    Assert.NotNull(session);
+
+    using var streamRequest = new HttpRequestMessage(
+      HttpMethod.Post,
+      $"/api/v1/assistant/sessions/{session!.Id}/messages/stream")
+    {
+      Content = JsonContent.Create(new SendMessageRequest("O que o CIC 1324 ensina sobre a Eucaristia?"))
+    };
+
+    using var streamResponse = await _client.SendAsync(streamRequest, HttpCompletionOption.ResponseHeadersRead);
+    Assert.Equal(HttpStatusCode.OK, streamResponse.StatusCode);
+    await using (var bodyStream = await streamResponse.Content.ReadAsStreamAsync())
+    {
+      await foreach (var _ in SseParser.Create(bodyStream).EnumerateAsync())
+      {
+      }
+    }
+
+    var deleteResponse = await _client.DeleteAsync($"/api/v1/assistant/sessions/{session.Id}");
+    Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
+
+    await using var scope = _factory.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<AssistantDbContext>();
+
+    var remainingMessages = await db.ChatMessages.CountAsync(m => m.SessionId == session.Id);
+    Assert.Equal(0, remainingMessages);
+
+    var ledgerEvent = await db.LlmUsageEvents.FirstOrDefaultAsync(e => e.SessionId == session.Id);
+    Assert.NotNull(ledgerEvent);
+    Assert.Equal(LlmUsageOutcomes.Completed, ledgerEvent!.Outcome);
+    Assert.True(ledgerEvent.TotalTokens > 0);
   }
 
   private static async Task SeedCatechismChunkAsync(IServiceProvider services, int paragraphNumber, string text)

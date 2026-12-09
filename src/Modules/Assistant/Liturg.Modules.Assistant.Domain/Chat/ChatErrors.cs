@@ -110,4 +110,28 @@ public static class ChatErrors
     "assistant.chat.persistence_failure",
     "Não foi possível acessar o histórico de conversas no momento.",
     ErrorType.ExternalFailure);
+
+  /// <summary>
+  /// Metadados inválidos ao registrar um evento no ledger de consumo de LLM (ADR-0043).
+  /// </summary>
+  public static readonly Error InvalidUsageEvent = new(
+    "assistant.usage.invalid_event",
+    "Os dados do evento de consumo de IA são inválidos.",
+    ErrorType.Validation);
+
+  /// <summary>
+  /// Parâmetros inválidos para sobrescrita temporária de cota de LLM (ADR-0044).
+  /// </summary>
+  public static readonly Error InvalidQuotaOverride = new(
+    "assistant.quota.invalid_override",
+    "Os limites ou a data de expiração do override de cota de LLM são inválidos.",
+    ErrorType.Validation);
+
+  /// <summary>
+  /// Parâmetros de período, granularidade, limite ou paginação inválidos nas consultas analíticas de LLM (ADR-0045).
+  /// </summary>
+  public static readonly Error InvalidAnalyticsFilter = new(
+    "assistant.analytics.invalid_filter",
+    "Os parâmetros de período, granularidade, limite ou filtro analítico informados são inválidos.",
+    ErrorType.Validation);
 }

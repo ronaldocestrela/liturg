@@ -40,7 +40,13 @@ namespace Liturg.Modules.Subscriptions.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("ProcessedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Provider", "ExternalEventId");
+
+                    b.HasIndex("UserId", "ProcessedAtUtc")
+                        .HasDatabaseName("IX_ProcessedWebhookEvents_UserId_ProcessedAtUtc");
 
                     b.ToTable("ProcessedWebhookEvents", "subscriptions");
                 });

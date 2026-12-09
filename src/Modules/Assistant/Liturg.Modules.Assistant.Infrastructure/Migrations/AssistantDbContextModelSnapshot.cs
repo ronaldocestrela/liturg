@@ -206,6 +206,122 @@ namespace Liturg.Modules.Assistant.Infrastructure.Migrations
                     b.ToTable("KnowledgeChunks", "assistant");
                 });
 
+            modelBuilder.Entity("Liturg.Modules.Assistant.Infrastructure.Persistence.LlmQuotaOverrideEntity", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("DailyMessageQuota")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ExpiresAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long?>("MonthlyTokenQuota")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("IX_LlmQuotaOverrides_ExpiresAtUtc");
+
+                    b.ToTable("LlmQuotaOverrides", "assistant");
+                });
+
+            modelBuilder.Entity("Liturg.Modules.Assistant.Infrastructure.Persistence.LlmUsageEventEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AnomalyFlags")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("ChatModel")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("EmbeddingModel")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int>("EmbeddingTokens")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<decimal>("EstimatedCostUsd")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<int>("HitsCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("InputTokens")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int>("OutputTokens")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Provider")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<double>("RetrievalMs")
+                        .HasColumnType("float");
+
+                    b.Property<Guid?>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<double>("TotalMs")
+                        .HasColumnType("float");
+
+                    b.Property<int>("TotalTokens")
+                        .HasColumnType("int");
+
+                    b.Property<double?>("TtftMs")
+                        .HasColumnType("float");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OccurredAtUtc")
+                        .HasDatabaseName("IX_LlmUsageEvents_OccurredAtUtc");
+
+                    b.HasIndex("Outcome", "OccurredAtUtc")
+                        .HasDatabaseName("IX_LlmUsageEvents_Outcome_OccurredAtUtc");
+
+                    b.HasIndex("UserId", "OccurredAtUtc")
+                        .HasDatabaseName("IX_LlmUsageEvents_UserId_OccurredAtUtc");
+
+                    b.ToTable("LlmUsageEvents", "assistant");
+                });
+
             modelBuilder.Entity("Liturg.Modules.Assistant.Infrastructure.Persistence.ChatMessageEntity", b =>
                 {
                     b.HasOne("Liturg.Modules.Assistant.Infrastructure.Persistence.ChatSessionEntity", "Session")

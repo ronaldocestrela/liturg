@@ -192,18 +192,24 @@ public sealed class SqlChatSessionRepository(AssistantDbContext dbContext) : ICh
   {
     try
     {
-      var assistantRole = ChatMessageRole.Assistant.ToCanonicalCode();
+      // ADR-0043: cotas são apuradas exclusivamente sobre o ledger imutável assistant.LlmUsageEvents,
+      // evitando reset de cota quando o usuário exclui sessões conversacionais.
+      var quotaOutcomes = LlmUsageOutcomes.QuotaCountedOutcomes;
 
-      var dailyCount = await dbContext.ChatMessages
+      var dailyCount = await dbContext.LlmUsageEvents
         .AsNoTracking()
         .CountAsync(
-          m => m.UserId == userId && m.Role == assistantRole && m.CreatedAtUtc >= dayStartUtc,
+          e => e.UserId == userId
+               && quotaOutcomes.Contains(e.Outcome)
+               && e.OccurredAtUtc >= dayStartUtc,
           cancellationToken);
 
-      var monthlyTokens = await dbContext.ChatMessages
+      var monthlyTokens = await dbContext.LlmUsageEvents
         .AsNoTracking()
-        .Where(m => m.UserId == userId && m.Role == assistantRole && m.CreatedAtUtc >= monthStartUtc)
-        .SumAsync(m => (long?)m.TokensUsed, cancellationToken) ?? 0L;
+        .Where(e => e.UserId == userId
+                    && quotaOutcomes.Contains(e.Outcome)
+                    && e.OccurredAtUtc >= monthStartUtc)
+        .SumAsync(e => (long?)e.TotalTokens, cancellationToken) ?? 0L;
 
       return Result.Success(new AssistantUsageSummary(dailyCount, monthlyTokens));
     }

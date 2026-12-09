@@ -50,6 +50,7 @@ public interface ISubscriptionRepository
   /// <param name="processedAtUtc">Instante em UTC do processamento.</param>
   /// <param name="applyMutation">Função executada apenas quando o evento ainda não foi processado, retornando a assinatura a persistir (ou <c>null</c> se não houver alteração).</param>
   /// <param name="cancellationToken">Token de cancelamento.</param>
+  /// <param name="userId">Identificador opcional da conta LITURG associada ao webhook (ADR-0044).</param>
   /// <returns>Um <see cref="Result{T}"/> indicando se o evento foi processado ou ignorado por duplicidade.</returns>
   Task<Result<WebhookApplyStatus>> ApplyWebhookUpdateAsync(
     SubscriptionProvider provider,
@@ -57,8 +58,53 @@ public interface ISubscriptionRepository
     string eventType,
     DateTimeOffset processedAtUtc,
     Func<CancellationToken, Task<Result<Subscription?>>> applyMutation,
+    CancellationToken cancellationToken = default,
+    Guid? userId = null);
+
+  /// <summary>
+  /// Obtém em lote a assinatura mais recente de cada usuário informado.
+  /// </summary>
+  Task<IReadOnlyDictionary<Guid, Subscription>> GetLatestByUserIdsAsync(
+    IReadOnlyCollection<Guid> userIds,
+    CancellationToken cancellationToken = default);
+
+  /// <summary>
+  /// Lista os identificadores de usuários cuja assinatura mais recente corresponde aos filtros informados.
+  /// </summary>
+  Task<IReadOnlyList<Guid>> FindUserIdsByLatestFilterAsync(
+    SubscriptionStatus? status,
+    SubscriptionProvider? provider,
+    CancellationToken cancellationToken = default);
+
+  /// <summary>
+  /// Lista todos os identificadores de usuários que possuem ao menos um registro de assinatura.
+  /// </summary>
+  Task<IReadOnlyList<Guid>> ListAllUserIdsWithSubscriptionAsync(
+    CancellationToken cancellationToken = default);
+
+  /// <summary>
+  /// Lista os eventos de webhook processados recentemente para um usuário específico.
+  /// </summary>
+  Task<IReadOnlyList<ProcessedWebhookRecord>> ListRecentWebhooksByUserIdAsync(
+    Guid userId,
+    int limit,
     CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Projeção de domínio de um evento de webhook já processado para exibição administrativa (ADR-0044).
+/// </summary>
+/// <param name="Provider">Provedor de origem do webhook.</param>
+/// <param name="ExternalEventId">Identificador único do evento no provedor.</param>
+/// <param name="EventType">Tipo textual original do evento.</param>
+/// <param name="ProcessedAtUtc">Instante UTC do processamento.</param>
+/// <param name="UserId">Identificador opcional do usuário associado.</param>
+public sealed record ProcessedWebhookRecord(
+  SubscriptionProvider Provider,
+  string ExternalEventId,
+  string EventType,
+  DateTimeOffset ProcessedAtUtc,
+  Guid? UserId);
 
 /// <summary>
 /// Dados confirmados pelo provedor externo ao validar um recibo ou sessão de compra.

@@ -21,6 +21,11 @@ public sealed class ContractsAndPackagingGuardTests
     "Liturg.Modules.Assistant.Application",
     "Liturg.Modules.Assistant.Infrastructure",
     "Liturg.Modules.Assistant.Api",
+    "Liturg.Modules.Backoffice.Domain",
+    "Liturg.Modules.Backoffice.Application",
+    "Liturg.Modules.Backoffice.Infrastructure",
+    "Liturg.Modules.Backoffice.Api",
+    "Liturg.Backoffice",
   ];
 
   /// <summary>
@@ -123,7 +128,8 @@ public sealed class ContractsAndPackagingGuardTests
       var hasInBuildProps = buildPropsText.Contains("<GenerateDocumentationFile>true</GenerateDocumentationFile>", StringComparison.OrdinalIgnoreCase)
         && (buildPropsText.Contains(projectName, StringComparison.OrdinalIgnoreCase)
           || (projectName.StartsWith("Liturg.Modules.Subscriptions.", StringComparison.Ordinal) && buildPropsText.Contains("Liturg.Modules.Subscriptions.", StringComparison.Ordinal))
-          || (projectName.StartsWith("Liturg.Modules.Assistant.", StringComparison.Ordinal) && buildPropsText.Contains("Liturg.Modules.Assistant.", StringComparison.Ordinal)));
+          || (projectName.StartsWith("Liturg.Modules.Assistant.", StringComparison.Ordinal) && buildPropsText.Contains("Liturg.Modules.Assistant.", StringComparison.Ordinal))
+          || (projectName.StartsWith("Liturg.Modules.Backoffice.", StringComparison.Ordinal) && buildPropsText.Contains("Liturg.Modules.Backoffice.", StringComparison.Ordinal)));
 
       if (!hasInCsproj && !hasInBuildProps)
       {

@@ -23,6 +23,7 @@ public sealed class ClientUiBoundaryTests
 
     private static readonly (string Name, string CsprojRelativePath, string? AssemblyRelativePath)[] ClientProjects =
     [
+        ("Liturg.Backoffice", "src/Client/Liturg.Backoffice/Liturg.Backoffice.csproj", $"src/Client/Liturg.Backoffice/bin/{BuildConfiguration}/net10.0/Liturg.Backoffice.dll"),
         ("Liturg.UI.Razor", "src/Client/Liturg.UI.Razor/Liturg.UI.Razor.csproj", $"src/Client/Liturg.UI.Razor/bin/{BuildConfiguration}/net10.0/Liturg.UI.Razor.dll"),
         ("Liturg.Client.Shared", "src/Client/Liturg.Client.Shared/Liturg.Client.Shared.csproj", $"src/Client/Liturg.Client.Shared/bin/{BuildConfiguration}/net10.0/Liturg.Client.Shared.dll"),
         ("Liturg.Client.Device", "src/Client/Liturg.Client.Device/Liturg.Client.Device.csproj", $"src/Client/Liturg.Client.Device/bin/{BuildConfiguration}/net10.0/Liturg.Client.Device.dll"),
@@ -88,6 +89,40 @@ public sealed class ClientUiBoundaryTests
             Assert.True(File.Exists(assemblyPath), $"Assembly ausente (execute dotnet build antes): {assemblyPath}");
 
             violations.AddRange(GetAssemblyReferenceViolations(client.Name, assemblyPath));
+        }
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    /// <summary>
+    /// Garante que o Backoffice web permanece desacoplado do aplicativo devocional público (Liturg.Web, Liturg.UI.Razor, Liturg.Mobile).
+    /// </summary>
+    [Fact]
+    public void Backoffice_client_must_not_reference_public_devotional_clients()
+    {
+        var csprojPath = Path.Combine(RepositoryRoot, "src/Client/Liturg.Backoffice/Liturg.Backoffice.csproj");
+        Assert.True(File.Exists(csprojPath), $"Csproj ausente: {csprojPath}");
+
+        var document = XDocument.Load(csprojPath);
+        XNamespace msbuild = document.Root?.Name.Namespace ?? XNamespace.None;
+        string[] forbiddenClients =
+        [
+            "Liturg.Web",
+            "Liturg.Web.Client",
+            "Liturg.UI.Razor",
+            "Liturg.Client.Shared",
+            "Liturg.Client.Device",
+            "Liturg.Mobile"
+        ];
+
+        var violations = new List<string>();
+        foreach (var reference in document.Descendants(msbuild + "ProjectReference"))
+        {
+            var include = reference.Attribute("Include")?.Value ?? string.Empty;
+            if (forbiddenClients.Any(f => include.Contains(f, StringComparison.OrdinalIgnoreCase)))
+            {
+                violations.Add($"Liturg.Backoffice não pode referenciar cliente devocional '{include}'.");
+            }
         }
 
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));

@@ -235,7 +235,8 @@ public sealed class SubscriptionsApplicationTests
       string eventType,
       DateTimeOffset processedAtUtc,
       Func<CancellationToken, Task<Result<Subscription?>>> applyMutation,
-      CancellationToken cancellationToken = default)
+      CancellationToken cancellationToken = default,
+      Guid? userId = null)
     {
       var key = (provider, externalEventId);
       if (!_events.Add(key))
@@ -257,5 +258,40 @@ public sealed class SubscriptionsApplicationTests
 
       return Result.Success(WebhookApplyStatus.Processed);
     }
+
+    public Task<IReadOnlyDictionary<Guid, Subscription>> GetLatestByUserIdsAsync(
+      IReadOnlyCollection<Guid> userIds,
+      CancellationToken cancellationToken = default)
+    {
+      var set = userIds.ToHashSet();
+      IReadOnlyDictionary<Guid, Subscription> map = _items
+        .Where(s => set.Contains(s.UserId))
+        .GroupBy(s => s.UserId)
+        .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.UpdatedAtUtc).First());
+      return Task.FromResult(map);
+    }
+
+    public Task<IReadOnlyList<Guid>> FindUserIdsByLatestFilterAsync(
+      SubscriptionStatus? status,
+      SubscriptionProvider? provider,
+      CancellationToken cancellationToken = default)
+    {
+      var list = _items
+        .GroupBy(s => s.UserId)
+        .Select(g => g.OrderByDescending(s => s.UpdatedAtUtc).First())
+        .Where(s => (!status.HasValue || s.Status == status.Value) && (!provider.HasValue || s.Provider == provider.Value))
+        .Select(s => s.UserId)
+        .ToList();
+      return Task.FromResult<IReadOnlyList<Guid>>(list);
+    }
+
+    public Task<IReadOnlyList<Guid>> ListAllUserIdsWithSubscriptionAsync(CancellationToken cancellationToken = default) =>
+      Task.FromResult<IReadOnlyList<Guid>>(_items.Select(s => s.UserId).Distinct().ToList());
+
+    public Task<IReadOnlyList<ProcessedWebhookRecord>> ListRecentWebhooksByUserIdAsync(
+      Guid userId,
+      int limit,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult<IReadOnlyList<ProcessedWebhookRecord>>([]);
   }
 }

@@ -36,7 +36,7 @@ public sealed class ProcessSubscriptionWebhookCommand(
     IReadOnlyDictionary<string, string> headers,
     CancellationToken cancellationToken = default)
   {
-    if (!Enum.IsDefined(provider))
+    if (!Enum.IsDefined(provider) || provider == SubscriptionProvider.Manual)
     {
       return Result.Failure<WebhookProcessingResult>(SubscriptionErrors.InvalidProvider);
     }
@@ -61,7 +61,8 @@ public sealed class ProcessSubscriptionWebhookCommand(
       notification.RawEventType,
       utcNow,
       ct => ResolveSubscriptionMutationAsync(notification, utcNow, ct),
-      cancellationToken);
+      cancellationToken,
+      notification.UserId);
 
     if (applyResult.IsFailure)
     {

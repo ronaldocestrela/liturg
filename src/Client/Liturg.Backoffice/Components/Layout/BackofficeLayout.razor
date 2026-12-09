@@ -1,0 +1,190 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject BackofficeSessionService Session
+@inject BackofficeDateRangeState DateRange
+@inject BackofficeThemeState Theme
+@inject NavigationManager Navigation
+
+<div class="bo-root @Theme.CssClass">
+  @if (!Session.IsInitialized)
+  {
+    <div class="bo-login-page">
+      <div class="bo-card" style="max-width: 360px; text-align: center;">
+        <p class="bo-muted" style="margin: 0;">Verificando sessão administrativa...</p>
+      </div>
+    </div>
+  }
+  else if (!Session.IsAuthenticated)
+  {
+    <div class="bo-login-page">
+      <div class="bo-card" style="max-width: 380px; text-align: center;">
+        <p class="bo-muted" style="margin: 0;">Redirecionando para autenticação administrativa...</p>
+      </div>
+    </div>
+  }
+  else
+  {
+    <div class="bo-shell">
+      <aside class="bo-sidebar" aria-label="Navegação administrativa">
+        <div class="bo-brand">
+          <div class="bo-brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="3" x2="12" y2="21" />
+              <line x1="6" y1="9" x2="18" y2="9" />
+            </svg>
+          </div>
+          <div>
+            <div class="bo-brand-title">LITURG</div>
+            <div class="bo-brand-subtitle">Backoffice</div>
+          </div>
+        </div>
+
+        <nav class="bo-nav">
+          <NavLink class="bo-nav-link" href="/llm" Match="NavLinkMatch.Prefix">
+            Dashboard LLM
+          </NavLink>
+          <NavLink class="bo-nav-link" href="/usuarios" Match="NavLinkMatch.Prefix">
+            Usuários
+          </NavLink>
+          <NavLink class="bo-nav-link" href="/auditoria" Match="NavLinkMatch.Prefix">
+            Auditoria
+          </NavLink>
+        </nav>
+
+        <div class="bo-sidebar-footer">
+          @if (Session.Operator is not null)
+          {
+            <div class="bo-operator-card" data-bo-operator-card="true">
+              <div class="bo-operator-name">@Session.Operator.DisplayName</div>
+              <div class="bo-operator-email">@Session.Operator.Email</div>
+              <div style="margin-top: 4px;">
+                <StatusBadge Text="@BackofficeFormatters.FormatRoleLabel(Session.Operator.Role)" Variant="primary" />
+              </div>
+            </div>
+          }
+
+          <button type="button" class="bo-btn" data-bo-signout="true" @onclick="SignOutAsync">
+            Sair do Backoffice
+          </button>
+        </div>
+      </aside>
+
+      <div class="bo-main">
+        <header class="bo-topbar">
+          <div class="bo-period-group" role="group" aria-label="Período global de análise">
+            <span class="bo-muted" style="margin-right: 4px;">Período:</span>
+            <button type="button"
+                    class="bo-btn bo-btn-chip @(DateRange.Preset == BackofficeDateRangePreset.Last24Hours ? "active" : "")"
+                    @onclick="() => DateRange.SelectPreset(BackofficeDateRangePreset.Last24Hours)">
+              24h
+            </button>
+            <button type="button"
+                    class="bo-btn bo-btn-chip @(DateRange.Preset == BackofficeDateRangePreset.Last7Days ? "active" : "")"
+                    @onclick="() => DateRange.SelectPreset(BackofficeDateRangePreset.Last7Days)">
+              7 dias
+            </button>
+            <button type="button"
+                    class="bo-btn bo-btn-chip @(DateRange.Preset == BackofficeDateRangePreset.Last30Days ? "active" : "")"
+                    @onclick="() => DateRange.SelectPreset(BackofficeDateRangePreset.Last30Days)">
+              30 dias
+            </button>
+            <button type="button"
+                    class="bo-btn bo-btn-chip @(DateRange.Preset == BackofficeDateRangePreset.Last90Days ? "active" : "")"
+                    @onclick="() => DateRange.SelectPreset(BackofficeDateRangePreset.Last90Days)">
+              90 dias
+            </button>
+          </div>
+
+          <div class="bo-topbar-actions">
+            <button type="button"
+                    class="bo-btn bo-btn-chip"
+                    data-bo-theme-toggle="true"
+                    @onclick="CycleThemeAsync">
+              Tema: @ThemeLabel
+            </button>
+          </div>
+        </header>
+
+        <main class="bo-content">
+          @Body
+        </main>
+      </div>
+    </div>
+  }
+</div>
+
+@code {
+  private string ThemeLabel => Theme.Mode switch
+  {
+    BackofficeThemeMode.Pergaminho => "Pergaminho",
+    BackofficeThemeMode.Vigilia => "Vigília",
+    _ => "Sistema"
+  };
+
+  /// <inheritdoc />
+  protected override void OnInitialized()
+  {
+    Session.Changed += OnStateChanged;
+    Session.SessionExpired += OnSessionExpired;
+    DateRange.Changed += OnStateChanged;
+    Theme.Changed += OnStateChanged;
+  }
+
+  /// <inheritdoc />
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!firstRender)
+    {
+      return;
+    }
+
+    await Theme.InitializeAsync();
+    await Session.InitializeAsync();
+
+    if (!Session.IsAuthenticated)
+    {
+      RedirectToLogin();
+      return;
+    }
+
+    StateHasChanged();
+  }
+
+  private async Task CycleThemeAsync()
+  {
+    await Theme.CycleAsync();
+  }
+
+  private async Task SignOutAsync()
+  {
+    await Session.SignOutAsync();
+    Navigation.NavigateTo("/login", replace: true);
+  }
+
+  private void OnSessionExpired()
+  {
+    _ = InvokeAsync(() =>
+    {
+      RedirectToLogin();
+      StateHasChanged();
+    });
+  }
+
+  private void RedirectToLogin()
+  {
+    var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+    var returnUrl = string.IsNullOrWhiteSpace(relative) ? "" : $"?returnUrl={Uri.EscapeDataString("/" + relative)}";
+    Navigation.NavigateTo($"/login{returnUrl}", replace: true);
+  }
+
+  private void OnStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+  /// <inheritdoc />
+  public void Dispose()
+  {
+    Session.Changed -= OnStateChanged;
+    Session.SessionExpired -= OnSessionExpired;
+    DateRange.Changed -= OnStateChanged;
+    Theme.Changed -= OnStateChanged;
+  }
+}

@@ -1,0 +1,168 @@
+@page "/auditoria"
+@implements IDisposable
+@inject IBackofficeApiClient Api
+@inject BackofficeDateRangeState DateRange
+
+<PageTitle>Auditoria • LITURG Backoffice</PageTitle>
+
+<div class="bo-page-header">
+  <div>
+    <div class="bo-kicker">Governança &amp; Rastreabilidade</div>
+    <h1>Trilha de Auditoria Administrativa</h1>
+    <p class="bo-muted" style="margin: 4px 0 0;">
+      Registros imutáveis de <span class="bo-code">backoffice.AdminAuditLogs</span> na janela selecionada.
+    </p>
+  </div>
+</div>
+
+<section class="bo-card">
+  <form class="bo-filters-row" @onsubmit="() => LoadAsync(1)" @onsubmit:preventDefault="true">
+    <div class="bo-field">
+      <label class="bo-label" for="bo-audit-actor">E-mail do ator</label>
+      <input id="bo-audit-actor" class="bo-input" placeholder="admin@liturg.app" data-bo-audit-actor="true" @bind="_actorEmail" />
+    </div>
+
+    <div class="bo-field">
+      <label class="bo-label" for="bo-audit-action">Ação</label>
+      <input id="bo-audit-action" class="bo-input" placeholder="Ex.: UserSuspended" data-bo-audit-action="true" @bind="_action" />
+    </div>
+
+    <div class="bo-field">
+      <label class="bo-label" for="bo-audit-target-type">Tipo de alvo</label>
+      <input id="bo-audit-target-type" class="bo-input" placeholder="Ex.: User" @bind="_targetType" />
+    </div>
+
+    <div class="bo-field">
+      <label class="bo-label" for="bo-audit-target-id">ID do alvo</label>
+      <input id="bo-audit-target-id" class="bo-input" placeholder="GUID ou identificador" @bind="_targetId" />
+    </div>
+
+    <button type="submit" class="bo-btn bo-btn-primary" disabled="@_isLoading" data-bo-audit-submit="true">
+      Filtrar
+    </button>
+  </form>
+</section>
+
+<ProblemBanner Error="_error" OnRetry="() => LoadAsync(_currentPage)" />
+
+<section class="bo-card">
+  <div class="bo-table-wrap">
+    <table class="bo-table" data-bo-audit-table="true">
+      <thead>
+        <tr>
+          <th>Data/Hora</th>
+          <th>Operador</th>
+          <th>Ação</th>
+          <th>Alvo</th>
+          <th>Motivo</th>
+          <th>IP</th>
+        </tr>
+      </thead>
+      <tbody>
+        @if (_isLoading && _page is null)
+        {
+          <tr><td colspan="6" class="bo-muted">Carregando trilha de auditoria...</td></tr>
+        }
+        else if (_page is null || _page.Items.Count == 0)
+        {
+          <tr><td colspan="6" class="bo-muted">Nenhum registro encontrado para os filtros informados.</td></tr>
+        }
+        else
+        {
+          @foreach (var item in _page.Items)
+          {
+            <tr>
+              <td>@BackofficeFormatters.FormatUtc(item.OccurredAtUtc)</td>
+              <td>@item.ActorEmail</td>
+              <td><StatusBadge Text="@item.Action" Variant="primary" /></td>
+              <td>
+                <span class="bo-code">@item.TargetType:@item.TargetId</span>
+              </td>
+              <td>
+                <div>@item.Reason</div>
+                @if (!string.IsNullOrWhiteSpace(item.MetadataJson))
+                {
+                  <details style="margin-top: 4px;">
+                    <summary class="bo-muted" style="cursor: pointer; font-size: 0.78rem;">Metadados</summary>
+                    <pre class="bo-json-pre">@item.MetadataJson</pre>
+                  </details>
+                }
+              </td>
+              <td>@(item.IpAddress ?? "—")</td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+
+  @if (_page is not null)
+  {
+    <PaginationBar Page="_page.Page"
+                   PageSize="_page.PageSize"
+                   TotalCount="_page.TotalCount"
+                   IsLoading="_isLoading"
+                   OnPageChanged="LoadAsync" />
+  }
+</section>
+
+@code {
+  private string _actorEmail = string.Empty;
+  private string _action = string.Empty;
+  private string _targetType = string.Empty;
+  private string _targetId = string.Empty;
+
+  private AdminAuditLogPageModel? _page;
+  private int _currentPage = 1;
+  private bool _isLoading;
+  private Error? _error;
+
+  /// <inheritdoc />
+  protected override async Task OnInitializedAsync()
+  {
+    DateRange.Changed += OnDateRangeChanged;
+    await LoadAsync(1);
+  }
+
+  private void OnDateRangeChanged() => _ = InvokeAsync(() => LoadAsync(1));
+
+  private async Task LoadAsync(int page)
+  {
+    _currentPage = page;
+    _isLoading = true;
+    _error = null;
+
+    try
+    {
+      var filter = new AdminAuditLogsQueryFilter(
+        ActorEmail: string.IsNullOrWhiteSpace(_actorEmail) ? null : _actorEmail.Trim(),
+        Action: string.IsNullOrWhiteSpace(_action) ? null : _action.Trim(),
+        TargetType: string.IsNullOrWhiteSpace(_targetType) ? null : _targetType.Trim(),
+        TargetId: string.IsNullOrWhiteSpace(_targetId) ? null : _targetId.Trim(),
+        FromUtc: DateRange.FromUtc,
+        ToUtc: DateRange.ToUtc,
+        Page: page,
+        PageSize: 20);
+
+      var res = await Api.ListAuditLogsAsync(filter);
+      if (res.IsFailure)
+      {
+        _error = res.Error;
+        return;
+      }
+
+      _page = res.Value;
+    }
+    finally
+    {
+      _isLoading = false;
+      StateHasChanged();
+    }
+  }
+
+  /// <inheritdoc />
+  public void Dispose()
+  {
+    DateRange.Changed -= OnDateRangeChanged;
+  }
+}

@@ -1,0 +1,333 @@
+@page "/usuarios"
+@inject IBackofficeApiClient Api
+@inject IBackofficeClock Clock
+
+<PageTitle>Usuários • LITURG Backoffice</PageTitle>
+
+<div class="bo-page-header">
+  <div>
+    <div class="bo-kicker">Gestão Operacional</div>
+    <h1>Usuários e Assinaturas</h1>
+    <p class="bo-muted" style="margin: 4px 0 0;">
+      Busca por e-mail/nome, filtros de assinatura e acesso rápido à visão 360°.
+    </p>
+  </div>
+</div>
+
+<section class="bo-card">
+  <div style="display: flex; flex-wrap: wrap; gap: 8px;" role="group" aria-label="Filtros rápidos">
+    <button type="button"
+            class="bo-btn bo-btn-chip @(_quickFilter == QuickFilterAll ? "active" : "")"
+            data-bo-chip-all="true"
+            @onclick="() => ApplyQuickFilterAsync(QuickFilterAll)">
+      Todos
+    </button>
+    <button type="button"
+            class="bo-btn bo-btn-chip @(_quickFilter == QuickFilterSubscribers ? "active" : "")"
+            data-bo-chip-subscribers="true"
+            @onclick="() => ApplyQuickFilterAsync(QuickFilterSubscribers)">
+      Assinantes
+    </button>
+    <button type="button"
+            class="bo-btn bo-btn-chip @(_quickFilter == QuickFilterSuspended ? "active" : "")"
+            data-bo-chip-suspended="true"
+            @onclick="() => ApplyQuickFilterAsync(QuickFilterSuspended)">
+      Suspensos
+    </button>
+    <button type="button"
+            class="bo-btn bo-btn-chip @(_quickFilter == QuickFilterNearQuota ? "active" : "")"
+            data-bo-chip-nearquota="true"
+            @onclick="() => ApplyQuickFilterAsync(QuickFilterNearQuota)">
+      Próximos da cota (≥ 80%)
+    </button>
+  </div>
+
+  @if (_quickFilter != QuickFilterNearQuota)
+  {
+    <form class="bo-filters-row" @onsubmit="() => LoadUsersAsync(1)" @onsubmit:preventDefault="true">
+      <div class="bo-field" style="flex: 2 1 240px;">
+        <label class="bo-label" for="bo-users-search">Buscar por e-mail ou nome</label>
+        <input id="bo-users-search"
+               type="search"
+               class="bo-input"
+               placeholder="Ex.: maria@exemplo.com"
+               data-bo-users-search="true"
+               @bind="_search" />
+      </div>
+
+      <div class="bo-field">
+        <label class="bo-label" for="bo-users-status">Status da conta</label>
+        <select id="bo-users-status" class="bo-select" @bind="_status">
+          <option value="">Todos</option>
+          <option value="Active">Ativa</option>
+          <option value="Suspended">Suspensa</option>
+        </select>
+      </div>
+
+      <div class="bo-field">
+        <label class="bo-label" for="bo-users-role">Papel</label>
+        <select id="bo-users-role" class="bo-select" @bind="_role">
+          <option value="">Todos</option>
+          <option value="User">Usuário</option>
+          <option value="Analyst">Analista</option>
+          <option value="Support">Suporte</option>
+          <option value="Admin">Administrador</option>
+        </select>
+      </div>
+
+      <div class="bo-field">
+        <label class="bo-label" for="bo-users-sub">Assinatura</label>
+        <select id="bo-users-sub" class="bo-select" @bind="_subscriptionStatus">
+          <option value="">Todas</option>
+          <option value="Active">Ativa</option>
+          <option value="GracePeriod">Período de carência</option>
+          <option value="Canceled">Cancelada</option>
+          <option value="Expired">Expirada</option>
+          <option value="Revoked">Revogada</option>
+        </select>
+      </div>
+
+      <div class="bo-field">
+        <label class="bo-label" for="bo-users-provider">Provedor</label>
+        <select id="bo-users-provider" class="bo-select" @bind="_provider">
+          <option value="">Todos</option>
+          <option value="GooglePlay">Google Play</option>
+          <option value="AppleAppStore">Apple App Store</option>
+          <option value="Stripe">Stripe</option>
+          <option value="Manual">Manual</option>
+        </select>
+      </div>
+
+      <button type="submit" class="bo-btn bo-btn-primary" disabled="@_isLoading" data-bo-users-filter-submit="true">
+        Filtrar
+      </button>
+    </form>
+  }
+</section>
+
+<ProblemBanner Error="_error" OnRetry="ReloadCurrentViewAsync" />
+
+@if (_quickFilter == QuickFilterNearQuota)
+{
+  <section class="bo-card" data-bo-nearquota-section="true">
+    <div class="bo-card-header">
+      <h2>Usuários Próximos da Cota Mensal (≥ 80%)</h2>
+      <span class="bo-muted">Baseado no consumo do mês UTC vigente</span>
+    </div>
+
+    <div class="bo-table-wrap">
+      <table class="bo-table">
+        <thead>
+          <tr>
+            <th>Usuário</th>
+            <th class="bo-num">Tokens no Mês</th>
+            <th class="bo-num">Cota Efetiva</th>
+            <th>Uso Mensal</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (_nearQuotaUsers.Count == 0)
+          {
+            <tr><td colspan="5" class="bo-muted">Nenhum usuário atingiu 80% da cota mensal neste mês.</td></tr>
+          }
+          else
+          {
+            @foreach (var u in _nearQuotaUsers)
+            {
+              var widthPct = Math.Min(100, Math.Max(0, u.MonthlyQuotaUsagePercent));
+              <tr>
+                <td>
+                  <strong>@(u.DisplayName ?? "—")</strong>
+                  <div class="bo-muted">@(u.Email ?? u.UserId.ToString("D"))</div>
+                </td>
+                <td class="bo-num">@BackofficeFormatters.FormatInteger(u.CurrentMonthTokensUsed)</td>
+                <td class="bo-num">@BackofficeFormatters.FormatInteger(u.EffectiveMonthlyTokenQuota)</td>
+                <td>
+                  <div style="font-size: 0.78rem; margin-bottom: 4px;">@BackofficeFormatters.FormatPercent(u.MonthlyQuotaUsagePercent)</div>
+                  <div class="bo-quota-bar">
+                    <div class="bo-quota-fill @(u.MonthlyQuotaUsagePercent >= 95 ? "danger" : "warn")"
+                         style="width: @widthPct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                  </div>
+                </td>
+                <td class="bo-num">
+                  <a class="bo-btn bo-btn-chip" href="/usuarios/@u.UserId">Visão 360°</a>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}
+else
+{
+  <section class="bo-card">
+    <div class="bo-table-wrap">
+      <table class="bo-table" data-bo-users-table="true">
+        <thead>
+          <tr>
+            <th>Usuário</th>
+            <th>Status</th>
+            <th>Papel</th>
+            <th>Assinatura</th>
+            <th>Cadastro</th>
+            <th>Último Login</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (_isLoading && _page is null)
+          {
+            <tr><td colspan="7" class="bo-muted">Carregando usuários...</td></tr>
+          }
+          else if (_page is null || _page.Items.Count == 0)
+          {
+            <tr><td colspan="7" class="bo-muted">Nenhum usuário encontrado com os filtros aplicados.</td></tr>
+          }
+          else
+          {
+            @foreach (var user in _page.Items)
+            {
+              <tr>
+                <td>
+                  <strong>@user.DisplayName</strong>
+                  <div class="bo-muted">@user.Email</div>
+                </td>
+                <td>
+                  <StatusBadge Text="@(user.Status == "Suspended" ? "Suspensa" : "Ativa")"
+                               Variant="@(user.Status == "Suspended" ? "danger" : "success")" />
+                </td>
+                <td>
+                  <StatusBadge Text="@BackofficeFormatters.FormatRoleLabel(user.Role)"
+                               Variant="@(user.Role == "User" ? "neutral" : "primary")" />
+                </td>
+                <td>
+                  @if (user.Subscription is null)
+                  {
+                    <span class="bo-muted">Gratuito</span>
+                  }
+                  else
+                  {
+                    <StatusBadge Text="@($"{user.Subscription.Status} • {user.Subscription.Provider}")"
+                                 Variant="@(user.Subscription.HasActiveAccess ? "success" : "warning")" />
+                  }
+                </td>
+                <td>@BackofficeFormatters.FormatUtc(user.CreatedAtUtc)</td>
+                <td>@BackofficeFormatters.FormatUtc(user.LastLoginAtUtc)</td>
+                <td class="bo-num">
+                  <a class="bo-btn bo-btn-chip" href="/usuarios/@user.UserId">Visão 360°</a>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (_page is not null)
+    {
+      <PaginationBar Page="_page.Page"
+                     PageSize="_page.PageSize"
+                     TotalCount="_page.TotalCount"
+                     IsLoading="_isLoading"
+                     OnPageChanged="LoadUsersAsync" />
+    }
+  </section>
+}
+
+@code {
+  private const string QuickFilterAll = "all";
+  private const string QuickFilterSubscribers = "subscribers";
+  private const string QuickFilterSuspended = "suspended";
+  private const string QuickFilterNearQuota = "nearquota";
+
+  private string _quickFilter = QuickFilterAll;
+  private string _search = string.Empty;
+  private string _status = string.Empty;
+  private string _role = string.Empty;
+  private string _subscriptionStatus = string.Empty;
+  private string _provider = string.Empty;
+
+  private AdminUserListPageModel? _page;
+  private IReadOnlyList<AdminLlmTopUserItemModel> _nearQuotaUsers = [];
+  private bool _isLoading;
+  private Error? _error;
+
+  /// <inheritdoc />
+  protected override async Task OnInitializedAsync()
+  {
+    await LoadUsersAsync(1);
+  }
+
+  private async Task ApplyQuickFilterAsync(string quickFilter)
+  {
+    _quickFilter = quickFilter;
+    _status = quickFilter == QuickFilterSuspended ? "Suspended" : string.Empty;
+    _subscriptionStatus = quickFilter == QuickFilterSubscribers ? "Active" : string.Empty;
+
+    await ReloadCurrentViewAsync();
+  }
+
+  private Task ReloadCurrentViewAsync() =>
+    _quickFilter == QuickFilterNearQuota ? LoadNearQuotaAsync() : LoadUsersAsync(1);
+
+  private async Task LoadUsersAsync(int page)
+  {
+    _isLoading = true;
+    _error = null;
+
+    try
+    {
+      var filter = new AdminUsersQueryFilter(
+        Search: string.IsNullOrWhiteSpace(_search) ? null : _search.Trim(),
+        Status: string.IsNullOrWhiteSpace(_status) ? null : _status,
+        Role: string.IsNullOrWhiteSpace(_role) ? null : _role,
+        SubscriptionStatus: string.IsNullOrWhiteSpace(_subscriptionStatus) ? null : _subscriptionStatus,
+        Provider: string.IsNullOrWhiteSpace(_provider) ? null : _provider,
+        Page: page,
+        PageSize: 20);
+
+      var result = await Api.ListUsersAsync(filter);
+      if (result.IsFailure)
+      {
+        _error = result.Error;
+        return;
+      }
+
+      _page = result.Value;
+    }
+    finally
+    {
+      _isLoading = false;
+    }
+  }
+
+  private async Task LoadNearQuotaAsync()
+  {
+    _isLoading = true;
+    _error = null;
+
+    try
+    {
+      var now = Clock.UtcNow;
+      var monthStart = new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, TimeSpan.Zero);
+      var result = await Api.GetLlmTopUsersAsync(monthStart, now, limit: 100);
+      if (result.IsFailure)
+      {
+        _error = result.Error;
+        return;
+      }
+
+      _nearQuotaUsers = result.Value.Items
+        .Where(u => u.MonthlyQuotaUsagePercent >= 80d)
+        .OrderByDescending(u => u.MonthlyQuotaUsagePercent)
+        .ToList();
+    }
+    finally
+    {
+      _isLoading = false;
+    }
+  }
+}

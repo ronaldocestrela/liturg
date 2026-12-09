@@ -4,6 +4,7 @@
     <Project Path="src/BuildingBlocks/Liturg.SharedKernel/Liturg.SharedKernel.csproj" />
   </Folder>
   <Folder Name="/src/Client/">
+    <Project Path="src/Client/Liturg.Backoffice/Liturg.Backoffice.csproj" />
     <Project Path="src/Client/Liturg.Client.Device/Liturg.Client.Device.csproj" />
     <Project Path="src/Client/Liturg.Client.Shared/Liturg.Client.Shared.csproj" />
     <Project Path="src/Client/Liturg.Mobile/Liturg.Mobile.csproj" />
@@ -38,6 +39,12 @@
     <Project Path="src/Modules/Assistant/Liturg.Modules.Assistant.Application/Liturg.Modules.Assistant.Application.csproj" />
     <Project Path="src/Modules/Assistant/Liturg.Modules.Assistant.Domain/Liturg.Modules.Assistant.Domain.csproj" />
     <Project Path="src/Modules/Assistant/Liturg.Modules.Assistant.Infrastructure/Liturg.Modules.Assistant.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Backoffice/">
+    <Project Path="src/Modules/Backoffice/Liturg.Modules.Backoffice.Api/Liturg.Modules.Backoffice.Api.csproj" />
+    <Project Path="src/Modules/Backoffice/Liturg.Modules.Backoffice.Application/Liturg.Modules.Backoffice.Application.csproj" />
+    <Project Path="src/Modules/Backoffice/Liturg.Modules.Backoffice.Domain/Liturg.Modules.Backoffice.Domain.csproj" />
+    <Project Path="src/Modules/Backoffice/Liturg.Modules.Backoffice.Infrastructure/Liturg.Modules.Backoffice.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Rosary/">
     <Project Path="src/Modules/Rosary/Liturg.Modules.Rosary.Api/Liturg.Modules.Rosary.Api.csproj" />

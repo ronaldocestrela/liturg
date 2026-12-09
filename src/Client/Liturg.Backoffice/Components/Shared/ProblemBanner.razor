@@ -1,0 +1,34 @@
+@if (Error is not null)
+{
+  <div class="bo-alert bo-alert-error" role="alert" data-bo-problem-banner="true">
+    <div>
+      <strong>@Error.Value.Message</strong>
+      @if (!string.IsNullOrWhiteSpace(Error.Value.Code))
+      {
+        <div class="bo-muted" style="color: inherit; opacity: 0.85; margin-top: 2px;">
+          Código: <span class="bo-code">@Error.Value.Code</span>
+        </div>
+      }
+    </div>
+    @if (OnRetry.HasDelegate)
+    {
+      <button type="button" class="bo-btn bo-btn-chip" @onclick="OnRetry">
+        Tentar novamente
+      </button>
+    }
+  </div>
+}
+
+@code {
+  /// <summary>
+  /// Erro retornado pela API (<c>ProblemDetails</c>) a ser exibido.
+  /// </summary>
+  [Parameter]
+  public Error? Error { get; set; }
+
+  /// <summary>
+  /// Ação opcional de nova tentativa.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnRetry { get; set; }
+}

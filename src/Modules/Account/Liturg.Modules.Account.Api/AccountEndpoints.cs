@@ -50,6 +50,7 @@ public static class AccountEndpoints
       .WithSummary("Entra com e-mail e senha")
       .Produces<SessionResponseContract>(StatusCodes.Status200OK)
       .ProducesProblem(StatusCodes.Status400BadRequest)
+      .ProducesProblem(StatusCodes.Status403Forbidden)
       .RequireRateLimiting("credencial");
 
     conta.MapPost(
@@ -63,6 +64,7 @@ public static class AccountEndpoints
       .WithSummary("Renova access token com refresh")
       .Produces<SessionResponseContract>(StatusCodes.Status200OK)
       .ProducesProblem(StatusCodes.Status400BadRequest)
+      .ProducesProblem(StatusCodes.Status403Forbidden)
       .RequireRateLimiting("credencial");
 
     conta.MapGet(
@@ -106,6 +108,7 @@ public static class AccountEndpoints
       .WithDescription("Valida o id token OIDC do provedor informado e retorna uma sessão JWT do LITURG.")
       .Produces<SessionResponseContract>(StatusCodes.Status200OK)
       .ProducesProblem(StatusCodes.Status400BadRequest)
+      .ProducesProblem(StatusCodes.Status403Forbidden)
       .ProducesProblem(StatusCodes.Status429TooManyRequests)
       .ProducesProblem(StatusCodes.Status502BadGateway)
       .RequireRateLimiting("credencial");

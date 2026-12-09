@@ -1,0 +1,20 @@
+<span class="bo-badge @VariantClass">@Text</span>
+
+@code {
+  /// <summary>Texto exibido na pílula.</summary>
+  [Parameter]
+  public string Text { get; set; } = string.Empty;
+
+  /// <summary>Variante visual (<c>neutral</c>, <c>primary</c>, <c>success</c>, <c>warning</c>, <c>danger</c>).</summary>
+  [Parameter]
+  public string Variant { get; set; } = "neutral";
+
+  private string VariantClass => Variant switch
+  {
+    "primary" => "bo-badge-primary",
+    "success" => "bo-badge-success",
+    "warning" => "bo-badge-warning",
+    "danger" => "bo-badge-danger",
+    _ => string.Empty
+  };
+}

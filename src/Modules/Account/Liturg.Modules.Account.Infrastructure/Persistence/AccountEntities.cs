@@ -24,6 +24,36 @@ public sealed class UserEntity
   /// Hash de senha opcional.
   /// </summary>
   public string? PasswordHash { get; set; }
+
+  /// <summary>
+  /// Instante UTC de criação da conta (ADR-0043).
+  /// </summary>
+  public DateTimeOffset CreatedAtUtc { get; set; }
+
+  /// <summary>
+  /// Instante UTC do último login concluído (ADR-0043).
+  /// </summary>
+  public DateTimeOffset? LastLoginAtUtc { get; set; }
+
+  /// <summary>
+  /// Status operacional da conta (<c>Active</c> ou <c>Suspended</c>).
+  /// </summary>
+  public string Status { get; set; } = "Active";
+
+  /// <summary>
+  /// Instante UTC em que a conta foi suspensa.
+  /// </summary>
+  public DateTimeOffset? SuspendedAtUtc { get; set; }
+
+  /// <summary>
+  /// Motivo auditado da suspensão administrativa.
+  /// </summary>
+  public string? SuspensionReason { get; set; }
+
+  /// <summary>
+  /// Papel atribuído à conta (<c>User</c>, <c>Analyst</c>, <c>Support</c> ou <c>Admin</c>).
+  /// </summary>
+  public string Role { get; set; } = "User";
 }
 
 /// <summary>

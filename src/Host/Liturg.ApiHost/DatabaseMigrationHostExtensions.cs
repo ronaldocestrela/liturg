@@ -1,5 +1,6 @@
 using Liturg.Modules.Account.Infrastructure.Persistence;
 using Liturg.Modules.Assistant.Infrastructure.Persistence;
+using Liturg.Modules.Backoffice.Infrastructure.Persistence;
 using Liturg.Modules.Liturgy.Infrastructure.Persistence;
 using Liturg.Modules.Prayers.Infrastructure.Persistence;
 using Liturg.Modules.Rosary.Infrastructure.Persistence;
@@ -32,6 +33,7 @@ public static class DatabaseMigrationHostExtensions
     var account = scope.ServiceProvider.GetRequiredService<AccountDbContext>();
     var subscriptions = scope.ServiceProvider.GetRequiredService<SubscriptionsDbContext>();
     var assistant = scope.ServiceProvider.GetRequiredService<AssistantDbContext>();
+    var backoffice = scope.ServiceProvider.GetRequiredService<BackofficeDbContext>();
 
     await liturgy.Database.MigrateAsync();
     await rosary.Database.MigrateAsync();
@@ -39,5 +41,6 @@ public static class DatabaseMigrationHostExtensions
     await account.Database.MigrateAsync();
     await subscriptions.Database.MigrateAsync();
     await assistant.Database.MigrateAsync();
+    await backoffice.Database.MigrateAsync();
   }
 }

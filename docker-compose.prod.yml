@@ -1,11 +1,12 @@
-# Produção do LITURG: SQL Server, API e site.
+# Produção do LITURG: SQL Server, API, site público e Backoffice separado.
 # Nenhum segredo fica neste arquivo. Copie .env.example para .env e preencha.
 #
 #   docker compose --env-file .env -f docker-compose.prod.yml up -d --build
 #
-# O SQL não publica porta. A API escuta em HTTP dentro da rede do Compose;
-# o TLS fica no proxy da frente. WEB_PUBLIC_URL e API_PUBLIC_BASE_URL são as
-# URLs que o navegador usa.
+# O SQL não publica porta. A API e o Backoffice escutam em HTTP dentro da rede
+# do Compose; o TLS e o controle de acesso (Cloudflare Access / VPN / allowlist)
+# ficam no proxy da frente. WEB_PUBLIC_URL, BACKOFFICE_PUBLIC_URL e
+# API_PUBLIC_BASE_URL são as URLs usadas pelos navegadores.
 
 name: liturg-prod
 
@@ -52,7 +53,14 @@ services:
       ConnectionStrings__Liturg: "Server=${MSSQL_SERVER:?Defina MSSQL_SERVER no .env},1433;Database=${MSSQL_DATABASE:-Liturg};User Id=sa;Password=${MSSQL_SA_PASSWORD:?Defina MSSQL_SA_PASSWORD no .env};TrustServerCertificate=True;Encrypt=True"
       # ConnectionStrings__Liturg: "Server=${MSSQL_SERVER:?Defina MSSQL_SERVER no .env},${MSSQL_PORT:?Defina MSSQL_PORT no .env};Database=${MSSQL_DATABASE:-Liturg};User Id=sa;Password=${MSSQL_SA_PASSWORD:?Defina MSSQL_SA_PASSWORD no .env};TrustServerCertificate=True;Encrypt=True"
       Account__Jwt__SigningKey: ${JWT_SIGNING_KEY:?Defina JWT_SIGNING_KEY no .env}
+      Backoffice__Jwt__SigningKey: ${BACKOFFICE_JWT_SIGNING_KEY:?Defina BACKOFFICE_JWT_SIGNING_KEY no .env}
       Cors__AllowedOrigins__0: ${WEB_PUBLIC_URL:?Defina WEB_PUBLIC_URL no .env}
+      Cors__BackofficeAllowedOrigins__0: ${BACKOFFICE_PUBLIC_URL:?Defina BACKOFFICE_PUBLIC_URL no .env}
+      Backoffice__BootstrapAdmin__Email: ${BACKOFFICE_ADMIN_SEED_EMAIL:-}
+      Backoffice__BootstrapAdmin__Password: ${BACKOFFICE_ADMIN_SEED_PASSWORD:-}
+      Backoffice__BootstrapAdmin__DisplayName: ${BACKOFFICE_ADMIN_SEED_DISPLAY_NAME:-}
+      RateLimiting__BackofficePermitLimit: ${BACKOFFICE_RATE_LIMIT_PERMIT:-120}
+      RateLimiting__BackofficeAuthPermitLimit: ${BACKOFFICE_AUTH_RATE_LIMIT_PERMIT:-10}
       Account__External__Google__Enabled: ${GOOGLE_AUTH_ENABLED:-false}
       Account__External__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
       Account__External__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
@@ -122,5 +130,34 @@ services:
     restart: unless-stopped
     logging: *default-logging
 
+  backoffice:
+    build:
+      context: .
+      dockerfile: src/Client/Liturg.Backoffice/Dockerfile
+    image: liturg-backoffice:prod
+    container_name: liturg-prod-backoffice
+    init: true
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Api__BaseUrl: ${BACKOFFICE_API_BASE_URL:-http://api:8080}
+    ports:
+      - "${BACKOFFICE_BIND_ADDRESS:-127.0.0.1}:${BACKOFFICE_HTTP_PORT:-8082}:8080"
+    volumes:
+      - liturg-prod-backoffice-keys:/home/app/.aspnet/DataProtection-Keys
+    healthcheck:
+      test: [ "CMD", "curl", "-fsS", "http://127.0.0.1:8080/health" ]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 20s
+    restart: unless-stopped
+    logging: *default-logging
+
 volumes:
   liturg-prod-sql-data:
+  liturg-prod-backoffice-keys:

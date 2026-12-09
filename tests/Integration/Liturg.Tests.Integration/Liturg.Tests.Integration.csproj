@@ -22,6 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Client\Liturg.Backoffice\Liturg.Backoffice.csproj" Aliases="BackofficeApp" />
     <ProjectReference Include="..\..\..\src\Host\Liturg.ApiHost\Liturg.ApiHost.csproj" />
     <ProjectReference Include="..\..\..\src\Modules\Liturgy\Liturg.Modules.Liturgy.Application\Liturg.Modules.Liturgy.Application.csproj" />
     <ProjectReference Include="..\..\..\src\Modules\Liturgy\Liturg.Modules.Liturgy.Domain\Liturg.Modules.Liturgy.Domain.csproj" />

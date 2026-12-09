@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\BuildingBlocks\Liturg.SharedKernel\Liturg.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\..\src\Client\Liturg.Backoffice\Liturg.Backoffice.csproj" />
     <ProjectReference Include="..\..\..\src\Client\Liturg.UI.Razor\Liturg.UI.Razor.csproj" />
   </ItemGroup>
 

@@ -69,7 +69,17 @@ public sealed class OpenAiCompatibleEmbeddingGenerator(
       .Select(d => new Embedding<float>(d.Embedding))
       .ToList();
 
-    return new GeneratedEmbeddings<Embedding<float>>(ordered);
+    var result = new GeneratedEmbeddings<Embedding<float>>(ordered);
+    if (apiResponse.Usage is { } usage)
+    {
+      result.Usage = new UsageDetails
+      {
+        InputTokenCount = usage.PromptTokens,
+        TotalTokenCount = usage.TotalTokens ?? usage.PromptTokens
+      };
+    }
+
+    return result;
   }
 
   /// <inheritdoc />
@@ -106,7 +116,12 @@ public sealed class OpenAiCompatibleEmbeddingGenerator(
     [property: JsonPropertyName("dimensions")] int Dimensions);
 
   private sealed record EmbeddingsApiResponse(
-    [property: JsonPropertyName("data")] List<EmbeddingItem> Data);
+    [property: JsonPropertyName("data")] List<EmbeddingItem> Data,
+    [property: JsonPropertyName("usage")] EmbeddingsApiUsage? Usage = null);
+
+  private sealed record EmbeddingsApiUsage(
+    [property: JsonPropertyName("prompt_tokens")] long? PromptTokens,
+    [property: JsonPropertyName("total_tokens")] long? TotalTokens);
 
   private sealed record EmbeddingItem(
     [property: JsonPropertyName("index")] int Index,

@@ -1,0 +1,33 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject BackofficeThemeState Theme
+
+<div class="bo-root @Theme.CssClass">
+  @Body
+</div>
+
+@code {
+  /// <inheritdoc />
+  protected override void OnInitialized()
+  {
+    Theme.Changed += OnThemeChanged;
+  }
+
+  /// <inheritdoc />
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender)
+    {
+      await Theme.InitializeAsync();
+      StateHasChanged();
+    }
+  }
+
+  private void OnThemeChanged() => _ = InvokeAsync(StateHasChanged);
+
+  /// <inheritdoc />
+  public void Dispose()
+  {
+    Theme.Changed -= OnThemeChanged;
+  }
+}
