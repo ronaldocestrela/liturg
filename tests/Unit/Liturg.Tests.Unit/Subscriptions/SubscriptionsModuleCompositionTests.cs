@@ -26,6 +26,8 @@ public sealed class SubscriptionsModuleCompositionTests
     Assert.Same(services, returned);
     Assert.Equal("subscriptions", SubscriptionsModule.SchemaName);
     Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(StripeClientFactory));
+    Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IBillingCustomerRepository));
+    Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IPaymentPlanCatalog));
   }
 
   /// <summary>

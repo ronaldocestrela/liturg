@@ -53,3 +53,28 @@ public sealed class ProcessedWebhookEventEntityConfiguration : IEntityTypeConfig
       .HasDatabaseName("IX_ProcessedWebhookEvents_UserId_ProcessedAtUtc");
   }
 }
+
+/// <summary>
+/// Configuração EF Core da tabela <c>subscriptions.BillingCustomers</c> (ADR-0049).
+/// </summary>
+public sealed class BillingCustomerEntityConfiguration : IEntityTypeConfiguration<BillingCustomerEntity>
+{
+  /// <inheritdoc />
+  public void Configure(EntityTypeBuilder<BillingCustomerEntity> builder)
+  {
+    builder.ToTable("BillingCustomers");
+    builder.HasKey(e => e.Id);
+
+    builder.Property(e => e.ExternalCustomerId)
+      .HasMaxLength(ExternalCustomerId.MaxLength)
+      .IsRequired();
+
+    builder.HasIndex(e => new { e.UserId, e.Provider })
+      .IsUnique()
+      .HasDatabaseName("IX_BillingCustomers_UserId_Provider");
+
+    builder.HasIndex(e => new { e.Provider, e.ExternalCustomerId })
+      .IsUnique()
+      .HasDatabaseName("IX_BillingCustomers_Provider_ExternalCustomerId");
+  }
+}

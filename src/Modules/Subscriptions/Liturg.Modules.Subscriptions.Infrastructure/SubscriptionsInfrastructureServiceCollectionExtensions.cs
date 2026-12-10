@@ -48,6 +48,8 @@ public static class SubscriptionsInfrastructureServiceCollectionExtensions
       client => client.Timeout = TimeSpan.FromSeconds(5));
 
     services.AddScoped<ISubscriptionRepository, SqlSubscriptionRepository>();
+    services.AddScoped<IBillingCustomerRepository, SqlBillingCustomerRepository>();
+    services.AddSingleton<IPaymentPlanCatalog, ConfiguredPaymentPlanCatalog>();
     services.AddSingleton<StripeClientFactory>();
     services.AddScoped<ISubscriptionReceiptVerifier, ConfiguredSubscriptionReceiptVerifier>();
     services.AddSingleton<ISubscriptionWebhookVerifier, ConfiguredSubscriptionWebhookVerifier>();

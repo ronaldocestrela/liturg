@@ -118,4 +118,60 @@ public static class SubscriptionErrors
     "subscriptions.invalid_webhook_payload",
     "Conteúdo do webhook inválido.",
     ErrorType.Validation);
+
+  /// <summary>
+  /// Identificador externo de cliente de cobrança ausente ou acima do limite permitido.
+  /// </summary>
+  public static readonly Error InvalidExternalCustomerId = new(
+    "subscriptions.invalid_external_customer_id",
+    "Identificador externo do cliente de cobrança inválido.",
+    ErrorType.Validation);
+
+  /// <summary>
+  /// URL da sessão de checkout ausente, malformada ou fora do esquema HTTPS obrigatório.
+  /// </summary>
+  public static readonly Error InvalidCheckoutSessionUrl = new(
+    "subscriptions.invalid_checkout_session_url",
+    "URL da sessão de checkout inválida.",
+    ErrorType.Validation);
+
+  /// <summary>
+  /// URL da sessão do portal de cobrança ausente, malformada ou fora do esquema HTTPS obrigatório.
+  /// </summary>
+  public static readonly Error InvalidBillingPortalUrl = new(
+    "subscriptions.invalid_billing_portal_url",
+    "URL do portal do assinante inválida.",
+    ErrorType.Validation);
+
+  /// <summary>
+  /// Metadados de opção de plano de assinatura inválidos.
+  /// </summary>
+  public static readonly Error InvalidPlanOption = new(
+    "subscriptions.invalid_plan_option",
+    "Dados do plano de assinatura inválidos.",
+    ErrorType.Validation);
+
+  /// <summary>
+  /// Plano solicitado não encontrado ou não habilitado no catálogo do provedor.
+  /// </summary>
+  public static readonly Error PlanNotFound = new(
+    "subscriptions.plan_not_found",
+    "Plano de assinatura não encontrado ou indisponível.",
+    ErrorType.NotFound);
+
+  /// <summary>
+  /// Conflito de unicidade ao vincular um cliente de cobrança externo a uma conta LITURG.
+  /// </summary>
+  public static readonly Error BillingCustomerConflict = new(
+    "subscriptions.billing_customer_conflict",
+    "Cliente de cobrança já vinculado a outra conta ou provedor.",
+    ErrorType.Conflict);
+
+  /// <summary>
+  /// Cliente de cobrança não localizado para o usuário e provedor informados.
+  /// </summary>
+  public static readonly Error BillingCustomerNotFound = new(
+    "subscriptions.billing_customer_not_found",
+    "Cliente de cobrança não encontrado para esta conta.",
+    ErrorType.NotFound);
 }

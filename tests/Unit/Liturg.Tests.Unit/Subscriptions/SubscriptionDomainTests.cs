@@ -78,6 +78,27 @@ public sealed class SubscriptionDomainTests
   }
 
   [Fact]
+  public void IsScheduledForCancellationAt_returns_true_only_when_canceled_and_period_still_active()
+  {
+    var active = CreateSample(SubscriptionStatus.Active, BaseNow.AddDays(10));
+    Assert.False(active.IsScheduledForCancellationAt(BaseNow));
+
+    var grace = CreateSample(SubscriptionStatus.GracePeriod, BaseNow.AddDays(3));
+    Assert.False(grace.IsScheduledForCancellationAt(BaseNow));
+
+    var canceledValid = CreateSample(SubscriptionStatus.Canceled, BaseNow.AddDays(5));
+    Assert.True(canceledValid.IsScheduledForCancellationAt(BaseNow));
+    Assert.False(canceledValid.IsScheduledForCancellationAt(BaseNow.AddDays(5)));
+    Assert.False(canceledValid.IsScheduledForCancellationAt(BaseNow.AddDays(6)));
+
+    var expired = CreateSample(SubscriptionStatus.Expired, BaseNow.AddDays(5));
+    Assert.False(expired.IsScheduledForCancellationAt(BaseNow));
+
+    var revoked = CreateSample(SubscriptionStatus.Revoked, BaseNow.AddDays(5));
+    Assert.False(revoked.IsScheduledForCancellationAt(BaseNow));
+  }
+
+  [Fact]
   public void State_transitions_cover_renew_grace_cancel_expire_and_revoke()
   {
     var sub = CreateSample(SubscriptionStatus.Active, BaseNow.AddDays(30));

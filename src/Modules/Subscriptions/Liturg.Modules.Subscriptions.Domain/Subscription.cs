@@ -164,6 +164,14 @@ public sealed class Subscription
   }
 
   /// <summary>
+  /// Indica se a assinatura possui cancelamento de renovação agendado para o término do ciclo vigente.
+  /// </summary>
+  /// <param name="utcNow">Instante de referência em UTC.</param>
+  /// <returns><c>true</c> quando o status é <see cref="SubscriptionStatus.Canceled"/> e o ciclo pago ainda está vigente.</returns>
+  public bool IsScheduledForCancellationAt(DateTimeOffset utcNow) =>
+    Status == SubscriptionStatus.Canceled && CurrentPeriodEndUtc > utcNow.ToUniversalTime();
+
+  /// <summary>
   /// Sincroniza a assinatura com um estado recém-verificado diretamente no provedor (ex.: pós-compra).
   /// </summary>
   public Result SyncFromProvider(
