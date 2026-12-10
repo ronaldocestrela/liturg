@@ -42,6 +42,18 @@ public interface ISubscriptionRepository
   Task<Result> UpsertAsync(Subscription subscription, CancellationToken cancellationToken = default);
 
   /// <summary>
+  /// Verifica de forma leve se um evento de webhook já foi processado anteriormente para evitar chamadas externas desnecessárias.
+  /// </summary>
+  /// <param name="provider">Provedor de origem do evento.</param>
+  /// <param name="externalEventId">Identificador único do evento no provedor.</param>
+  /// <param name="cancellationToken">Token de cancelamento.</param>
+  /// <returns><c>true</c> quando o evento já consta em <c>ProcessedWebhookEvents</c>; caso contrário, <c>false</c>.</returns>
+  Task<bool> HasProcessedWebhookEventAsync(
+    SubscriptionProvider provider,
+    string externalEventId,
+    CancellationToken cancellationToken = default);
+
+  /// <summary>
   /// Executa de forma atômica a verificação de idempotência do evento de webhook e a atualização da assinatura.
   /// </summary>
   /// <param name="provider">Provedor de origem do evento.</param>
@@ -187,6 +199,10 @@ public enum SubscriptionWebhookEventKind
 /// <param name="UserId">Identificador da conta LITURG quando presente nos metadados do evento.</param>
 /// <param name="PlanCode">Código do plano quando informado no evento.</param>
 /// <param name="CurrentPeriodEndUtc">Término do ciclo em UTC quando informado no evento.</param>
+/// <param name="ExternalCustomerId">Identificador externo opcional do cliente de cobrança associado (ex.: <c>cus_...</c>).</param>
+/// <param name="ExternalInvoiceId">Identificador externo opcional da fatura associada em eventos de cobrança (ex.: <c>in_...</c>).</param>
+/// <param name="ExternalChargeId">Identificador externo opcional da cobrança associada em eventos de disputa/reembolso (ex.: <c>ch_...</c>).</param>
+/// <param name="ProviderPriceId">Identificador externo opcional do preço/plano no provedor (ex.: <c>price_...</c>).</param>
 public sealed record SubscriptionWebhookNotification(
   SubscriptionProvider Provider,
   string ExternalEventId,
@@ -195,7 +211,11 @@ public sealed record SubscriptionWebhookNotification(
   ExternalSubscriptionId? ExternalSubscriptionId,
   Guid? UserId,
   PlanCode? PlanCode,
-  DateTimeOffset? CurrentPeriodEndUtc);
+  DateTimeOffset? CurrentPeriodEndUtc,
+  ExternalCustomerId? ExternalCustomerId = null,
+  string? ExternalInvoiceId = null,
+  string? ExternalChargeId = null,
+  string? ProviderPriceId = null);
 
 /// <summary>
 /// Porta de infraestrutura para validação criptográfica e interpretação de webhooks de assinatura.
@@ -283,6 +303,14 @@ public interface IPaymentPlanCatalog
   /// <param name="planCode">Código do plano solicitado.</param>
   /// <returns>Um <see cref="Result{T}"/> com o plano resolvido ou erro previsível de indisponibilidade/não encontrado.</returns>
   Result<ResolvedPaymentPlan> ResolvePlan(SubscriptionProvider provider, PlanCode planCode);
+
+  /// <summary>
+  /// Resolve o <see cref="PlanCode"/> de domínio correspondente a um identificador externo de preço (<c>price_...</c>) do provedor.
+  /// </summary>
+  /// <param name="provider">Provedor de pagamento de origem.</param>
+  /// <param name="providerPriceId">Identificador externo do objeto Price no provedor.</param>
+  /// <returns>O <see cref="PlanCode"/> correspondente quando mapeado no catálogo; caso contrário, <c>null</c>.</returns>
+  PlanCode? ResolvePlanCodeByPriceId(SubscriptionProvider provider, string providerPriceId);
 }
 
 /// <summary>
@@ -382,13 +410,15 @@ public interface IPaymentCustomerPortalGateway
 /// <param name="PlanCode">Código do plano mapeado para o domínio LITURG.</param>
 /// <param name="Status">Estado normalizado da assinatura.</param>
 /// <param name="CurrentPeriodEndUtc">Data e hora em UTC de encerramento do ciclo vigente.</param>
+/// <param name="UserId">Identificador opcional da conta LITURG encontrado nos metadados da assinatura no provedor.</param>
 public sealed record ReconciledSubscriptionSnapshot(
   SubscriptionProvider Provider,
   ExternalSubscriptionId ExternalSubscriptionId,
   ExternalCustomerId? ExternalCustomerId,
   PlanCode PlanCode,
   SubscriptionStatus Status,
-  DateTimeOffset CurrentPeriodEndUtc);
+  DateTimeOffset CurrentPeriodEndUtc,
+  Guid? UserId = null);
 
 /// <summary>
 /// Porta multi-gateway para consulta autoritativa e reconciliação de assinatura junto ao provedor externo (ADR-0049).
@@ -405,5 +435,34 @@ public interface ISubscriptionReconciliationGateway
   Task<Result<ReconciledSubscriptionSnapshot>> FetchSubscriptionAsync(
     SubscriptionProvider provider,
     ExternalSubscriptionId externalSubscriptionId,
+    CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Contexto resolvido junto ao provedor externo para eventos de cobrança ou disputa que não carregam a assinatura diretamente.
+/// </summary>
+/// <param name="ExternalSubscriptionId">Identificador externo da assinatura associada, quando localizado.</param>
+/// <param name="ExternalCustomerId">Identificador externo do cliente de cobrança associado, quando localizado.</param>
+public sealed record ResolvedWebhookChargeContext(
+  ExternalSubscriptionId? ExternalSubscriptionId,
+  ExternalCustomerId? ExternalCustomerId);
+
+/// <summary>
+/// Porta multi-gateway para enriquecimento sob demanda de metadados ausentes em eventos de cobrança ou disputa (ADR-0049).
+/// </summary>
+public interface ISubscriptionWebhookEnricher
+{
+  /// <summary>
+  /// Resolve o identificador da assinatura e do cliente externo a partir de uma fatura ou cobrança no provedor.
+  /// </summary>
+  /// <param name="provider">Provedor de pagamento de origem.</param>
+  /// <param name="externalInvoiceId">Identificador externo da fatura (ex.: <c>in_...</c>), quando disponível.</param>
+  /// <param name="externalChargeId">Identificador externo da cobrança (ex.: <c>ch_...</c>), quando disponível.</param>
+  /// <param name="cancellationToken">Token de cancelamento.</param>
+  /// <returns>Um <see cref="Result{T}"/> com o contexto resolvido ou erro transitório de integração.</returns>
+  Task<Result<ResolvedWebhookChargeContext>> ResolveChargeContextAsync(
+    SubscriptionProvider provider,
+    string? externalInvoiceId,
+    string? externalChargeId,
     CancellationToken cancellationToken = default);
 }

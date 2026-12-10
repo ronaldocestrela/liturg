@@ -222,4 +222,12 @@ public static class SubscriptionErrors
     "subscriptions.checkout_payment_not_completed",
     "O pagamento desta sessão de checkout ainda não foi confirmado.",
     ErrorType.Validation);
+
+  /// <summary>
+  /// Falha transitória ao consultar o provedor externo para enriquecer dados de um evento de webhook.
+  /// </summary>
+  public static readonly Error WebhookEnrichmentFailed = new(
+    "subscriptions.webhook_enrichment_failed",
+    "Não foi possível consultar o provedor externo para enriquecer o evento de webhook no momento.",
+    ErrorType.ExternalFailure);
 }

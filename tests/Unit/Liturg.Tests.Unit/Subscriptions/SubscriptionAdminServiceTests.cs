@@ -2,6 +2,7 @@ using Liturg.Modules.Subscriptions.Application;
 using Liturg.Modules.Subscriptions.Application.Contracts;
 using Liturg.Modules.Subscriptions.Domain;
 using Liturg.SharedKernel;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Liturg.Tests.Unit.Subscriptions;
 
@@ -60,7 +61,15 @@ public sealed class SubscriptionAdminServiceTests
     Assert.True(receiptResult.IsFailure);
     Assert.Equal(SubscriptionErrors.InvalidProvider.Code, receiptResult.Error.Code);
 
-    var webhookCmd = new ProcessSubscriptionWebhookCommand(repo, new UnusedWebhookVerifier(), clock);
+    var webhookCmd = new ProcessSubscriptionWebhookCommand(
+      repo,
+      new UnusedBillingCustomerRepository(),
+      new UnusedWebhookVerifier(),
+      new UnusedReconciliationGateway(),
+      new UnusedWebhookEnricher(),
+      new UnusedPlanCatalog(),
+      clock,
+      NullLogger<ProcessSubscriptionWebhookCommand>.Instance);
     var webhookResult = await webhookCmd.ExecuteAsync(SubscriptionProvider.Manual, "{}", new Dictionary<string, string>());
     Assert.True(webhookResult.IsFailure);
     Assert.Equal(SubscriptionErrors.InvalidProvider.Code, webhookResult.Error.Code);
@@ -130,6 +139,12 @@ public sealed class SubscriptionAdminServiceTests
       return Task.FromResult(Result.Success());
     }
 
+    public Task<bool> HasProcessedWebhookEventAsync(
+      SubscriptionProvider provider,
+      string externalEventId,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(false);
+
     public Task<Result<WebhookApplyStatus>> ApplyWebhookUpdateAsync(
       SubscriptionProvider provider,
       string externalEventId,
@@ -166,5 +181,33 @@ public sealed class SubscriptionAdminServiceTests
       int limit,
       CancellationToken cancellationToken = default) =>
       Task.FromResult<IReadOnlyList<ProcessedWebhookRecord>>([]);
+  }
+
+  private sealed class UnusedReconciliationGateway : ISubscriptionReconciliationGateway
+  {
+    public Task<Result<ReconciledSubscriptionSnapshot>> FetchSubscriptionAsync(
+      SubscriptionProvider provider,
+      ExternalSubscriptionId externalSubscriptionId,
+      CancellationToken cancellationToken = default) =>
+      throw new InvalidOperationException("Não deve ser chamado para provedor Manual.");
+  }
+
+  private sealed class UnusedWebhookEnricher : ISubscriptionWebhookEnricher
+  {
+    public Task<Result<ResolvedWebhookChargeContext>> ResolveChargeContextAsync(
+      SubscriptionProvider provider,
+      string? externalInvoiceId,
+      string? externalChargeId,
+      CancellationToken cancellationToken = default) =>
+      throw new InvalidOperationException("Não deve ser chamado para provedor Manual.");
+  }
+
+  private sealed class UnusedPlanCatalog : IPaymentPlanCatalog
+  {
+    public bool IsProviderEnabled(SubscriptionProvider provider) => false;
+    public IReadOnlyList<SubscriptionPlanOption> ListEnabledPlans(SubscriptionProvider provider) => [];
+    public Result<ResolvedPaymentPlan> ResolvePlan(SubscriptionProvider provider, PlanCode planCode) =>
+      Result.Failure<ResolvedPaymentPlan>(SubscriptionErrors.ProviderUnavailable);
+    public PlanCode? ResolvePlanCodeByPriceId(SubscriptionProvider provider, string providerPriceId) => null;
   }
 }

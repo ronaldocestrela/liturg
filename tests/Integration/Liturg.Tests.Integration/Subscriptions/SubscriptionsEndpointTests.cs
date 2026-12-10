@@ -222,6 +222,190 @@ public sealed class SubscriptionsEndpointTests : IDisposable
   }
 
   [Fact]
+  public async Task Stripe_dahlia_webhooks_cover_checkout_completed_out_of_order_grace_recovery_cancel_expire_and_dispute()
+  {
+    // Cenário A: checkout.session.completed ativa assinatura sem precisar de /recibos/verificar,
+    // seguido por GracePeriod -> Active (recuperação), Canceled -> Expired e revogação via dispute.
+    var (userId, token) = await RegisterAndGetUserAsync();
+    _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+    var subId = $"sub_dahlia_int_{Guid.NewGuid():N}";
+    var custId = $"cus_dahlia_int_{Guid.NewGuid():N}";
+    var initialPeriodEnd = DateTimeOffset.UtcNow.AddDays(30);
+
+    _factory.ReconciliationState.Next = Result.Success(new ReconciledSubscriptionSnapshot(
+      SubscriptionProvider.Stripe,
+      ExternalSubscriptionId.Create(subId).Value,
+      ExternalCustomerId.Create(custId).Value,
+      PlanCode.Create("liturg_mensal").Value,
+      SubscriptionStatus.Active,
+      initialPeriodEnd,
+      userId));
+
+    var checkoutEvent = $$"""
+      {
+        "id": "evt_cs_int_{{Guid.NewGuid():N}}",
+        "type": "checkout.session.completed",
+        "data": {
+          "object": {
+            "id": "cs_int_dahlia_01",
+            "mode": "subscription",
+            "payment_status": "paid",
+            "customer": "{{custId}}",
+            "subscription": "{{subId}}",
+            "client_reference_id": "{{userId}}",
+            "metadata": { "plan_code": "liturg_mensal" }
+          }
+        }
+      }
+      """;
+
+    var csResp = await SendSignedStripeWebhookAsync(checkoutEvent);
+    Assert.Equal(HttpStatusCode.OK, csResp.StatusCode);
+    Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/assinaturas/acesso")).StatusCode);
+
+    // Transição Active -> GracePeriod (invoice.payment_failed com next_payment_attempt mantém acesso).
+    var paymentFailedEvent = $$"""
+      {
+        "id": "evt_fail_int_{{Guid.NewGuid():N}}",
+        "type": "invoice.payment_failed",
+        "data": {
+          "object": {
+            "id": "in_fail_int_01",
+            "customer": "{{custId}}",
+            "next_payment_attempt": {{DateTimeOffset.UtcNow.AddDays(3).ToUnixTimeSeconds()}},
+            "parent": { "subscription_details": { "subscription": "{{subId}}" } }
+          }
+        }
+      }
+      """;
+
+    Assert.Equal(HttpStatusCode.OK, (await SendSignedStripeWebhookAsync(paymentFailedEvent)).StatusCode);
+    var graceSub = await _client.GetFromJsonAsync<CurrentSubscriptionResponse>("/assinaturas/atual");
+    Assert.Equal("GracePeriod", graceSub!.Status);
+    Assert.True(graceSub.HasActiveAccess);
+
+    // Recuperação GracePeriod -> Active (invoice.paid com formato dahlia + upgrade de plano via price_int_anual).
+    var renewedPeriodEnd = DateTimeOffset.UtcNow.AddDays(365).ToUnixTimeSeconds();
+    var invoicePaidEvent = $$"""
+      {
+        "id": "evt_paid_int_{{Guid.NewGuid():N}}",
+        "type": "invoice.paid",
+        "data": {
+          "object": {
+            "id": "in_paid_int_01",
+            "customer": "{{custId}}",
+            "parent": { "subscription_details": { "subscription": "{{subId}}" } },
+            "lines": {
+              "data": [
+                {
+                  "period": { "end": {{renewedPeriodEnd}} },
+                  "pricing": { "price_details": { "price": "price_int_anual" } }
+                }
+              ]
+            }
+          }
+        }
+      }
+      """;
+
+    Assert.Equal(HttpStatusCode.OK, (await SendSignedStripeWebhookAsync(invoicePaidEvent)).StatusCode);
+    var recoveredSub = await _client.GetFromJsonAsync<CurrentSubscriptionResponse>("/assinaturas/atual");
+    Assert.Equal("Active", recoveredSub!.Status);
+    Assert.Equal("liturg_anual", recoveredSub.PlanCode);
+
+    // Transição Active -> Canceled (cancel_at_period_end = true mantém acesso até fim do ciclo).
+    var cancelScheduledEvent = $$"""
+      {
+        "id": "evt_cancel_int_{{Guid.NewGuid():N}}",
+        "type": "customer.subscription.updated",
+        "data": {
+          "object": {
+            "id": "{{subId}}",
+            "customer": "{{custId}}",
+            "status": "active",
+            "cancel_at_period_end": true,
+            "items": { "data": [ { "current_period_end": {{renewedPeriodEnd}} } ] }
+          }
+        }
+      }
+      """;
+
+    Assert.Equal(HttpStatusCode.OK, (await SendSignedStripeWebhookAsync(cancelScheduledEvent)).StatusCode);
+    var canceledSub = await _client.GetFromJsonAsync<CurrentSubscriptionResponse>("/assinaturas/atual");
+    Assert.Equal("Canceled", canceledSub!.Status);
+    Assert.True(canceledSub.HasActiveAccess);
+
+    // Transição Canceled -> Expired (customer.subscription.deleted encerra acesso imediatamente).
+    var deletedEvent = $$"""
+      {
+        "id": "evt_del_int_{{Guid.NewGuid():N}}",
+        "type": "customer.subscription.deleted",
+        "data": {
+          "object": {
+            "id": "{{subId}}",
+            "customer": "{{custId}}",
+            "status": "canceled",
+            "items": { "data": [ { "current_period_end": {{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}} } ] }
+          }
+        }
+      }
+      """;
+
+    Assert.Equal(HttpStatusCode.OK, (await SendSignedStripeWebhookAsync(deletedEvent)).StatusCode);
+    Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/assinaturas/acesso")).StatusCode);
+
+    // Cenário B: Evento fora de ordem (invoice.paid chegando antes de checkout.session.completed)
+    // resolvendo o usuário via BillingCustomer já persistido, seguido por charge.dispute.created.
+    var subOutOfOrder = $"sub_ooo_int_{Guid.NewGuid():N}";
+    var oooPaidEvent = $$"""
+      {
+        "id": "evt_ooo_int_{{Guid.NewGuid():N}}",
+        "type": "invoice.paid",
+        "data": {
+          "object": {
+            "id": "in_ooo_int_01",
+            "customer": "{{custId}}",
+            "parent": { "subscription_details": { "subscription": "{{subOutOfOrder}}" } },
+            "lines": {
+              "data": [
+                {
+                  "period": { "end": {{DateTimeOffset.UtcNow.AddDays(30).ToUnixTimeSeconds()}} },
+                  "pricing": { "price_details": { "price": "price_int_mensal" } }
+                }
+              ]
+            }
+          }
+        }
+      }
+      """;
+
+    Assert.Equal(HttpStatusCode.OK, (await SendSignedStripeWebhookAsync(oooPaidEvent)).StatusCode);
+    Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/assinaturas/acesso")).StatusCode);
+
+    // Disputa (charge.dispute.created) resolvida pelo enricher revoga imediatamente -> 403 Forbidden.
+    _factory.WebhookEnricherState.Next = Result.Success(new ResolvedWebhookChargeContext(
+      ExternalSubscriptionId.Create(subOutOfOrder).Value,
+      ExternalCustomerId.Create(custId).Value));
+
+    var disputeEvent = $$"""
+      {
+        "id": "evt_dp_int_{{Guid.NewGuid():N}}",
+        "type": "charge.dispute.created",
+        "data": {
+          "object": {
+            "id": "dp_int_01",
+            "charge": "ch_int_disputed_01"
+          }
+        }
+      }
+      """;
+
+    Assert.Equal(HttpStatusCode.OK, (await SendSignedStripeWebhookAsync(disputeEvent)).StatusCode);
+    Assert.Equal(HttpStatusCode.Forbidden, (await _client.GetAsync("/assinaturas/acesso")).StatusCode);
+  }
+
+  [Fact]
   public async Task OpenApi_document_exposes_subscriptions_routes()
   {
     var openApiJson = await _client.GetStringAsync("/openapi/v1.json");

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Liturg.Modules.Subscriptions.Domain;
+using Liturg.Modules.Subscriptions.Infrastructure.Providers.Stripe;
 using Liturg.SharedKernel;
 using Microsoft.Extensions.Options;
 
@@ -84,97 +85,7 @@ public sealed class ConfiguredSubscriptionWebhookVerifier(
       return Result.Failure<SubscriptionWebhookNotification>(SubscriptionErrors.InvalidWebhookSignature);
     }
 
-    try
-    {
-      using var doc = JsonDocument.Parse(rawPayload);
-      var root = doc.RootElement;
-
-      var eventId = root.TryGetProperty("id", out var idProp) ? idProp.GetString() : null;
-      var eventType = root.TryGetProperty("type", out var typeProp) ? typeProp.GetString() : null;
-
-      if (string.IsNullOrWhiteSpace(eventId) || string.IsNullOrWhiteSpace(eventType))
-      {
-        return Result.Failure<SubscriptionWebhookNotification>(SubscriptionErrors.InvalidWebhookPayload);
-      }
-
-      if (!root.TryGetProperty("data", out var data)
-          || !data.TryGetProperty("object", out var obj)
-          || obj.ValueKind != JsonValueKind.Object)
-      {
-        return Result.Failure<SubscriptionWebhookNotification>(SubscriptionErrors.InvalidWebhookPayload);
-      }
-
-      var externalSubRaw = obj.TryGetProperty("subscription", out var subRef) && subRef.ValueKind == JsonValueKind.String
-        ? subRef.GetString()
-        : obj.TryGetProperty("id", out var objId) ? objId.GetString() : null;
-
-      ExternalSubscriptionId? externalSubId = null;
-      if (!string.IsNullOrWhiteSpace(externalSubRaw))
-      {
-        var extResult = ExternalSubscriptionId.Create(externalSubRaw);
-        if (extResult.IsSuccess)
-        {
-          externalSubId = extResult.Value;
-        }
-      }
-
-      Guid? userId = null;
-      PlanCode? planCode = null;
-      if (obj.TryGetProperty("metadata", out var meta) && meta.ValueKind == JsonValueKind.Object)
-      {
-        if (meta.TryGetProperty("user_id", out var userProp) && Guid.TryParse(userProp.GetString(), out var parsedUser))
-        {
-          userId = parsedUser;
-        }
-
-        if (meta.TryGetProperty("plan_code", out var planProp))
-        {
-          var planResult = PlanCode.Create(planProp.GetString());
-          if (planResult.IsSuccess)
-          {
-            planCode = planResult.Value;
-          }
-        }
-      }
-
-      DateTimeOffset? periodEndUtc = null;
-      if (obj.TryGetProperty("current_period_end", out var periodProp) && periodProp.TryGetInt64(out var unixEnd))
-      {
-        periodEndUtc = DateTimeOffset.FromUnixTimeSeconds(unixEnd);
-      }
-
-      var cancelAtPeriodEnd = obj.TryGetProperty("cancel_at_period_end", out var cancelProp)
-        && cancelProp.ValueKind == JsonValueKind.True;
-
-      var statusRaw = obj.TryGetProperty("status", out var statusProp) ? statusProp.GetString() : null;
-
-      var kind = eventType switch
-      {
-        "customer.subscription.created" or "invoice.paid" => SubscriptionWebhookEventKind.ActivatedOrRenewed,
-        "customer.subscription.updated" when cancelAtPeriodEnd => SubscriptionWebhookEventKind.Canceled,
-        "customer.subscription.updated" when statusRaw == "past_due" => SubscriptionWebhookEventKind.EnteredGracePeriod,
-        "customer.subscription.updated" when statusRaw is "active" or "trialing" => SubscriptionWebhookEventKind.ActivatedOrRenewed,
-        "customer.subscription.updated" when statusRaw is "unpaid" or "incomplete_expired" => SubscriptionWebhookEventKind.Expired,
-        "customer.subscription.deleted" => SubscriptionWebhookEventKind.Expired,
-        "invoice.payment_failed" => SubscriptionWebhookEventKind.EnteredGracePeriod,
-        "charge.refunded" or "charge.dispute.created" => SubscriptionWebhookEventKind.Revoked,
-        _ => SubscriptionWebhookEventKind.Ignored
-      };
-
-      return Result.Success(new SubscriptionWebhookNotification(
-        SubscriptionProvider.Stripe,
-        eventId,
-        eventType,
-        kind,
-        externalSubId,
-        userId,
-        planCode,
-        periodEndUtc));
-    }
-    catch (JsonException)
-    {
-      return Result.Failure<SubscriptionWebhookNotification>(SubscriptionErrors.InvalidWebhookPayload);
-    }
+    return StripeWebhookPayloadParser.Parse(rawPayload);
   }
 
   private static Result<SubscriptionWebhookNotification> VerifyAndParseHmacProvider(

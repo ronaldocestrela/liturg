@@ -58,6 +58,24 @@ public sealed class ConfiguredPaymentPlanCatalog(IOptions<SubscriptionsOptions> 
       : Result.Success(match);
   }
 
+  /// <inheritdoc />
+  public PlanCode? ResolvePlanCodeByPriceId(SubscriptionProvider provider, string providerPriceId)
+  {
+    if (provider != SubscriptionProvider.Stripe || string.IsNullOrWhiteSpace(providerPriceId))
+    {
+      return null;
+    }
+
+    var normalizedPriceId = providerPriceId.Trim();
+    var match = BuildStripePlans(options.Value.Stripe)
+      .FirstOrDefault(entry => string.Equals(
+        entry.ProviderPriceId,
+        normalizedPriceId,
+        StringComparison.Ordinal));
+
+    return match?.Option.PlanCode;
+  }
+
   private static IReadOnlyList<ResolvedPaymentPlan> BuildStripePlans(StripeSubscriptionOptions stripe)
   {
     var results = new List<ResolvedPaymentPlan>(stripe.Plans.Count);

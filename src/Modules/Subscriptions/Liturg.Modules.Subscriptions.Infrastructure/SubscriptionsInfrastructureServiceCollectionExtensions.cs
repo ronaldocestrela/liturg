@@ -52,6 +52,8 @@ public static class SubscriptionsInfrastructureServiceCollectionExtensions
     services.AddSingleton<IPaymentPlanCatalog, ConfiguredPaymentPlanCatalog>();
     services.AddSingleton<StripeClientFactory>();
     services.AddScoped<IPaymentCheckoutGateway, StripePaymentCheckoutGateway>();
+    services.AddScoped<ISubscriptionReconciliationGateway, StripeSubscriptionReconciliationGateway>();
+    services.AddScoped<ISubscriptionWebhookEnricher, StripeWebhookEnricher>();
     services.AddScoped<ISubscriptionReceiptVerifier, ConfiguredSubscriptionReceiptVerifier>();
     services.AddSingleton<ISubscriptionWebhookVerifier, ConfiguredSubscriptionWebhookVerifier>();
 

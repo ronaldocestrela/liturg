@@ -199,20 +199,38 @@ public static class SubscriptionsEndpoints
           var result = await command.ExecuteAsync(providerResult.Value, rawPayload, headers, ct);
           return result.IsSuccess
             ? Results.Ok(WebhookAckResponse.FromResult(result.Value))
-            : ToProblem(result);
+            : ToWebhookProblem(result);
         })
       .AllowAnonymous()
       .RequireRateLimiting("webhook")
       .WithName("ReceberWebhookAssinatura")
       .WithSummary("Recebe e processa notificações assíncronas (webhooks) dos provedores de pagamento")
-      .WithDescription("Valida assinatura criptográfica obrigatória (HMAC/JWS) e aplica transições de assinatura de forma idempotente.")
+      .WithDescription("Valida assinatura criptográfica obrigatória (HMAC/JWS), suporta a matriz completa de 8 eventos Stripe na API 2026-06-24.dahlia com enriquecimento sob demanda e aplica transições de assinatura de forma idempotente. Retorna 503 apenas em falhas transitórias de integração para retentativa automática.")
       .Produces<WebhookAckResponse>(StatusCodes.Status200OK)
       .ProducesProblem(StatusCodes.Status400BadRequest)
       .ProducesProblem(StatusCodes.Status401Unauthorized)
       .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-      .ProducesProblem(StatusCodes.Status429TooManyRequests);
+      .ProducesProblem(StatusCodes.Status429TooManyRequests)
+      .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
     return endpoints;
+  }
+
+  private static IResult ToWebhookProblem<T>(Result<T> result)
+  {
+    if (string.Equals(result.Error.Code, SubscriptionErrors.WebhookEnrichmentFailed.Code, StringComparison.Ordinal))
+    {
+      return Results.Problem(
+        title: result.Error.Message,
+        statusCode: StatusCodes.Status503ServiceUnavailable,
+        extensions: new Dictionary<string, object?>
+        {
+          ["code"] = result.Error.Code,
+          ["errorType"] = result.Error.ErrorType.ToString()
+        });
+    }
+
+    return ToProblem(result);
   }
 
   private static IResult ToProblem(Result result)

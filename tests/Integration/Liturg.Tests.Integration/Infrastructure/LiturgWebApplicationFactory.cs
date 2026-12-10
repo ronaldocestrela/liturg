@@ -51,6 +51,16 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
   public TestPaymentCheckoutState CheckoutState { get; } = new();
 
   /// <summary>
+  /// Estado configurável do gateway de reconciliação de assinatura nos testes de integração.
+  /// </summary>
+  public TestSubscriptionReconciliationState ReconciliationState { get; } = new();
+
+  /// <summary>
+  /// Estado configurável do enriquecedor de webhooks de cobrança/disputa nos testes de integração.
+  /// </summary>
+  public TestSubscriptionWebhookEnricherState WebhookEnricherState { get; } = new();
+
+  /// <summary>
   /// Estado configurável do cliente de chat do Assistente nos testes de integração.
   /// </summary>
   public TestAssistantChatState AssistantChatState { get; } = new();
@@ -105,6 +115,14 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
       services.RemoveAll<IPaymentCheckoutGateway>();
       services.AddSingleton(CheckoutState);
       services.AddSingleton<IPaymentCheckoutGateway, TestPaymentCheckoutGateway>();
+
+      services.RemoveAll<ISubscriptionReconciliationGateway>();
+      services.AddSingleton(ReconciliationState);
+      services.AddSingleton<ISubscriptionReconciliationGateway, TestSubscriptionReconciliationGateway>();
+
+      services.RemoveAll<ISubscriptionWebhookEnricher>();
+      services.AddSingleton(WebhookEnricherState);
+      services.AddSingleton<ISubscriptionWebhookEnricher, TestSubscriptionWebhookEnricher>();
 
       services.RemoveAll<IChatClient>();
       services.AddSingleton(AssistantChatState);
@@ -192,6 +210,51 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
       state.LastRequest = request;
       return Task.FromResult(state.Responder(request));
     }
+  }
+
+  /// <summary>
+  /// Estado configurável do gateway de reconciliação de assinaturas nos testes de integração.
+  /// </summary>
+  public sealed class TestSubscriptionReconciliationState
+  {
+    /// <summary>
+    /// Próximo resultado retornado ao consultar uma assinatura externa.
+    /// </summary>
+    public Result<ReconciledSubscriptionSnapshot> Next { get; set; } =
+      Result.Failure<ReconciledSubscriptionSnapshot>(SubscriptionErrors.ProviderUnavailable);
+  }
+
+  private sealed class TestSubscriptionReconciliationGateway(TestSubscriptionReconciliationState state)
+    : ISubscriptionReconciliationGateway
+  {
+    public Task<Result<ReconciledSubscriptionSnapshot>> FetchSubscriptionAsync(
+      SubscriptionProvider provider,
+      ExternalSubscriptionId externalSubscriptionId,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(state.Next);
+  }
+
+  /// <summary>
+  /// Estado configurável do enriquecedor de webhooks de cobrança/disputa nos testes de integração.
+  /// </summary>
+  public sealed class TestSubscriptionWebhookEnricherState
+  {
+    /// <summary>
+    /// Próximo resultado retornado ao resolver contexto de cobrança ou disputa.
+    /// </summary>
+    public Result<ResolvedWebhookChargeContext> Next { get; set; } =
+      Result.Success(new ResolvedWebhookChargeContext(null, null));
+  }
+
+  private sealed class TestSubscriptionWebhookEnricher(TestSubscriptionWebhookEnricherState state)
+    : ISubscriptionWebhookEnricher
+  {
+    public Task<Result<ResolvedWebhookChargeContext>> ResolveChargeContextAsync(
+      SubscriptionProvider provider,
+      string? externalInvoiceId,
+      string? externalChargeId,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(state.Next);
   }
 
   /// <summary>

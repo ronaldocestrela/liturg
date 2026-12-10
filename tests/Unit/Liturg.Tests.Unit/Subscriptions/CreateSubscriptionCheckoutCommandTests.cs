@@ -254,6 +254,9 @@ public sealed class CreateSubscriptionCheckoutCommandTests
         ? Result.Failure<ResolvedPaymentPlan>(SubscriptionErrors.PlanNotFound)
         : Result.Success(match);
     }
+
+    public PlanCode? ResolvePlanCodeByPriceId(SubscriptionProvider provider, string providerPriceId) =>
+      _plans.FirstOrDefault(p => string.Equals(p.ProviderPriceId, providerPriceId, StringComparison.Ordinal))?.Option.PlanCode;
   }
 
   private sealed class CapturingCheckoutGateway : IPaymentCheckoutGateway
@@ -335,6 +338,12 @@ public sealed class CreateSubscriptionCheckoutCommandTests
 
       return Task.FromResult(Result.Success());
     }
+
+    public Task<bool> HasProcessedWebhookEventAsync(
+      SubscriptionProvider provider,
+      string externalEventId,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(false);
 
     public Task<Result<WebhookApplyStatus>> ApplyWebhookUpdateAsync(
       SubscriptionProvider provider,
