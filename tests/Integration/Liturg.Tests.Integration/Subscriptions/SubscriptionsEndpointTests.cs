@@ -37,9 +37,98 @@ public sealed class SubscriptionsEndpointTests : IDisposable
   {
     var currentResponse = await _client.GetAsync("/assinaturas/atual");
     var accessResponse = await _client.GetAsync("/assinaturas/acesso");
+    var checkoutResponse = await _client.PostAsJsonAsync(
+      "/assinaturas/checkout",
+      new CreateCheckoutSessionRequest("liturg_mensal", "/assistente"));
 
     Assert.Equal(HttpStatusCode.Unauthorized, currentResponse.StatusCode);
     Assert.Equal(HttpStatusCode.Unauthorized, accessResponse.StatusCode);
+    Assert.Equal(HttpStatusCode.Unauthorized, checkoutResponse.StatusCode);
+  }
+
+  [Fact]
+  public async Task Dynamic_checkout_and_receipt_verification_flow_enforces_ownership_and_blocks_duplicate_checkout()
+  {
+    // 1. Catálogo público lista planos sem vazar identificadores internos price_...
+    var plansResponse = await _client.GetAsync("/assinaturas/planos");
+    Assert.Equal(HttpStatusCode.OK, plansResponse.StatusCode);
+    var plansRaw = await plansResponse.Content.ReadAsStringAsync();
+    Assert.DoesNotContain("price_int_", plansRaw, StringComparison.Ordinal);
+
+    var plans = JsonSerializer.Deserialize<SubscriptionPlansResponse>(
+      plansRaw,
+      new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+    Assert.NotNull(plans);
+    Assert.True(plans!.IsWebCheckoutEnabled);
+    Assert.Equal("stripe", plans.Provider);
+    Assert.Equal(2, plans.Plans.Count);
+
+    var (userId, token) = await RegisterAndGetUserAsync();
+    _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+    // 2. Open Redirect em returnPath é bloqueado com 400 Bad Request.
+    var badRedirect = await _client.PostAsJsonAsync(
+      "/assinaturas/checkout",
+      new CreateCheckoutSessionRequest("liturg_mensal", "https://evil.example"));
+    Assert.Equal(HttpStatusCode.BadRequest, badRedirect.StatusCode);
+
+    // 3. POST /assinaturas/checkout cria sessão, vincula BillingCustomer no SQL e retorna 200 OK.
+    var checkoutResponse = await _client.PostAsJsonAsync(
+      "/assinaturas/checkout",
+      new CreateCheckoutSessionRequest("liturg_anual", "/assistente"));
+    Assert.Equal(HttpStatusCode.OK, checkoutResponse.StatusCode);
+    var checkout = await checkoutResponse.Content.ReadFromJsonAsync<CreateCheckoutSessionResponse>();
+    Assert.NotNull(checkout);
+    Assert.StartsWith("https://checkout.stripe.com/c/pay/cs_int_", checkout!.CheckoutUrl, StringComparison.Ordinal);
+    Assert.Equal("stripe", checkout.Provider);
+    Assert.NotNull(_factory.CheckoutState.LastRequest);
+    Assert.Equal("price_int_anual", _factory.CheckoutState.LastRequest!.ProviderPriceId);
+    Assert.NotNull(_factory.CheckoutState.LastRequest.CustomerEmail);
+
+    var expectedCustomerId = ExternalCustomerId.Create($"cus_int_{userId:N}").Value;
+    var externalSubId = ExternalSubscriptionId.Create($"sub_int_checkout_{Guid.NewGuid():N}").Value;
+
+    // 4. Sessão pertencente a outro usuário é rejeitada com 403 Forbidden.
+    _factory.ReceiptState.Next = Result.Success(new VerifiedSubscriptionReceipt(
+      SubscriptionProvider.Stripe,
+      externalSubId,
+      PlanCode.Create("liturg_anual").Value,
+      SubscriptionStatus.Active,
+      DateTimeOffset.UtcNow.AddDays(365),
+      expectedCustomerId,
+      ExpectedUserId: Guid.NewGuid()));
+
+    var forbiddenVerify = await _client.PostAsJsonAsync(
+      "/assinaturas/recibos/verificar",
+      new VerifyReceiptRequest("stripe", checkout.SessionId));
+    Assert.Equal(HttpStatusCode.Forbidden, forbiddenVerify.StatusCode);
+
+    // 5. Sessão pertencente ao titular ativa o entitlement e libera GET /assinaturas/acesso.
+    _factory.ReceiptState.Next = Result.Success(new VerifiedSubscriptionReceipt(
+      SubscriptionProvider.Stripe,
+      externalSubId,
+      PlanCode.Create("liturg_anual").Value,
+      SubscriptionStatus.Active,
+      DateTimeOffset.UtcNow.AddDays(365),
+      expectedCustomerId,
+      ExpectedUserId: userId));
+
+    var verifyResponse = await _client.PostAsJsonAsync(
+      "/assinaturas/recibos/verificar",
+      new VerifyReceiptRequest("stripe", checkout.SessionId));
+    Assert.Equal(HttpStatusCode.OK, verifyResponse.StatusCode);
+
+    var accessResponse = await _client.GetAsync("/assinaturas/acesso");
+    Assert.Equal(HttpStatusCode.OK, accessResponse.StatusCode);
+
+    // 6. Novo checkout para usuário já assinante retorna 409 Conflict com ProblemDetails.
+    var duplicateCheckout = await _client.PostAsJsonAsync(
+      "/assinaturas/checkout",
+      new CreateCheckoutSessionRequest("liturg_mensal", "/conta"));
+    Assert.Equal(HttpStatusCode.Conflict, duplicateCheckout.StatusCode);
+    Assert.Equal("application/problem+json", duplicateCheckout.Content.Headers.ContentType?.MediaType);
+    using var conflictDoc = JsonDocument.Parse(await duplicateCheckout.Content.ReadAsStringAsync());
+    Assert.Equal("subscriptions.active_subscription_exists", conflictDoc.RootElement.GetProperty("code").GetString());
   }
 
   [Fact]
@@ -137,6 +226,8 @@ public sealed class SubscriptionsEndpointTests : IDisposable
   {
     var openApiJson = await _client.GetStringAsync("/openapi/v1.json");
 
+    Assert.Contains("/assinaturas/planos", openApiJson, StringComparison.Ordinal);
+    Assert.Contains("/assinaturas/checkout", openApiJson, StringComparison.Ordinal);
     Assert.Contains("/assinaturas/atual", openApiJson, StringComparison.Ordinal);
     Assert.Contains("/assinaturas/recibos/verificar", openApiJson, StringComparison.Ordinal);
     Assert.Contains("/assinaturas/acesso", openApiJson, StringComparison.Ordinal);
@@ -161,6 +252,12 @@ public sealed class SubscriptionsEndpointTests : IDisposable
 
   private async Task<string> RegisterAndGetAccessTokenAsync()
   {
+    var (_, token) = await RegisterAndGetUserAsync();
+    return token;
+  }
+
+  private async Task<(Guid UserId, string AccessToken)> RegisterAndGetUserAsync()
+  {
     var email = $"assinante-{Guid.NewGuid():N}@liturg.test";
     var response = await _client.PostAsJsonAsync(
       "/conta/cadastro",
@@ -168,6 +265,12 @@ public sealed class SubscriptionsEndpointTests : IDisposable
 
     Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-    return doc.RootElement.GetProperty("accessToken").GetString()!;
+    var accessToken = doc.RootElement.GetProperty("accessToken").GetString()!;
+    var jwtPayloadSegment = accessToken.Split('.')[1];
+    var paddedPayload = jwtPayloadSegment.Replace('-', '+').Replace('_', '/');
+    paddedPayload = paddedPayload.PadRight(paddedPayload.Length + ((4 - (paddedPayload.Length % 4)) % 4), '=');
+    using var jwtDoc = JsonDocument.Parse(Convert.FromBase64String(paddedPayload));
+    var userId = Guid.Parse(jwtDoc.RootElement.GetProperty("sub").GetString()!);
+    return (userId, accessToken);
   }
 }

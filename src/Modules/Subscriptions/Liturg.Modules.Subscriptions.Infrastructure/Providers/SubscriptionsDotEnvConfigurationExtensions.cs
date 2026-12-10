@@ -10,6 +10,7 @@ public static class SubscriptionsDotEnvConfigurationExtensions
   private static readonly IReadOnlyDictionary<string, string> EnvKeyMap =
     new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
+      ["WEB_PUBLIC_URL"] = "Subscriptions:WebPublicUrl",
       ["SUBSCRIPTIONS_STRIPE_ENABLED"] = "Subscriptions:Stripe:Enabled",
       ["SUBSCRIPTIONS_STRIPE_API_KEY"] = "Subscriptions:Stripe:ApiKey",
       ["SUBSCRIPTIONS_STRIPE_SECRET_KEY"] = "Subscriptions:Stripe:SecretKey",

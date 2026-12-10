@@ -51,12 +51,15 @@ public static class SubscriptionsInfrastructureServiceCollectionExtensions
     services.AddScoped<IBillingCustomerRepository, SqlBillingCustomerRepository>();
     services.AddSingleton<IPaymentPlanCatalog, ConfiguredPaymentPlanCatalog>();
     services.AddSingleton<StripeClientFactory>();
+    services.AddScoped<IPaymentCheckoutGateway, StripePaymentCheckoutGateway>();
     services.AddScoped<ISubscriptionReceiptVerifier, ConfiguredSubscriptionReceiptVerifier>();
     services.AddSingleton<ISubscriptionWebhookVerifier, ConfiguredSubscriptionWebhookVerifier>();
 
     services.AddScoped<ISubscriptionAccessService, SubscriptionAccessService>();
     services.AddScoped<ISubscriptionAdminService, SubscriptionAdminService>();
     services.AddScoped<GetCurrentSubscriptionQuery>();
+    services.AddScoped<ListSubscriptionPlansQuery>();
+    services.AddScoped<CreateSubscriptionCheckoutCommand>();
     services.AddScoped<VerifyAndSyncStoreReceiptCommand>();
     services.AddScoped<ProcessSubscriptionWebhookCommand>();
 

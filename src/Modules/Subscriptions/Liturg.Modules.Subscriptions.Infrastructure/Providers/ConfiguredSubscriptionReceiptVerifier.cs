@@ -74,10 +74,30 @@ public sealed class ConfiguredSubscriptionReceiptVerifier(
         await response.Content.ReadAsStreamAsync(cancellationToken),
         cancellationToken: cancellationToken);
 
-      var subElement = isCheckoutSession && doc.RootElement.TryGetProperty("subscription", out var expandedSub)
+      var root = doc.RootElement;
+      if (isCheckoutSession)
+      {
+        var mode = root.TryGetProperty("mode", out var modeProp) ? modeProp.GetString() : null;
+        if (!string.Equals(mode, "subscription", StringComparison.OrdinalIgnoreCase))
+        {
+          return Result.Failure<VerifiedSubscriptionReceipt>(SubscriptionErrors.ReceiptVerificationFailed);
+        }
+
+        var paymentStatus = root.TryGetProperty("payment_status", out var payStatusProp)
+          ? payStatusProp.GetString()
+          : null;
+
+        if (!string.Equals(paymentStatus, "paid", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(paymentStatus, "no_payment_required", StringComparison.OrdinalIgnoreCase))
+        {
+          return Result.Failure<VerifiedSubscriptionReceipt>(SubscriptionErrors.CheckoutPaymentNotCompleted);
+        }
+      }
+
+      var subElement = isCheckoutSession && root.TryGetProperty("subscription", out var expandedSub)
         && expandedSub.ValueKind == JsonValueKind.Object
           ? expandedSub
-          : doc.RootElement;
+          : root;
 
       var extIdRaw = subElement.TryGetProperty("id", out var idProp) ? idProp.GetString() : null;
       var extIdResult = ExternalSubscriptionId.Create(extIdRaw);
@@ -89,29 +109,43 @@ public sealed class ConfiguredSubscriptionReceiptVerifier(
       var statusRaw = subElement.TryGetProperty("status", out var statusProp) ? statusProp.GetString() : null;
       var status = MapStripeStatus(statusRaw);
 
-      var periodEndUnix = subElement.TryGetProperty("current_period_end", out var periodProp)
-        && periodProp.TryGetInt64(out var unixSeconds)
-          ? unixSeconds
-          : 0;
-
+      var periodEndUnix = ExtractStripeCurrentPeriodEndUnix(subElement);
       if (periodEndUnix <= 0)
       {
         return Result.Failure<VerifiedSubscriptionReceipt>(SubscriptionErrors.ReceiptVerificationFailed);
       }
 
-      var planRaw = ExtractStripePlanCode(subElement) ?? productId ?? "liturg_mensal";
+      var planRaw = ExtractStripePlanCode(subElement)
+        ?? (isCheckoutSession ? ExtractMetadataValue(root, "plan_code") : null)
+        ?? productId
+        ?? "liturg_mensal";
       var planResult = PlanCode.Create(planRaw);
       if (planResult.IsFailure)
       {
         return Result.Failure<VerifiedSubscriptionReceipt>(planResult.Error);
       }
 
+      var customerRaw = ExtractStripeCustomerId(root) ?? ExtractStripeCustomerId(subElement);
+      ExternalCustomerId? externalCustomerId = null;
+      if (!string.IsNullOrWhiteSpace(customerRaw))
+      {
+        var customerResult = ExternalCustomerId.Create(customerRaw);
+        if (customerResult.IsSuccess)
+        {
+          externalCustomerId = customerResult.Value;
+        }
+      }
+
+      var expectedUserId = ExtractStripeExpectedUserId(root, subElement, isCheckoutSession);
+
       return Result.Success(new VerifiedSubscriptionReceipt(
         SubscriptionProvider.Stripe,
         extIdResult.Value,
         planResult.Value,
         status,
-        DateTimeOffset.FromUnixTimeSeconds(periodEndUnix)));
+        DateTimeOffset.FromUnixTimeSeconds(periodEndUnix),
+        externalCustomerId,
+        expectedUserId));
     }
     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
     {
@@ -279,6 +313,80 @@ public sealed class ConfiguredSubscriptionReceiptVerifier(
       "unpaid" or "incomplete_expired" => SubscriptionStatus.Expired,
       _ => SubscriptionStatus.Expired
     };
+
+  private static long ExtractStripeCurrentPeriodEndUnix(JsonElement subElement)
+  {
+    // Na Stripe API 2026-06-24.dahlia, current_period_end reside em items.data[0].current_period_end.
+    if (subElement.TryGetProperty("items", out var items)
+        && items.TryGetProperty("data", out var data)
+        && data.ValueKind == JsonValueKind.Array
+        && data.GetArrayLength() > 0)
+    {
+      var firstItem = data[0];
+      if (firstItem.TryGetProperty("current_period_end", out var itemPeriodProp)
+          && itemPeriodProp.TryGetInt64(out var itemUnixSeconds)
+          && itemUnixSeconds > 0)
+      {
+        return itemUnixSeconds;
+      }
+    }
+
+    if (subElement.TryGetProperty("current_period_end", out var rootPeriodProp)
+        && rootPeriodProp.TryGetInt64(out var rootUnixSeconds)
+        && rootUnixSeconds > 0)
+    {
+      return rootUnixSeconds;
+    }
+
+    return 0;
+  }
+
+  private static string? ExtractStripeCustomerId(JsonElement element)
+  {
+    if (!element.TryGetProperty("customer", out var customerProp))
+    {
+      return null;
+    }
+
+    return customerProp.ValueKind switch
+    {
+      JsonValueKind.String => customerProp.GetString(),
+      JsonValueKind.Object when customerProp.TryGetProperty("id", out var idProp) => idProp.GetString(),
+      _ => null
+    };
+  }
+
+  private static Guid? ExtractStripeExpectedUserId(
+    JsonElement root,
+    JsonElement subElement,
+    bool isCheckoutSession)
+  {
+    if (isCheckoutSession
+        && root.TryGetProperty("client_reference_id", out var clientRefProp)
+        && Guid.TryParse(clientRefProp.GetString(), out var clientRefId)
+        && clientRefId != Guid.Empty)
+    {
+      return clientRefId;
+    }
+
+    var raw = (isCheckoutSession ? ExtractMetadataValue(root, "user_id") : null)
+      ?? ExtractMetadataValue(subElement, "user_id");
+
+    return Guid.TryParse(raw, out var parsed) && parsed != Guid.Empty ? parsed : null;
+  }
+
+  private static string? ExtractMetadataValue(JsonElement element, string key)
+  {
+    if (element.TryGetProperty("metadata", out var meta)
+        && meta.ValueKind == JsonValueKind.Object
+        && meta.TryGetProperty(key, out var val)
+        && !string.IsNullOrWhiteSpace(val.GetString()))
+    {
+      return val.GetString();
+    }
+
+    return null;
+  }
 
   private static string? ExtractStripePlanCode(JsonElement subElement)
   {

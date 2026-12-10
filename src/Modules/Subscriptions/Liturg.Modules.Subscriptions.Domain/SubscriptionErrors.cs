@@ -174,4 +174,52 @@ public static class SubscriptionErrors
     "subscriptions.billing_customer_not_found",
     "Cliente de cobrança não encontrado para esta conta.",
     ErrorType.NotFound);
+
+  /// <summary>
+  /// Rota de retorno informada para o checkout está fora da lista branca interna permitida.
+  /// </summary>
+  public static readonly Error InvalidReturnPath = new(
+    "subscriptions.invalid_return_path",
+    "Rota de retorno inválida para o fluxo de checkout.",
+    ErrorType.Validation);
+
+  /// <summary>
+  /// Usuário já possui uma assinatura ativa ou em período de carência e deve utilizar o Portal do Assinante.
+  /// </summary>
+  public static readonly Error ActiveSubscriptionAlreadyExists = new(
+    "subscriptions.active_subscription_exists",
+    "Você já possui uma assinatura vigente. Utilize o Portal do Assinante para gerenciar ou alterar seu plano.",
+    ErrorType.Conflict);
+
+  /// <summary>
+  /// Falha ao criar uma sessão de checkout recorrente junto ao provedor externo.
+  /// </summary>
+  public static readonly Error CheckoutCreationFailed = new(
+    "subscriptions.checkout_creation_failed",
+    "Não foi possível iniciar a sessão de pagamento no momento. Tente novamente em instantes.",
+    ErrorType.ExternalFailure);
+
+  /// <summary>
+  /// URL pública da aplicação Web ausente ou inválida para compor as URLs de retorno do gateway.
+  /// </summary>
+  public static readonly Error WebPublicUrlNotConfigured = new(
+    "subscriptions.web_public_url_not_configured",
+    "URL pública da aplicação não configurada para o fluxo de checkout.",
+    ErrorType.ExternalFailure);
+
+  /// <summary>
+  /// Sessão de checkout ou recibo pertence a outra conta LITURG.
+  /// </summary>
+  public static readonly Error ReceiptOwnershipMismatch = new(
+    "subscriptions.receipt_ownership_mismatch",
+    "Esta sessão de pagamento não pertence à conta autenticada.",
+    ErrorType.Forbidden);
+
+  /// <summary>
+  /// Sessão de checkout ainda não possui pagamento confirmado no provedor.
+  /// </summary>
+  public static readonly Error CheckoutPaymentNotCompleted = new(
+    "subscriptions.checkout_payment_not_completed",
+    "O pagamento desta sessão de checkout ainda não foi confirmado.",
+    ErrorType.Validation);
 }

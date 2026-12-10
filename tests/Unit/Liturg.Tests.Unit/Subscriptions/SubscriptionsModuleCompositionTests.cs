@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Liturg.Modules.Subscriptions.Application;
 using Liturg.Modules.Subscriptions.Domain;
 using Liturg.Modules.Subscriptions.Infrastructure;
 using Liturg.Modules.Subscriptions.Infrastructure.Providers.Stripe;
@@ -28,6 +29,9 @@ public sealed class SubscriptionsModuleCompositionTests
     Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(StripeClientFactory));
     Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IBillingCustomerRepository));
     Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IPaymentPlanCatalog));
+    Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IPaymentCheckoutGateway));
+    Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(ListSubscriptionPlansQuery));
+    Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(CreateSubscriptionCheckoutCommand));
   }
 
   /// <summary>

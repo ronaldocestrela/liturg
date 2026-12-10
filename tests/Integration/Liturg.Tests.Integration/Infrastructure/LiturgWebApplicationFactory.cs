@@ -46,6 +46,11 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
   public TestSubscriptionReceiptState ReceiptState { get; } = new();
 
   /// <summary>
+  /// Estado configurável do gateway de checkout de assinatura nos testes de integração.
+  /// </summary>
+  public TestPaymentCheckoutState CheckoutState { get; } = new();
+
+  /// <summary>
   /// Estado configurável do cliente de chat do Assistente nos testes de integração.
   /// </summary>
   public TestAssistantChatState AssistantChatState { get; } = new();
@@ -65,8 +70,11 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
     builder.UseSetting("Account:External:Google:Enabled", "true");
     builder.UseSetting("Account:External:Microsoft:Enabled", "true");
     builder.UseSetting("Account:External:Apple:Enabled", "true");
+    builder.UseSetting("Subscriptions:WebPublicUrl", "https://liturg.test");
     builder.UseSetting("Subscriptions:Stripe:Enabled", "true");
     builder.UseSetting("Subscriptions:Stripe:WebhookSecret", IntegrationStripeWebhookSecret);
+    builder.UseSetting("Subscriptions:Stripe:PriceMonthly", "price_int_mensal");
+    builder.UseSetting("Subscriptions:Stripe:PriceAnnual", "price_int_anual");
     builder.UseSetting("Assistant:Ai:Provider", "integration-fake");
     builder.UseSetting("Assistant:Ai:ChatModel", "fake-chat-model");
     builder.UseSetting("Assistant:Ai:EmbeddingModel", "fake-embedding-model");
@@ -93,6 +101,10 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
       services.RemoveAll<ISubscriptionReceiptVerifier>();
       services.AddSingleton(ReceiptState);
       services.AddSingleton<ISubscriptionReceiptVerifier, TestSubscriptionReceiptVerifier>();
+
+      services.RemoveAll<IPaymentCheckoutGateway>();
+      services.AddSingleton(CheckoutState);
+      services.AddSingleton<IPaymentCheckoutGateway, TestPaymentCheckoutGateway>();
 
       services.RemoveAll<IChatClient>();
       services.AddSingleton(AssistantChatState);
@@ -142,6 +154,44 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
       string? productId,
       CancellationToken cancellationToken = default) =>
       Task.FromResult(state.Next);
+  }
+
+  /// <summary>
+  /// Estado configurável do gateway de checkout de assinatura nos testes de integração.
+  /// </summary>
+  public sealed class TestPaymentCheckoutState
+  {
+    /// <summary>
+    /// Última requisição recebida pelo gateway falso.
+    /// </summary>
+    public CreateSubscriptionCheckoutRequest? LastRequest { get; set; }
+
+    /// <summary>
+    /// Próximo resultado devolvido pelo gateway falso de checkout.
+    /// </summary>
+    public Func<CreateSubscriptionCheckoutRequest, Result<PaymentCheckoutSessionResult>> Responder { get; set; } =
+      request =>
+      {
+        var customerId = request.ExistingExternalCustomerId
+          ?? ExternalCustomerId.Create($"cus_int_{request.UserId:N}").Value;
+        var sessionId = $"cs_int_{Guid.NewGuid():N}";
+        return Result.Success(new PaymentCheckoutSessionResult(
+          SubscriptionProvider.Stripe,
+          sessionId,
+          CheckoutSessionUrl.Create($"https://checkout.stripe.com/c/pay/{sessionId}").Value,
+          customerId));
+      };
+  }
+
+  private sealed class TestPaymentCheckoutGateway(TestPaymentCheckoutState state) : IPaymentCheckoutGateway
+  {
+    public Task<Result<PaymentCheckoutSessionResult>> CreateSubscriptionCheckoutAsync(
+      CreateSubscriptionCheckoutRequest request,
+      CancellationToken cancellationToken = default)
+    {
+      state.LastRequest = request;
+      return Task.FromResult(state.Responder(request));
+    }
   }
 
   /// <summary>

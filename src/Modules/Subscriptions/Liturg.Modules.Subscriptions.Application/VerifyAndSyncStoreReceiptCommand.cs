@@ -9,6 +9,7 @@ namespace Liturg.Modules.Subscriptions.Application;
 /// </summary>
 public sealed class VerifyAndSyncStoreReceiptCommand(
   ISubscriptionRepository repository,
+  IBillingCustomerRepository billingCustomerRepository,
   ISubscriptionReceiptVerifier receiptVerifier,
   TimeProvider timeProvider)
 {
@@ -56,6 +57,39 @@ public sealed class VerifyAndSyncStoreReceiptCommand(
     }
 
     var verified = verifiedResult.Value;
+
+    // Hardening de titularidade: impede que uma sessão/recibo pertencente a outra conta seja reivindicado.
+    if (verified.ExpectedUserId.HasValue && verified.ExpectedUserId.Value != userId)
+    {
+      return Result.Failure<CurrentSubscriptionDto>(SubscriptionErrors.ReceiptOwnershipMismatch);
+    }
+
+    BillingCustomer? existingUserCustomer = null;
+    if (verified.ExternalCustomerId.HasValue)
+    {
+      var linkedByExternal = await billingCustomerRepository.GetByExternalCustomerIdAsync(
+        verified.Provider,
+        verified.ExternalCustomerId.Value,
+        cancellationToken);
+
+      if (linkedByExternal is not null && linkedByExternal.UserId != userId)
+      {
+        return Result.Failure<CurrentSubscriptionDto>(SubscriptionErrors.ReceiptOwnershipMismatch);
+      }
+
+      existingUserCustomer = await billingCustomerRepository.GetByUserAsync(
+        userId,
+        verified.Provider,
+        cancellationToken);
+
+      if (existingUserCustomer is not null
+          && existingUserCustomer.ExternalCustomerId != verified.ExternalCustomerId.Value
+          && verified.ExpectedUserId != userId)
+      {
+        return Result.Failure<CurrentSubscriptionDto>(SubscriptionErrors.ReceiptOwnershipMismatch);
+      }
+    }
+
     var periodResult = SubscriptionPeriod.Create(verified.CurrentPeriodEndUtc);
     if (periodResult.IsFailure)
     {
@@ -113,6 +147,44 @@ public sealed class VerifyAndSyncStoreReceiptCommand(
     if (persistResult.IsFailure)
     {
       return Result.Failure<CurrentSubscriptionDto>(persistResult.Error);
+    }
+
+    if (verified.ExternalCustomerId.HasValue)
+    {
+      if (existingUserCustomer is null)
+      {
+        var customerResult = BillingCustomer.Create(
+          userId,
+          verified.Provider,
+          verified.ExternalCustomerId.Value,
+          utcNow);
+
+        if (customerResult.IsFailure)
+        {
+          return Result.Failure<CurrentSubscriptionDto>(customerResult.Error);
+        }
+
+        var upsertCustomerResult = await billingCustomerRepository.UpsertAsync(
+          customerResult.Value,
+          cancellationToken);
+
+        if (upsertCustomerResult.IsFailure)
+        {
+          return Result.Failure<CurrentSubscriptionDto>(upsertCustomerResult.Error);
+        }
+      }
+      else if (existingUserCustomer.ExternalCustomerId != verified.ExternalCustomerId.Value)
+      {
+        existingUserCustomer.UpdateExternalCustomerId(verified.ExternalCustomerId.Value, utcNow);
+        var upsertCustomerResult = await billingCustomerRepository.UpsertAsync(
+          existingUserCustomer,
+          cancellationToken);
+
+        if (upsertCustomerResult.IsFailure)
+        {
+          return Result.Failure<CurrentSubscriptionDto>(upsertCustomerResult.Error);
+        }
+      }
     }
 
     return Result.Success(CurrentSubscriptionDto.FromDomain(subscription, utcNow));

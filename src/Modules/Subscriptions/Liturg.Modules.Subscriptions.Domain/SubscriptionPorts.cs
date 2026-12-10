@@ -114,12 +114,16 @@ public sealed record ProcessedWebhookRecord(
 /// <param name="PlanCode">Código do plano contratado.</param>
 /// <param name="Status">Estado confirmado da assinatura.</param>
 /// <param name="CurrentPeriodEndUtc">Data e hora em UTC do término do ciclo pago.</param>
+/// <param name="ExternalCustomerId">Identificador externo opcional do cliente de cobrança associado (ex.: <c>cus_...</c>).</param>
+/// <param name="ExpectedUserId">Identificador opcional da conta LITURG confirmado nos metadados ou <c>client_reference_id</c> do provedor.</param>
 public sealed record VerifiedSubscriptionReceipt(
   SubscriptionProvider Provider,
   ExternalSubscriptionId ExternalSubscriptionId,
   PlanCode PlanCode,
   SubscriptionStatus Status,
-  DateTimeOffset CurrentPeriodEndUtc);
+  DateTimeOffset CurrentPeriodEndUtc,
+  ExternalCustomerId? ExternalCustomerId = null,
+  Guid? ExpectedUserId = null);
 
 /// <summary>
 /// Porta de infraestrutura para verificação síncrona de recibos de compra junto aos provedores (ADR-0034).

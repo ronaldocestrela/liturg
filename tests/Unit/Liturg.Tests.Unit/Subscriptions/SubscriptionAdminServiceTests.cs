@@ -51,7 +51,11 @@ public sealed class SubscriptionAdminServiceTests
     var repo = new FakeSubscriptionRepository();
     var clock = new FixedClock(BaseNow);
 
-    var receiptCmd = new VerifyAndSyncStoreReceiptCommand(repo, new UnusedReceiptVerifier(), clock);
+    var receiptCmd = new VerifyAndSyncStoreReceiptCommand(
+      repo,
+      new UnusedBillingCustomerRepository(),
+      new UnusedReceiptVerifier(),
+      clock);
     var receiptResult = await receiptCmd.ExecuteAsync(Guid.NewGuid(), SubscriptionProvider.Manual, "tok_123");
     Assert.True(receiptResult.IsFailure);
     Assert.Equal(SubscriptionErrors.InvalidProvider.Code, receiptResult.Error.Code);
@@ -65,6 +69,24 @@ public sealed class SubscriptionAdminServiceTests
   private sealed class FixedClock(DateTimeOffset now) : TimeProvider
   {
     public override DateTimeOffset GetUtcNow() => now;
+  }
+
+  private sealed class UnusedBillingCustomerRepository : IBillingCustomerRepository
+  {
+    public Task<BillingCustomer?> GetByUserAsync(
+      Guid userId,
+      SubscriptionProvider provider,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult<BillingCustomer?>(null);
+
+    public Task<BillingCustomer?> GetByExternalCustomerIdAsync(
+      SubscriptionProvider provider,
+      ExternalCustomerId externalCustomerId,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult<BillingCustomer?>(null);
+
+    public Task<Result> UpsertAsync(BillingCustomer customer, CancellationToken cancellationToken = default) =>
+      Task.FromResult(Result.Success());
   }
 
   private sealed class UnusedReceiptVerifier : ISubscriptionReceiptVerifier

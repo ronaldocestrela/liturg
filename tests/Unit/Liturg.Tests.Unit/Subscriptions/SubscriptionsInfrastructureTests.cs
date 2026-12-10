@@ -303,6 +303,155 @@ public sealed class SubscriptionsInfrastructureTests
     Assert.Contains("2026-06-24.dahlia", versions);
   }
 
+  [Fact]
+  public async Task Stripe_receipt_verifier_reads_dahlia_item_period_end_customer_and_ownership_for_checkout_session()
+  {
+    var userId = Guid.NewGuid();
+    var periodEnd = BaseNow.AddDays(30).ToUnixTimeSeconds();
+    var handler = new StubHttpMessageHandler(
+      $$"""
+      {
+        "id": "cs_test_dahlia_01",
+        "mode": "subscription",
+        "payment_status": "paid",
+        "customer": "cus_dahlia_01",
+        "client_reference_id": "{{userId}}",
+        "metadata": { "plan_code": "liturg_anual" },
+        "subscription": {
+          "id": "sub_dahlia_01",
+          "status": "active",
+          "items": {
+            "data": [
+              {
+                "current_period_end": {{periodEnd}}
+              }
+            ]
+          }
+        }
+      }
+      """);
+
+    var verifier = new ConfiguredSubscriptionReceiptVerifier(
+      new FakeHttpClientFactory(handler),
+      new StaticOptionsMonitor<SubscriptionsOptions>(new SubscriptionsOptions
+      {
+        Stripe = new StripeSubscriptionOptions
+        {
+          Enabled = true,
+          ApiKey = "rk_test_demo",
+          ApiBaseUrl = "https://stripe.local.test"
+        }
+      }));
+
+    var result = await verifier.VerifyAsync(
+      SubscriptionProvider.Stripe,
+      ReceiptToken.Create("cs_test_dahlia_01").Value,
+      null);
+
+    Assert.True(result.IsSuccess);
+    Assert.Equal("sub_dahlia_01", result.Value.ExternalSubscriptionId.Value);
+    Assert.Equal("liturg_anual", result.Value.PlanCode.Value);
+    Assert.Equal(SubscriptionStatus.Active, result.Value.Status);
+    Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(periodEnd), result.Value.CurrentPeriodEndUtc);
+    Assert.Equal("cus_dahlia_01", result.Value.ExternalCustomerId?.Value);
+    Assert.Equal(userId, result.Value.ExpectedUserId);
+  }
+
+  [Theory]
+  [InlineData("payment", "paid", "subscriptions.receipt_verification_failed")]
+  [InlineData("subscription", "unpaid", "subscriptions.checkout_payment_not_completed")]
+  public async Task Stripe_receipt_verifier_rejects_non_subscription_mode_or_unpaid_checkout_session(
+    string mode,
+    string paymentStatus,
+    string expectedErrorCode)
+  {
+    var periodEnd = BaseNow.AddDays(30).ToUnixTimeSeconds();
+    var handler = new StubHttpMessageHandler(
+      $$"""
+      {
+        "id": "cs_test_invalid",
+        "mode": "{{mode}}",
+        "payment_status": "{{paymentStatus}}",
+        "subscription": {
+          "id": "sub_1",
+          "status": "active",
+          "items": { "data": [ { "current_period_end": {{periodEnd}} } ] }
+        }
+      }
+      """);
+
+    var verifier = new ConfiguredSubscriptionReceiptVerifier(
+      new FakeHttpClientFactory(handler),
+      new StaticOptionsMonitor<SubscriptionsOptions>(new SubscriptionsOptions
+      {
+        Stripe = new StripeSubscriptionOptions
+        {
+          Enabled = true,
+          ApiKey = "rk_test_demo",
+          ApiBaseUrl = "https://stripe.local.test"
+        }
+      }));
+
+    var result = await verifier.VerifyAsync(
+      SubscriptionProvider.Stripe,
+      ReceiptToken.Create("cs_test_invalid").Value,
+      null);
+
+    Assert.True(result.IsFailure);
+    Assert.Equal(expectedErrorCode, result.Error.Code);
+  }
+
+  [Fact]
+  public async Task Stripe_receipt_verifier_accepts_no_payment_required_for_trial_checkout_session()
+  {
+    var periodEnd = BaseNow.AddDays(7).ToUnixTimeSeconds();
+    var handler = new StubHttpMessageHandler(
+      $$"""
+      {
+        "id": "cs_test_trial",
+        "mode": "subscription",
+        "payment_status": "no_payment_required",
+        "customer": "cus_trial_01",
+        "subscription": {
+          "id": "sub_trial_01",
+          "status": "trialing",
+          "items": { "data": [ { "current_period_end": {{periodEnd}} } ] },
+          "metadata": { "plan_code": "liturg_mensal" }
+        }
+      }
+      """);
+
+    var verifier = new ConfiguredSubscriptionReceiptVerifier(
+      new FakeHttpClientFactory(handler),
+      new StaticOptionsMonitor<SubscriptionsOptions>(new SubscriptionsOptions
+      {
+        Stripe = new StripeSubscriptionOptions
+        {
+          Enabled = true,
+          ApiKey = "rk_test_demo",
+          ApiBaseUrl = "https://stripe.local.test"
+        }
+      }));
+
+    var result = await verifier.VerifyAsync(
+      SubscriptionProvider.Stripe,
+      ReceiptToken.Create("cs_test_trial").Value,
+      null);
+
+    Assert.True(result.IsSuccess);
+    Assert.Equal(SubscriptionStatus.Active, result.Value.Status);
+    Assert.Equal("cus_trial_01", result.Value.ExternalCustomerId?.Value);
+  }
+
+  [Fact]
+  public void SubscriptionsDotEnv_maps_web_public_url_to_subscriptions_options()
+  {
+    var parsed = SubscriptionsDotEnvConfigurationExtensions.ParseToSubscriptionSettings(
+      "WEB_PUBLIC_URL=https://liturg.app");
+
+    Assert.Equal("https://liturg.app", parsed["Subscriptions:WebPublicUrl"]);
+  }
+
   private static ConfiguredSubscriptionWebhookVerifier CreateVerifier(SubscriptionsOptions options) =>
     new(new StaticOptionsMonitor<SubscriptionsOptions>(options), new FixedClock(BaseNow));
 

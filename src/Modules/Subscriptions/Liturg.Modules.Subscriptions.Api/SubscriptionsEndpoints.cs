@@ -28,10 +28,63 @@ public static class SubscriptionsEndpoints
       .WithTags("Assinaturas")
       .AddEndpointFilter(SubscriptionsNoStoreEndpointFilter.InvokeAsync);
 
+    group.MapGet(
+        "/planos",
+        (ListSubscriptionPlansQuery query) =>
+        {
+          var result = query.Execute();
+          return result.IsSuccess
+            ? Results.Ok(SubscriptionPlansResponse.FromDto(result.Value))
+            : ToProblem(result);
+        })
+      .AllowAnonymous()
+      .RequireRateLimiting("anonimo")
+      .WithName("ListarPlanosAssinatura")
+      .WithSummary("Lista os planos de assinatura disponíveis para contratação na Web")
+      .WithDescription("Retorna periodicidade, valor formatado, dias de trial e se o gateway Web está habilitado, sem expor identificadores internos de preço do provedor.")
+      .Produces<SubscriptionPlansResponse>(StatusCodes.Status200OK)
+      .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
     var authenticated = group
       .MapGroup("")
       .RequireAuthorization()
       .RequireRateLimiting("autenticado");
+
+    authenticated.MapPost(
+        "/checkout",
+        async (
+          HttpContext httpContext,
+          CreateCheckoutSessionRequest body,
+          CreateSubscriptionCheckoutCommand command,
+          CancellationToken ct) =>
+        {
+          var userId = SubscriptionsHttpUser.TryGetUserId(httpContext.User);
+          if (userId is null)
+          {
+            return Results.Unauthorized();
+          }
+
+          var email = SubscriptionsHttpUser.TryGetEmail(httpContext.User);
+          var result = await command.ExecuteAsync(
+            userId.Value,
+            email,
+            body.PlanCode,
+            body.ReturnPath,
+            ct);
+
+          return result.IsSuccess
+            ? Results.Ok(CreateCheckoutSessionResponse.FromDto(result.Value))
+            : ToProblem(result);
+        })
+      .WithName("CriarSessaoCheckoutAssinatura")
+      .WithSummary("Cria uma sessão autenticada de checkout recorrente na Stripe")
+      .WithDescription("Inicia uma Checkout Session (mode: subscription) com Dynamic Payment Methods, vínculo de BillingCustomer e validação estrita da rota de retorno. Retorna 409 Conflict caso o usuário já possua assinatura vigente.")
+      .Produces<CreateCheckoutSessionResponse>(StatusCodes.Status200OK)
+      .ProducesProblem(StatusCodes.Status400BadRequest)
+      .Produces(StatusCodes.Status401Unauthorized)
+      .ProducesProblem(StatusCodes.Status404NotFound)
+      .ProducesProblem(StatusCodes.Status409Conflict)
+      .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
     authenticated.MapGet(
         "/atual",
@@ -92,6 +145,7 @@ public static class SubscriptionsEndpoints
       .Produces<CurrentSubscriptionResponse>(StatusCodes.Status200OK)
       .ProducesProblem(StatusCodes.Status400BadRequest)
       .Produces(StatusCodes.Status401Unauthorized)
+      .ProducesProblem(StatusCodes.Status403Forbidden)
       .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
       .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
@@ -163,7 +217,13 @@ public static class SubscriptionsEndpoints
 
   private static IResult ToProblem(Result result)
   {
-    var status = ErrorHttpStatus.From(result);
+    var status = string.Equals(
+      result.Error.Code,
+      SubscriptionErrors.ActiveSubscriptionAlreadyExists.Code,
+      StringComparison.Ordinal)
+      ? StatusCodes.Status409Conflict
+      : ErrorHttpStatus.From(result);
+
     return Results.Problem(
       title: result.Error.Message,
       statusCode: status,

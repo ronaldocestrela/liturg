@@ -11,6 +11,11 @@ public sealed class SubscriptionsOptions
   public const string SectionName = "Subscriptions";
 
   /// <summary>
+  /// URL pública base da aplicação Web/PWA utilizada para compor <c>success_url</c>, <c>cancel_url</c> e <c>return_url</c> (ex.: <c>https://liturg.app</c>).
+  /// </summary>
+  public string WebPublicUrl { get; set; } = string.Empty;
+
+  /// <summary>
   /// Configurações do provedor Stripe (Web/PWA).
   /// </summary>
   public StripeSubscriptionOptions Stripe { get; set; } = new();
