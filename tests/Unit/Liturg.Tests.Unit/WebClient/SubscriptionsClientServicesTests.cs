@@ -261,6 +261,103 @@ public sealed class SubscriptionsClientServicesTests
   }
 
   [Fact]
+  public async Task GetPlansAsync_retorna_catalogo_publico_sem_exigir_autenticacao()
+  {
+    using var handler = new StubHttpMessageHandler((req, _) =>
+    {
+      Assert.Equal(HttpMethod.Get, req.Method);
+      Assert.Equal("/assinaturas/planos", req.RequestUri?.AbsolutePath);
+      Assert.Null(req.Headers.Authorization);
+      return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+      {
+        Content = new StringContent(
+          """{"isWebCheckoutEnabled":true,"provider":"stripe","plans":[{"planCode":"liturg_mensal","displayName":"LITURG Mensal","billingInterval":"month","amountCents":1490,"currency":"BRL","formattedPrice":"R$ 14,90","trialDays":0,"isHighlighted":false},{"planCode":"liturg_anual","displayName":"LITURG Anual","billingInterval":"year","amountCents":14280,"currency":"BRL","formattedPrice":"R$ 142,80","trialDays":7,"isHighlighted":true}]}""",
+          Encoding.UTF8,
+          "application/json")
+      });
+    });
+
+    var client = CreateSubscriptionsClient(handler, accessToken: null);
+    var result = await client.GetPlansAsync(CancellationToken.None);
+
+    Assert.True(result.IsSuccess);
+    Assert.True(result.Value.IsWebCheckoutEnabled);
+    Assert.Equal("stripe", result.Value.Provider);
+    Assert.Equal(2, result.Value.Plans.Count);
+    Assert.Equal("liturg_anual", result.Value.Plans[1].PlanCode);
+  }
+
+  [Fact]
+  public async Task CreateCheckoutSessionAsync_envia_planCode_e_returnPath_com_bearer()
+  {
+    string? capturedBody = null;
+    string? capturedAuth = null;
+    using var handler = new StubHttpMessageHandler(async (req, ct) =>
+    {
+      Assert.Equal(HttpMethod.Post, req.Method);
+      Assert.Equal("/assinaturas/checkout", req.RequestUri?.AbsolutePath);
+      capturedAuth = req.Headers.Authorization?.ToString();
+      capturedBody = req.Content is null ? null : await req.Content.ReadAsStringAsync(ct);
+
+      return new HttpResponseMessage(HttpStatusCode.OK)
+      {
+        Content = new StringContent(
+          """{"checkoutUrl":"https://checkout.stripe.com/c/pay/cs_123","sessionId":"cs_123","provider":"stripe"}""",
+          Encoding.UTF8,
+          "application/json")
+      };
+    });
+
+    var client = CreateSubscriptionsClient(handler, accessToken: "jwt-123");
+    var result = await client.CreateCheckoutSessionAsync("liturg_mensal", "/assistente", CancellationToken.None);
+
+    Assert.True(result.IsSuccess);
+    Assert.Equal("https://checkout.stripe.com/c/pay/cs_123", result.Value.CheckoutUrl);
+    Assert.Equal("cs_123", result.Value.SessionId);
+    Assert.Equal("Bearer jwt-123", capturedAuth);
+    Assert.Contains("liturg_mensal", capturedBody!, StringComparison.Ordinal);
+    Assert.Contains("/assistente", capturedBody!, StringComparison.Ordinal);
+  }
+
+  [Fact]
+  public async Task LoadPlansAsync_atualiza_Plans_e_CanStartSubscription_conforme_servidor()
+  {
+    using var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+    {
+      Content = new StringContent(
+        """{"isWebCheckoutEnabled":false,"provider":"stripe","plans":[]}""",
+        Encoding.UTF8,
+        "application/json")
+    }));
+
+    var purchase = new StubPurchaseClient(isSupported: true, usesServerPlanCatalog: true);
+    var (state, _) = CreateStateService(handler, purchase, authenticated: true);
+
+    var result = await state.LoadPlansAsync(CancellationToken.None);
+
+    Assert.True(result.IsSuccess);
+    Assert.True(state.IsPlansLoaded);
+    Assert.False(state.IsWebCheckoutEnabled);
+    Assert.False(state.CanStartSubscription);
+  }
+
+  [Fact]
+  public async Task StartPurchaseAsync_repassa_planCode_e_returnPath_ao_purchaseClient()
+  {
+    using var handler = new StubHttpMessageHandler((_, _) =>
+      Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
+
+    var purchase = new StubPurchaseClient(isSupported: true, usesServerPlanCatalog: true);
+    var (state, _) = CreateStateService(handler, purchase, authenticated: true);
+
+    var outcome = await state.StartPurchaseAsync("liturg_anual", "/assistente", CancellationToken.None);
+
+    Assert.True(outcome.IsSuccess);
+    Assert.Equal("liturg_anual", purchase.LastPlanCode);
+    Assert.Equal("/assistente", purchase.LastReturnPath);
+  }
+
+  [Fact]
   public async Task CreatePortalSessionAsync_sem_autenticacao_retorna_unauthorized()
   {
     using var handler = new StubHttpMessageHandler((_, _) => throw new InvalidOperationException("Não deveria chamar HTTP."));
@@ -313,14 +410,25 @@ public sealed class SubscriptionsClientServicesTests
   private sealed class StubPurchaseClient(
     bool isSupported,
     Result<SubscriptionPurchaseOutcome>? startResult = null,
-    Result<SubscriptionPurchaseOutcome>? restoreResult = null) : ISubscriptionPurchaseClient
+    Result<SubscriptionPurchaseOutcome>? restoreResult = null,
+    bool usesServerPlanCatalog = false) : ISubscriptionPurchaseClient
   {
     public bool IsSupported { get; } = isSupported;
+    public bool UsesServerPlanCatalog { get; } = usesServerPlanCatalog;
+    public string? LastPlanCode { get; private set; }
+    public string? LastReturnPath { get; private set; }
 
-    public Task<Result<SubscriptionPurchaseOutcome>> StartSubscriptionAsync(CancellationToken ct) =>
-      Task.FromResult(startResult ?? Result.Success(new SubscriptionPurchaseOutcome(
+    public Task<Result<SubscriptionPurchaseOutcome>> StartSubscriptionAsync(
+      string? planCode,
+      string? returnPath,
+      CancellationToken ct)
+    {
+      LastPlanCode = planCode;
+      LastReturnPath = returnPath;
+      return Task.FromResult(startResult ?? Result.Success(new SubscriptionPurchaseOutcome(
         SubscriptionPurchaseOutcomeKind.RedirectedToCheckout,
         "stripe")));
+    }
 
     public Task<Result<SubscriptionPurchaseOutcome>> RestoreSubscriptionAsync(CancellationToken ct) =>
       Task.FromResult(restoreResult ?? Result.Failure<SubscriptionPurchaseOutcome>(new Error(

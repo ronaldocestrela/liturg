@@ -356,7 +356,7 @@
 
   private async Task StartSubscriptionAsync()
   {
-    if (!SubscriptionState.CanStartSubscription)
+    if (!SubscriptionState.CanStartSubscription || SubscriptionState.UsesServerPlanCatalog)
     {
       Navigation.NavigateTo("/assistente");
       return;
@@ -368,7 +368,7 @@
 
     try
     {
-      var result = await SubscriptionState.StartPurchaseAsync(_disposeCts.Token);
+      var result = await SubscriptionState.StartPurchaseAsync(planCode: null, returnPath: "/conta", _disposeCts.Token);
       if (result.IsFailure)
       {
         _subscriptionErrorMessage = result.Error.Message;

@@ -41,6 +41,61 @@ public sealed class SubscriptionsApiClient
   }
 
   /// <summary>
+  /// Consulta o catálogo de planos disponíveis para contratação Web (<c>GET /assinaturas/planos</c>).
+  /// </summary>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Um <see cref="Result{T}"/> com o catálogo de planos ou falha previsível.</returns>
+  public async Task<Result<SubscriptionPlansJson>> GetPlansAsync(CancellationToken ct)
+  {
+    using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUri, "assinaturas/planos"));
+    return await SendAsync<SubscriptionPlansJson>(
+      request,
+      "Não foi possível carregar os planos de assinatura no momento.",
+      ct);
+  }
+
+  /// <summary>
+  /// Solicita ao servidor a criação dinâmica de uma sessão de checkout recorrente (<c>POST /assinaturas/checkout</c>).
+  /// </summary>
+  /// <param name="planCode">Código do plano selecionado (ex.: <c>liturg_mensal</c> ou <c>liturg_anual</c>).</param>
+  /// <param name="returnPath">Rota relativa interna de retorno pós-checkout (padrão <c>/assistente</c>).</param>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Um <see cref="Result{T}"/> com a URL de checkout ou falha previsível.</returns>
+  public async Task<Result<CheckoutSessionJson>> CreateCheckoutSessionAsync(
+    string planCode,
+    string? returnPath,
+    CancellationToken ct)
+  {
+    if (!_session.IsAuthenticated || string.IsNullOrWhiteSpace(_session.AccessToken))
+    {
+      return Result.Failure<CheckoutSessionJson>(new Error(
+        "subscriptions.unauthorized",
+        "Entre na sua conta antes de assinar o plano LITURG.",
+        ErrorType.Unauthorized));
+    }
+
+    if (string.IsNullOrWhiteSpace(planCode))
+    {
+      return Result.Failure<CheckoutSessionJson>(new Error(
+        "subscriptions.plan_required",
+        "Selecione um plano antes de continuar para o pagamento.",
+        ErrorType.Validation));
+    }
+
+    using var request = CreateAuthenticatedRequest(HttpMethod.Post, "assinaturas/checkout");
+    request.Content = JsonContent.Create(
+      new CreateCheckoutSessionRequestJson(
+        planCode.Trim(),
+        string.IsNullOrWhiteSpace(returnPath) ? null : returnPath.Trim()),
+      options: JsonOptions);
+
+    return await SendAsync<CheckoutSessionJson>(
+      request,
+      "Não foi possível iniciar o checkout da assinatura no momento.",
+      ct);
+  }
+
+  /// <summary>
   /// Consulta o estado atual da assinatura do usuário autenticado (<c>GET /assinaturas/atual</c>).
   /// </summary>
   /// <param name="ct">Token de cancelamento.</param>
@@ -206,6 +261,10 @@ public sealed class SubscriptionsApiClient
           "subscriptions.not_found",
           "Assinatura ou cliente de cobrança não encontrado para esta conta.",
           ErrorType.NotFound)),
+        HttpStatusCode.Conflict => Result.Failure<TResponse>(new Error(
+          "subscriptions.conflict",
+          fallbackMessage,
+          ErrorType.Conflict)),
         HttpStatusCode.TooManyRequests => Result.Failure<TResponse>(new Error(
           "subscriptions.rate_limited",
           "Muitas tentativas em sequência. Aguarde um instante e tente novamente.",
@@ -266,6 +325,8 @@ public sealed class SubscriptionsApiClient
           {
             HttpStatusCode.Unauthorized => ErrorType.Unauthorized,
             HttpStatusCode.Forbidden => ErrorType.Forbidden,
+            HttpStatusCode.NotFound => ErrorType.NotFound,
+            HttpStatusCode.Conflict => ErrorType.Conflict,
             HttpStatusCode.TooManyRequests => ErrorType.RateLimit,
             _ => ErrorType.Validation
           };

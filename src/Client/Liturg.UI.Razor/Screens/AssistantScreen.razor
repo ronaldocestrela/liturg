@@ -92,9 +92,15 @@
             <AssistantPaywall IsUnauthenticated="@(Model.AccessState == AssistantAccessState.Unauthenticated)"
                               CanStartSubscription="@Model.CanStartSubscription"
                               IsProcessing="@Model.IsProcessingSubscription"
+                              IsVerifyingCheckout="@Model.IsVerifyingCheckout"
+                              CanRetryVerification="@Model.CanRetryCheckoutVerification"
+                              Plans="@Model.AvailablePlans"
+                              SelectedPlanCode="@Model.SelectedPlanCode"
                               ErrorMessage="@Model.ErrorMessage"
                               NoticeMessage="@Model.NoticeMessage"
+                              OnPlanSelected="OnPlanSelected"
                               OnStartSubscription="OnStartSubscription"
+                              OnRetryVerification="OnRetryCheckoutVerification"
                               OnRestoreSubscription="OnRestoreSubscription" />
         }
         else
@@ -107,6 +113,34 @@
                         <span class="assistant-plan-tag">@Model.SubscriptionPlanLabel</span>
                     }
                 </div>
+
+                @if (Model.IsGracePeriod)
+                {
+                    <div class="assistant-grace-banner" data-assistant-grace-banner="true" role="alert">
+                        <div class="assistant-grace-text">
+                            <strong>Atenção com o pagamento da sua assinatura.</strong>
+                            <span>
+                                Não conseguimos renovar a última cobrança. Seu acesso continua temporariamente ativo — atualize a forma de pagamento para evitar interrupções.
+                            </span>
+                        </div>
+                        @if (Model.CanManageSubscription && OnManageSubscription.HasDelegate)
+                        {
+                            <button type="button"
+                                    class="assistant-btn assistant-btn-primary"
+                                    data-assistant-manage-billing="true"
+                                    disabled="@Model.IsProcessingSubscription"
+                                    @onclick="OnManageSubscription">
+                                <span>@(Model.IsProcessingSubscription ? "Abrindo portal..." : "Atualizar forma de pagamento")</span>
+                            </button>
+                        }
+                        else
+                        {
+                            <a class="assistant-btn assistant-btn-secondary" href="/conta?aba=assinatura" data-assistant-manage-billing-link="true">
+                                <span>Ver assinatura na conta</span>
+                            </a>
+                        }
+                    </div>
+                }
 
                 @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
                 {
@@ -252,10 +286,28 @@
   public EventCallback<Guid> OnDeleteSession { get; set; }
 
   /// <summary>
+  /// Evento acionado quando o usuário escolhe um plano no paywall.
+  /// </summary>
+  [Parameter]
+  public EventCallback<string> OnPlanSelected { get; set; }
+
+  /// <summary>
   /// Evento acionado ao iniciar o fluxo de assinatura no paywall.
   /// </summary>
   [Parameter]
   public EventCallback OnStartSubscription { get; set; }
+
+  /// <summary>
+  /// Evento acionado ao tentar confirmar novamente uma sessão de checkout pendente.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnRetryCheckoutVerification { get; set; }
+
+  /// <summary>
+  /// Evento acionado ao abrir o portal de autogestão (Stripe Customer Portal) no banner de carência.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnManageSubscription { get; set; }
 
   /// <summary>
   /// Evento acionado ao verificar ou restaurar assinatura existente.
