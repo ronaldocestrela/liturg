@@ -46,7 +46,7 @@ O módulo `Liturg.Modules.Subscriptions` (ADR-0034) já entrega a fundação de 
 
 | Fase | Nome | Foco Principal | Entregável Chave |
 | :--- | :--- | :--- | :--- |
-| **Fase 0** | ADRs, Catálogo de Planos e Segurança de Credenciais | Decisões arquiteturais, estrutura de planos, RAK (`rk_`) e SDK/API version | ADRs `0048`–`0049`, `Stripe.net` (ou cliente tipado `2026-06-24.dahlia`) e `.env.example` |
+| **Fase 0** | ADRs, Catálogo de Planos e Segurança de Credenciais | Decisões arquiteturais, estrutura de planos, RAK (`rk_`) e SDK/API version | ADRs `0049`–`0050`, `Stripe.net` (`52.1.0` / `2026-06-24.dahlia`) e `.env.example` |
 | **Fase 1** | Modelagem de Clientes de Cobrança e Portas de Gateway | Persistência `BillingCustomers`, catálogo de planos e interfaces multi-gateway | Migration `subscriptions`, `BillingCustomerEntity` e portas `IPayment*Gateway` |
 | **Fase 2** | Fluxo de Checkout Dinâmico e Verificação Pós-Compra | `POST /assinaturas/checkout`, `GET /assinaturas/planos` e hardening do `cs_...` | Criação segura de Checkout Session com `Customer`, `metadata` e Dynamic Payment Methods |
 | **Fase 3** | Webhooks Stripe Robustos e Ciclo de Vida Completo | Compatibilidade `2026-06-24.dahlia`, `checkout.session.completed`, falhas e estornos | Processamento confiável de todo o ciclo de vida + reconciliação de `charge.*` |
@@ -62,8 +62,8 @@ O módulo `Liturg.Modules.Subscriptions` (ADR-0034) já entrega a fundação de 
 
 ### Tarefas Detalhadas
 1. **Criação dos ADRs em `docs/adr/`:**
-   - **ADR-0048:** Arquitetura extensível de Gateway de Pagamento no módulo `Subscriptions` (portas de Checkout, Portal e Reconciliação, tabela `BillingCustomers` e catálogo de planos desacoplado do provedor).
-   - **ADR-0049:** Integração inicial com a Stripe (API `2026-06-24.dahlia`, Checkout Sessions `mode: subscription`, Dynamic Payment Methods sem `payment_method_types`, Customer Portal, Restricted API Keys `rk_...`, idempotência e matriz de eventos de webhook).
+   - **ADR-0049:** Arquitetura extensível de Gateway de Pagamento no módulo `Subscriptions` (portas de Checkout, Portal e Reconciliação, tabela `BillingCustomers` e catálogo de planos desacoplado do provedor).
+   - **ADR-0050:** Integração inicial com a Stripe (API `2026-06-24.dahlia`, Checkout Sessions `mode: subscription`, Dynamic Payment Methods sem `payment_method_types`, Customer Portal, Restricted API Keys `rk_...`, idempotência e matriz de eventos de webhook).
 2. **Definição do Cliente Stripe (`Liturg.Modules.Subscriptions.Infrastructure`):**
    - Adotar o SDK oficial **`Stripe.net`** (gerenciado via `Directory.Packages.props`) ou encapsular um cliente HTTP tipado com cabeçalho fixo `Stripe-Version: 2026-06-24.dahlia`, retries seguros e `Idempotency-Key` automática.
    - *Recomendação:* usar **`Stripe.net`** encapsulado estritamente dentro de `Liturg.Modules.Subscriptions.Infrastructure/Providers/Stripe/`, nunca expondo tipos do SDK para `Domain`, `Application` ou `Api`.
@@ -284,7 +284,7 @@ O módulo `Liturg.Modules.Subscriptions` (ADR-0034) já entrega a fundação de 
 
 ## Checklist de Conclusão (Definition of Done)
 
-- [ ] ADRs `0048` e `0049` documentados em `docs/adr/`.
+- [ ] ADRs `0049` e `0050` documentados em `docs/adr/`.
 - [ ] Portas de gateway (`IPaymentCheckoutGateway`, `IPaymentCustomerPortalGateway`, `IPaymentPlanCatalog`, `ISubscriptionReconciliationGateway`) desacopladas de tipos do SDK Stripe.
 - [ ] Tabela `subscriptions.BillingCustomers` criada via migration e refletida em `05-subscriptions.idempotent.sql`.
 - [ ] `POST /assinaturas/checkout` cria Checkout Session (`mode: subscription`) **sem `payment_method_types`** (Dynamic Payment Methods), com `customer`, `client_reference_id`, `metadata` e `Idempotency-Key`.

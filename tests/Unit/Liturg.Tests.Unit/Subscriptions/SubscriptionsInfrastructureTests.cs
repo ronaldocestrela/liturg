@@ -1,5 +1,8 @@
+using System.Net;
+using System.Text;
 using Liturg.Modules.Subscriptions.Domain;
 using Liturg.Modules.Subscriptions.Infrastructure.Providers;
+using Liturg.Modules.Subscriptions.Infrastructure.Providers.Stripe;
 using Liturg.SharedKernel;
 using Microsoft.Extensions.Options;
 
@@ -131,8 +134,198 @@ public sealed class SubscriptionsInfrastructureTests
     Assert.False(parsed.ContainsKey("UNRELATED_KEY"));
   }
 
+  [Fact]
+  public void SubscriptionsDotEnv_parses_extended_stripe_gateway_keys()
+  {
+    const string content = """
+      SUBSCRIPTIONS_STRIPE_ENABLED=true
+      SUBSCRIPTIONS_STRIPE_API_KEY="rk_test_demo"
+      SUBSCRIPTIONS_STRIPE_WEBHOOK_TOLERANCE_SECONDS=180
+      SUBSCRIPTIONS_STRIPE_PRICE_MONTHLY=price_mensal_01
+      SUBSCRIPTIONS_STRIPE_PRICE_ANNUAL=price_anual_01
+      SUBSCRIPTIONS_STRIPE_TRIAL_DAYS=7
+      SUBSCRIPTIONS_STRIPE_ALLOW_PROMOTION_CODES=false
+      SUBSCRIPTIONS_STRIPE_TAX_ENABLED=true
+      SUBSCRIPTIONS_STRIPE_PORTAL_CONFIGURATION_ID=bpc_portal_01
+      """;
+
+    var parsed = SubscriptionsDotEnvConfigurationExtensions.ParseToSubscriptionSettings(content);
+
+    Assert.Equal("true", parsed["Subscriptions:Stripe:Enabled"]);
+    Assert.Equal("rk_test_demo", parsed["Subscriptions:Stripe:ApiKey"]);
+    Assert.Equal("180", parsed["Subscriptions:Stripe:WebhookToleranceSeconds"]);
+    Assert.Equal("price_mensal_01", parsed["Subscriptions:Stripe:PriceMonthly"]);
+    Assert.Equal("price_anual_01", parsed["Subscriptions:Stripe:PriceAnnual"]);
+    Assert.Equal("7", parsed["Subscriptions:Stripe:TrialDays"]);
+    Assert.Equal("false", parsed["Subscriptions:Stripe:AllowPromotionCodes"]);
+    Assert.Equal("true", parsed["Subscriptions:Stripe:TaxEnabled"]);
+    Assert.Equal("bpc_portal_01", parsed["Subscriptions:Stripe:PortalConfigurationId"]);
+  }
+
+  [Fact]
+  public void StripeSubscriptionOptions_prefers_api_key_over_legacy_secret_key_and_resolves_plan_prices()
+  {
+    var withBoth = new StripeSubscriptionOptions
+    {
+      ApiKey = "rk_test_preferida",
+      SecretKey = "sk_test_legada",
+      PriceMonthly = "price_m_env",
+      PriceAnnual = "price_a_env",
+      Plans =
+      [
+        new StripePlanCatalogItemOptions
+        {
+          PlanCode = "liturg_mensal",
+          DisplayName = "Plano Mensal",
+          BillingInterval = "month",
+          AmountCents = 1490,
+          Currency = "BRL"
+        },
+        new StripePlanCatalogItemOptions
+        {
+          PlanCode = "liturg_anual",
+          DisplayName = "Plano Anual",
+          BillingInterval = "year",
+          AmountCents = 14900,
+          Currency = "BRL"
+        }
+      ]
+    };
+
+    Assert.Equal("rk_test_preferida", withBoth.ResolveApiKey());
+    Assert.Equal("2026-06-24.dahlia", withBoth.ApiVersion);
+    Assert.Equal("price_m_env", withBoth.ResolvePlanPriceId(withBoth.Plans[0]));
+    Assert.Equal("price_a_env", withBoth.ResolvePlanPriceId(withBoth.Plans[1]));
+
+    var legacyOnly = new StripeSubscriptionOptions
+    {
+      SecretKey = "sk_test_legada"
+    };
+    Assert.Equal("sk_test_legada", legacyOnly.ResolveApiKey());
+  }
+
+  [Fact]
+  public void StripeClientFactory_returns_provider_unavailable_when_disabled_or_missing_key()
+  {
+    var factory = new StripeClientFactory(
+      new FakeHttpClientFactory(new StubHttpMessageHandler()),
+      new StaticOptionsMonitor<SubscriptionsOptions>(new SubscriptionsOptions()));
+
+    var disabled = factory.CreateClient();
+    Assert.True(disabled.IsFailure);
+    Assert.Equal(SubscriptionErrors.ProviderUnavailable.Code, disabled.Error.Code);
+  }
+
+  [Fact]
+  public void StripeClientFactory_creates_client_and_idempotent_request_options_when_configured()
+  {
+    var options = new SubscriptionsOptions
+    {
+      Stripe = new StripeSubscriptionOptions
+      {
+        Enabled = true,
+        ApiKey = "rk_test_demo",
+        ApiBaseUrl = "https://stripe.local.test"
+      }
+    };
+
+    var factory = new StripeClientFactory(
+      new FakeHttpClientFactory(new StubHttpMessageHandler()),
+      new StaticOptionsMonitor<SubscriptionsOptions>(options));
+
+    var clientResult = factory.CreateClient();
+    Assert.True(clientResult.IsSuccess);
+    Assert.Equal("https://stripe.local.test", clientResult.Value.ApiBase);
+
+    var requestOptionsResult = factory.CreateIdempotentRequestOptions("checkout:user-1:liturg_mensal");
+    Assert.True(requestOptionsResult.IsSuccess);
+    Assert.Equal("checkout:user-1:liturg_mensal", requestOptionsResult.Value.IdempotencyKey);
+
+    var emptyKeyResult = factory.CreateIdempotentRequestOptions("   ");
+    Assert.True(emptyKeyResult.IsFailure);
+  }
+
+  [Fact]
+  public void StripeSecretRedactor_masks_all_stripe_secret_prefixes_without_altering_safe_text()
+  {
+    var fakeRkLive = "rk_" + "live_" + new string('A', 24);
+    var fakeRkTest = "rk_" + "test_" + new string('B', 24);
+    var fakeSkLive = "sk_" + "live_" + new string('C', 24);
+    var fakeSkTest = "sk_" + "test_" + new string('D', 24);
+    var fakeWhsec = "whsec_" + new string('E', 24);
+
+    var raw = $"Erro Stripe com {fakeRkLive}, {fakeRkTest}, {fakeSkLive}, {fakeSkTest} e {fakeWhsec} para evt_123.";
+    var redacted = StripeSecretRedactor.Redact(raw);
+
+    Assert.DoesNotContain(fakeRkLive, redacted, StringComparison.Ordinal);
+    Assert.DoesNotContain(fakeRkTest, redacted, StringComparison.Ordinal);
+    Assert.DoesNotContain(fakeSkLive, redacted, StringComparison.Ordinal);
+    Assert.DoesNotContain(fakeSkTest, redacted, StringComparison.Ordinal);
+    Assert.DoesNotContain(fakeWhsec, redacted, StringComparison.Ordinal);
+    Assert.Contains("evt_123", redacted, StringComparison.Ordinal);
+    Assert.Contains(StripeSecretRedactor.RedactedPlaceholder, redacted, StringComparison.Ordinal);
+  }
+
+  [Fact]
+  public async Task Stripe_receipt_verifier_uses_api_key_and_sends_pinned_api_version_header()
+  {
+    var periodEnd = BaseNow.AddDays(30).ToUnixTimeSeconds();
+    var handler = new StubHttpMessageHandler(
+      $$"""
+      {
+        "id": "sub_rak_01",
+        "status": "active",
+        "current_period_end": {{periodEnd}},
+        "metadata": { "plan_code": "liturg_mensal" }
+      }
+      """);
+
+    var verifier = new ConfiguredSubscriptionReceiptVerifier(
+      new FakeHttpClientFactory(handler),
+      new StaticOptionsMonitor<SubscriptionsOptions>(new SubscriptionsOptions
+      {
+        Stripe = new StripeSubscriptionOptions
+        {
+          Enabled = true,
+          ApiKey = "rk_test_demo",
+          ApiBaseUrl = "https://stripe.local.test"
+        }
+      }));
+
+    var token = ReceiptToken.Create("sub_rak_01").Value;
+    var result = await verifier.VerifyAsync(SubscriptionProvider.Stripe, token, null);
+
+    Assert.True(result.IsSuccess);
+    Assert.NotNull(handler.LastRequest);
+    Assert.Equal("Bearer", handler.LastRequest.Headers.Authorization?.Scheme);
+    Assert.Equal("rk_test_demo", handler.LastRequest.Headers.Authorization?.Parameter);
+    Assert.True(handler.LastRequest.Headers.TryGetValues("Stripe-Version", out var versions));
+    Assert.Contains("2026-06-24.dahlia", versions);
+  }
+
   private static ConfiguredSubscriptionWebhookVerifier CreateVerifier(SubscriptionsOptions options) =>
     new(new StaticOptionsMonitor<SubscriptionsOptions>(options), new FixedClock(BaseNow));
+
+  private sealed class FakeHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+  {
+    public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+  }
+
+  private sealed class StubHttpMessageHandler(string responseBody = "{}") : HttpMessageHandler
+  {
+    public HttpRequestMessage? LastRequest { get; private set; }
+
+    protected override Task<HttpResponseMessage> SendAsync(
+      HttpRequestMessage request,
+      CancellationToken cancellationToken)
+    {
+      LastRequest = request;
+      return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+      {
+        Content = new StringContent(responseBody, Encoding.UTF8, "application/json")
+      });
+    }
+  }
 
   private sealed class FixedClock(DateTimeOffset now) : TimeProvider
   {

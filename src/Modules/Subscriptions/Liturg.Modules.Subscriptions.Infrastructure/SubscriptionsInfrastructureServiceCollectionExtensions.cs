@@ -3,6 +3,7 @@ using Liturg.Modules.Subscriptions.Application.Contracts;
 using Liturg.Modules.Subscriptions.Domain;
 using Liturg.Modules.Subscriptions.Infrastructure.Persistence;
 using Liturg.Modules.Subscriptions.Infrastructure.Providers;
+using Liturg.Modules.Subscriptions.Infrastructure.Providers.Stripe;
 using Liturg.Modules.Subscriptions.Infrastructure.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -47,6 +48,7 @@ public static class SubscriptionsInfrastructureServiceCollectionExtensions
       client => client.Timeout = TimeSpan.FromSeconds(5));
 
     services.AddScoped<ISubscriptionRepository, SqlSubscriptionRepository>();
+    services.AddSingleton<StripeClientFactory>();
     services.AddScoped<ISubscriptionReceiptVerifier, ConfiguredSubscriptionReceiptVerifier>();
     services.AddSingleton<ISubscriptionWebhookVerifier, ConfiguredSubscriptionWebhookVerifier>();
 

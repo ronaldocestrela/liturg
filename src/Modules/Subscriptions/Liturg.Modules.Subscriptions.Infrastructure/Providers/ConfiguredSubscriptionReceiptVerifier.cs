@@ -42,7 +42,8 @@ public sealed class ConfiguredSubscriptionReceiptVerifier(
     string? productId,
     CancellationToken cancellationToken)
   {
-    if (!stripe.Enabled || string.IsNullOrWhiteSpace(stripe.SecretKey))
+    var apiKey = stripe.ResolveApiKey();
+    if (!stripe.Enabled || string.IsNullOrWhiteSpace(apiKey))
     {
       return Result.Failure<VerifiedSubscriptionReceipt>(SubscriptionErrors.ProviderUnavailable);
     }
@@ -57,7 +58,11 @@ public sealed class ConfiguredSubscriptionReceiptVerifier(
         : $"{baseUrl}/v1/subscriptions/{Uri.EscapeDataString(receiptToken.Value)}";
 
       using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
-      request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", stripe.SecretKey);
+      request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+      if (!string.IsNullOrWhiteSpace(stripe.ApiVersion))
+      {
+        request.Headers.TryAddWithoutValidation("Stripe-Version", stripe.ApiVersion);
+      }
 
       using var response = await client.SendAsync(request, cancellationToken);
       if (!response.IsSuccessStatusCode)

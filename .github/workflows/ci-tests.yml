@@ -25,6 +25,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Check for leaked Stripe secrets
+        run: |
+          chmod +x scripts/check-stripe-secrets.sh
+          ./scripts/check-stripe-secrets.sh
+
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v6
         with:
