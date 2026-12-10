@@ -1,15 +1,21 @@
 using Liturg.Modules.Subscriptions.Application.Contracts;
+using Liturg.Modules.Subscriptions.Application.Observability;
 using Liturg.Modules.Subscriptions.Domain;
 using Liturg.SharedKernel;
+using Microsoft.Extensions.Logging;
 
 namespace Liturg.Modules.Subscriptions.Application;
 
 /// <summary>
-/// Implementação do contrato administrativo de assinaturas exposto ao Backoffice (ADR-0041 e ADR-0044).
+/// Implementação do contrato administrativo de assinaturas exposto ao Backoffice (ADR-0041, ADR-0044 e ADR-0051).
 /// </summary>
-public sealed class SubscriptionAdminService(
+public sealed partial class SubscriptionAdminService(
   ISubscriptionRepository repository,
-  TimeProvider? timeProvider = null) : ISubscriptionAdminService
+  TimeProvider? timeProvider = null,
+  IBillingCustomerRepository? billingCustomerRepository = null,
+  ISubscriptionReconciliationGateway? reconciliationGateway = null,
+  SubscriptionsTelemetry? telemetry = null,
+  ILogger<SubscriptionAdminService>? logger = null) : ISubscriptionAdminService
 {
   private const string DefaultManualPlanCode = "manual_courtesy";
   private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
@@ -108,6 +114,16 @@ public sealed class SubscriptionAdminService(
     var latest = await repository.GetLatestByUserIdAsync(userId, cancellationToken);
     var webhooks = await repository.ListRecentWebhooksByUserIdAsync(userId, safeLimit, cancellationToken);
 
+    string? externalCustomerId = null;
+    if (billingCustomerRepository is not null)
+    {
+      var lookupProvider = latest is not null && latest.Provider != SubscriptionProvider.Manual
+        ? latest.Provider
+        : SubscriptionProvider.Stripe;
+      var billingCustomer = await billingCustomerRepository.GetByUserAsync(userId, lookupProvider, cancellationToken);
+      externalCustomerId = billingCustomer?.ExternalCustomerId.Value;
+    }
+
     var mappedWebhooks = webhooks
       .Select(w => new SubscriptionAdminWebhookEvent(
         w.Provider.ToString(),
@@ -118,7 +134,8 @@ public sealed class SubscriptionAdminService(
 
     return Result.Success(new SubscriptionAdminDetail(
       latest is null ? null : ToSummary(latest, nowUtc),
-      mappedWebhooks));
+      mappedWebhooks,
+      externalCustomerId));
   }
 
   /// <inheritdoc />
@@ -234,6 +251,110 @@ public sealed class SubscriptionAdminService(
     return Result.Success(ToSummary(subscription, nowUtc));
   }
 
+  /// <inheritdoc />
+  public async Task<Result<SubscriptionAdminSummary>> ReconcileSubscriptionAsync(
+    Guid userId,
+    CancellationToken cancellationToken = default)
+  {
+    if (userId == Guid.Empty)
+    {
+      return Result.Failure<SubscriptionAdminSummary>(SubscriptionErrors.InvalidUserId);
+    }
+
+    var latest = await repository.GetLatestByUserIdAsync(userId, cancellationToken);
+    if (latest is null)
+    {
+      telemetry?.RecordReconciled("none", "not_found");
+      return Result.Failure<SubscriptionAdminSummary>(SubscriptionErrors.NotFound);
+    }
+
+    var providerTag = latest.Provider.ToString().ToLowerInvariant();
+    if (latest.Provider != SubscriptionProvider.Stripe || reconciliationGateway is null)
+    {
+      telemetry?.RecordReconciled(providerTag, "unsupported_provider");
+      return Result.Failure<SubscriptionAdminSummary>(SubscriptionErrors.ReconciliationNotSupportedForProvider);
+    }
+
+    var snapshotResult = await reconciliationGateway.FetchSubscriptionAsync(
+      latest.Provider,
+      latest.ExternalSubscriptionId,
+      cancellationToken);
+
+    if (snapshotResult.IsFailure)
+    {
+      telemetry?.RecordReconciled(providerTag, "provider_error");
+      return Result.Failure<SubscriptionAdminSummary>(snapshotResult.Error);
+    }
+
+    var snapshot = snapshotResult.Value;
+    var periodResult = SubscriptionPeriod.Create(snapshot.CurrentPeriodEndUtc);
+    if (periodResult.IsFailure)
+    {
+      telemetry?.RecordReconciled(providerTag, "provider_error");
+      return Result.Failure<SubscriptionAdminSummary>(periodResult.Error);
+    }
+
+    var nowUtc = _timeProvider.GetUtcNow();
+    var previousStatus = latest.Status;
+    var syncResult = latest.SyncFromProvider(
+      snapshot.PlanCode,
+      snapshot.Status,
+      periodResult.Value,
+      nowUtc);
+
+    if (syncResult.IsFailure)
+    {
+      telemetry?.RecordReconciled(providerTag, "provider_error");
+      return Result.Failure<SubscriptionAdminSummary>(syncResult.Error);
+    }
+
+    var persistResult = await repository.UpsertAsync(latest, cancellationToken);
+    if (persistResult.IsFailure)
+    {
+      telemetry?.RecordReconciled(providerTag, "provider_error");
+      return Result.Failure<SubscriptionAdminSummary>(persistResult.Error);
+    }
+
+    if (snapshot.ExternalCustomerId.HasValue && billingCustomerRepository is not null)
+    {
+      var existingCustomer = await billingCustomerRepository.GetByUserAsync(
+        userId,
+        latest.Provider,
+        cancellationToken);
+
+      if (existingCustomer is null)
+      {
+        var createdCustomer = BillingCustomer.Create(
+          userId,
+          latest.Provider,
+          snapshot.ExternalCustomerId.Value,
+          nowUtc);
+        if (createdCustomer.IsSuccess)
+        {
+          await billingCustomerRepository.UpsertAsync(createdCustomer.Value, cancellationToken);
+        }
+      }
+      else if (existingCustomer.ExternalCustomerId != snapshot.ExternalCustomerId.Value)
+      {
+        existingCustomer.UpdateExternalCustomerId(snapshot.ExternalCustomerId.Value, nowUtc);
+        await billingCustomerRepository.UpsertAsync(existingCustomer, cancellationToken);
+      }
+    }
+
+    telemetry?.RecordReconciled(providerTag, "success");
+    if (logger is not null)
+    {
+      LogSubscriptionReconciled(
+        logger,
+        userId,
+        latest.ExternalSubscriptionId.Value,
+        previousStatus,
+        latest.Status);
+    }
+
+    return Result.Success(ToSummary(latest, nowUtc));
+  }
+
   private static SubscriptionAdminSummary ToSummary(Subscription sub, DateTimeOffset nowUtc) =>
     new(
       sub.Id,
@@ -245,4 +366,14 @@ public sealed class SubscriptionAdminService(
       sub.ExternalSubscriptionId.Value,
       sub.CurrentPeriodEndUtc,
       sub.UpdatedAtUtc);
+
+  [LoggerMessage(
+    Level = LogLevel.Information,
+    Message = "Assinatura reconciliada administrativamente com a Stripe (usuário {UserId}, assinatura {ExternalSubscriptionId}, status {PreviousStatus} -> {NewStatus}).")]
+  private static partial void LogSubscriptionReconciled(
+    ILogger logger,
+    Guid userId,
+    string externalSubscriptionId,
+    SubscriptionStatus previousStatus,
+    SubscriptionStatus newStatus);
 }

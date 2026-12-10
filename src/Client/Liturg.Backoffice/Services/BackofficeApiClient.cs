@@ -130,6 +130,18 @@ public sealed class BackofficeApiClient : IBackofficeApiClient
   }
 
   /// <inheritdoc />
+  public Task<Result<AdminSubscriptionSummaryModel>> ReconcileUserSubscriptionAsync(
+    Guid userId,
+    string reason,
+    CancellationToken ct = default) =>
+    SendJsonAsync<AdminSubscriptionSummaryModel>(
+      HttpMethod.Post,
+      $"api/v1/admin/users/{userId:D}/subscription/reconcile",
+      new AdminActionReasonRequest(reason),
+      authenticated: true,
+      ct);
+
+  /// <inheritdoc />
   public Task<Result<AdminUserAssistantQuotaModel>> SetUserLlmQuotaAsync(
     Guid userId,
     AdminLlmQuotaOverrideRequest request,

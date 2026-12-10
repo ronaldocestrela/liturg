@@ -1,17 +1,21 @@
 using Liturg.Modules.Subscriptions.Application.Contracts;
+using Liturg.Modules.Subscriptions.Application.Observability;
 using Liturg.Modules.Subscriptions.Domain;
 using Liturg.SharedKernel;
+using Microsoft.Extensions.Logging;
 
 namespace Liturg.Modules.Subscriptions.Application;
 
 /// <summary>
 /// Orquestra a criação autenticada de uma sessão no Portal do Assinante (Stripe Customer Portal, ADR-0049 / ADR-0050).
 /// </summary>
-public sealed class CreateCustomerPortalSessionCommand(
+public sealed partial class CreateCustomerPortalSessionCommand(
   ISubscriptionRepository subscriptionRepository,
   IBillingCustomerRepository billingCustomerRepository,
   IPaymentCustomerPortalGateway portalGateway,
-  TimeProvider timeProvider)
+  TimeProvider timeProvider,
+  SubscriptionsTelemetry? telemetry = null,
+  ILogger<CreateCustomerPortalSessionCommand>? logger = null)
 {
   /// <summary>
   /// Rota de retorno padrão aplicada quando o cliente omite <c>returnPath</c>.
@@ -93,6 +97,12 @@ public sealed class CreateCustomerPortalSessionCommand(
       return Result.Failure<CustomerPortalSessionDto>(portalResult.Error);
     }
 
+    telemetry?.RecordPortalCreated("stripe");
+    if (logger is not null)
+    {
+      LogPortalSessionCreated(logger, userId, returnPathResult.Value);
+    }
+
     return Result.Success(new CustomerPortalSessionDto(portalResult.Value.PortalUrl.Value));
   }
 
@@ -116,4 +126,12 @@ public sealed class CreateCustomerPortalSessionCommand(
 
     return Result.Success(trimmed.ToLowerInvariant());
   }
+
+  [LoggerMessage(
+    Level = LogLevel.Information,
+    Message = "Sessão do Portal do Assinante Stripe criada com sucesso (usuário {UserId}, retorno {ReturnPath}).")]
+  private static partial void LogPortalSessionCreated(
+    ILogger logger,
+    Guid userId,
+    string returnPath);
 }

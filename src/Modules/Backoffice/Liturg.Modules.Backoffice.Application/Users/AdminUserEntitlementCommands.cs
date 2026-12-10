@@ -63,6 +63,52 @@ public sealed class OverrideAdminUserSubscriptionCommand(
 }
 
 /// <summary>
+/// Caso de uso auditado para reconciliar o estado da assinatura de um usuário diretamente junto ao gateway externo (ex.: Stripe),
+/// acessível aos papéis <c>Support</c> e <c>Admin</c> (ADR-0042 / ADR-0051).
+/// </summary>
+public sealed class ReconcileAdminUserSubscriptionCommand(
+  IAccountAdminService accountAdminService,
+  ISubscriptionAdminService subscriptionAdminService,
+  AuditedAdminActionExecutor auditExecutor)
+{
+  /// <summary>
+  /// Valida existência da conta, consulta o estado autoritativo no gateway de pagamento e grava auditoria obrigatória.
+  /// </summary>
+  public async Task<Result<SubscriptionAdminSummary>> ExecuteAsync(
+    Guid actorUserId,
+    string actorEmail,
+    Guid targetUserId,
+    string? reason,
+    string? ipAddress,
+    CancellationToken cancellationToken)
+  {
+    var auditContext = new AdminAuditContext(
+      actorUserId,
+      actorEmail,
+      "user.subscription.reconcile",
+      "Subscription",
+      targetUserId.ToString(),
+      reason ?? string.Empty,
+      MetadataJson: null,
+      IpAddress: ipAddress);
+
+    return await auditExecutor.ExecuteAsync(
+      auditContext,
+      async ct =>
+      {
+        var userExists = await accountAdminService.GetUserDetailAsync(targetUserId, ct);
+        if (userExists.IsFailure)
+        {
+          return Result.Failure<SubscriptionAdminSummary>(userExists.Error);
+        }
+
+        return await subscriptionAdminService.ReconcileSubscriptionAsync(targetUserId, ct);
+      },
+      cancellationToken);
+  }
+}
+
+/// <summary>
 /// Caso de uso auditado para definir ou remover o override temporário de cota diária/mensal de LLM de um usuário (ADR-0044).
 /// </summary>
 public sealed class SetAdminUserLlmQuotaCommand(

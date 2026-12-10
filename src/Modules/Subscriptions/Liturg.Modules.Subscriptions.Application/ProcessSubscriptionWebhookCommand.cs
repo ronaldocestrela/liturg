@@ -1,3 +1,4 @@
+using Liturg.Modules.Subscriptions.Application.Observability;
 using Liturg.Modules.Subscriptions.Domain;
 using Liturg.SharedKernel;
 using Microsoft.Extensions.Logging;
@@ -28,7 +29,8 @@ public sealed partial class ProcessSubscriptionWebhookCommand(
   ISubscriptionWebhookEnricher webhookEnricher,
   IPaymentPlanCatalog planCatalog,
   TimeProvider timeProvider,
-  ILogger<ProcessSubscriptionWebhookCommand> logger)
+  ILogger<ProcessSubscriptionWebhookCommand> logger,
+  SubscriptionsTelemetry? telemetry = null)
 {
   private static readonly PlanCode DefaultPlanCode = PlanCode.Create("liturg_mensal").Value;
 
@@ -52,6 +54,7 @@ public sealed partial class ProcessSubscriptionWebhookCommand(
       return Result.Failure<WebhookProcessingResult>(SubscriptionErrors.InvalidProvider);
     }
 
+    var providerTag = provider.ToString().ToLowerInvariant();
     var parsedResult = await webhookVerifier.VerifyAndParseAsync(
       provider,
       rawPayload,
@@ -63,6 +66,11 @@ public sealed partial class ProcessSubscriptionWebhookCommand(
       if (string.Equals(parsedResult.Error.Code, SubscriptionErrors.InvalidWebhookSignature.Code, StringComparison.Ordinal))
       {
         LogInvalidWebhookSignature(logger, provider);
+        telemetry?.RecordWebhookReceived(providerTag, "unknown", "invalid_signature");
+      }
+      else
+      {
+        telemetry?.RecordWebhookReceived(providerTag, "unknown", "failed");
       }
 
       return Result.Failure<WebhookProcessingResult>(parsedResult.Error);
@@ -73,6 +81,7 @@ public sealed partial class ProcessSubscriptionWebhookCommand(
     // Short-circuit leve antes de qualquer chamada externa de enriquecimento ou abertura de transação SQL.
     if (await repository.HasProcessedWebhookEventAsync(notification.Provider, notification.ExternalEventId, cancellationToken))
     {
+      telemetry?.RecordWebhookReceived(providerTag, notification.RawEventType, "duplicate");
       return Result.Success(new WebhookProcessingResult(
         WebhookApplyStatus.Duplicate,
         notification.ExternalEventId,
@@ -92,14 +101,21 @@ public sealed partial class ProcessSubscriptionWebhookCommand(
         cancellationToken,
         notification.UserId);
 
-      return ignoredResult.IsSuccess
-        ? Result.Success(new WebhookProcessingResult(ignoredResult.Value, notification.ExternalEventId, notification.Kind))
-        : Result.Failure<WebhookProcessingResult>(ignoredResult.Error);
+      if (ignoredResult.IsSuccess)
+      {
+        var ignoredStatus = ignoredResult.Value == WebhookApplyStatus.Duplicate ? "duplicate" : "ignored";
+        telemetry?.RecordWebhookReceived(providerTag, notification.RawEventType, ignoredStatus);
+        return Result.Success(new WebhookProcessingResult(ignoredResult.Value, notification.ExternalEventId, notification.Kind));
+      }
+
+      telemetry?.RecordWebhookReceived(providerTag, notification.RawEventType, "failed");
+      return Result.Failure<WebhookProcessingResult>(ignoredResult.Error);
     }
 
     var enrichedResult = await EnrichNotificationAsync(notification, utcNow, cancellationToken);
     if (enrichedResult.IsFailure)
     {
+      telemetry?.RecordWebhookReceived(providerTag, notification.RawEventType, "enrichment_failed");
       return Result.Failure<WebhookProcessingResult>(enrichedResult.Error);
     }
 
@@ -117,8 +133,12 @@ public sealed partial class ProcessSubscriptionWebhookCommand(
 
     if (applyResult.IsFailure)
     {
+      telemetry?.RecordWebhookReceived(providerTag, resolved.RawEventType, "failed");
       return Result.Failure<WebhookProcessingResult>(applyResult.Error);
     }
+
+    var appliedTag = applyResult.Value == WebhookApplyStatus.Duplicate ? "duplicate" : "processed";
+    telemetry?.RecordWebhookReceived(providerTag, resolved.RawEventType, appliedTag);
 
     return Result.Success(new WebhookProcessingResult(
       applyResult.Value,

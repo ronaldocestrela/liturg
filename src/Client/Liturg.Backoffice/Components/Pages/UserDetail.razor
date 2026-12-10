@@ -171,17 +171,34 @@ else if (_detail is not null)
     <section class="bo-card" data-bo-panel-subscription="true">
       <div class="bo-card-header">
         <h2>Assinatura Atual</h2>
-        @if (BackofficePermissions.CanPerformAdminActions(ActorRole))
-        {
-          <button type="button" class="bo-btn bo-btn-primary" data-bo-action-subscription-override="true" @onclick="OpenSubscriptionModal">
-            Conceder / Ajustar assinatura manual
-          </button>
-        }
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+          @if (BackofficePermissions.CanReconcileSubscription(ActorRole, _detail.Subscription.CurrentSubscription?.Provider))
+          {
+            <button type="button" class="bo-btn" data-bo-action-subscription-reconcile="true" @onclick="() => OpenModal(ModalKind.SubscriptionReconcile)">
+              Reconciliar com Stripe
+            </button>
+          }
+          @if (BackofficePermissions.CanPerformAdminActions(ActorRole))
+          {
+            <button type="button" class="bo-btn bo-btn-primary" data-bo-action-subscription-override="true" @onclick="OpenSubscriptionModal">
+              Conceder / Ajustar assinatura manual
+            </button>
+          }
+        </div>
       </div>
 
       @if (_detail.Subscription.CurrentSubscription is null)
       {
         <p class="bo-muted" style="margin: 0;">Esta conta não possui registro de assinatura ativa ou histórica.</p>
+        @if (!string.IsNullOrWhiteSpace(_detail.Subscription.ExternalCustomerId))
+        {
+          <div class="bo-detail-grid" style="margin-top: 12px;">
+            <div class="bo-detail-item">
+              <span class="bo-label">Cliente no Gateway (Stripe)</span>
+              <span class="bo-code" data-bo-external-customer-id="true">@_detail.Subscription.ExternalCustomerId</span>
+            </div>
+          </div>
+        }
       }
       else
       {
@@ -202,6 +219,17 @@ else if (_detail is not null)
           <div class="bo-detail-item">
             <span class="bo-label">Vigência até</span>
             <span>@BackofficeFormatters.FormatUtc(sub.CurrentPeriodEndUtc)</span>
+          </div>
+          <div class="bo-detail-item">
+            <span class="bo-label">Cliente no Gateway</span>
+            @if (!string.IsNullOrWhiteSpace(_detail.Subscription.ExternalCustomerId))
+            {
+              <span class="bo-code" data-bo-external-customer-id="true">@_detail.Subscription.ExternalCustomerId</span>
+            }
+            else
+            {
+              <span class="bo-muted" data-bo-external-customer-id="true">Não vinculado</span>
+            }
           </div>
           <div class="bo-detail-item">
             <span class="bo-label">Referência Externa</span>
@@ -380,6 +408,7 @@ else if (_detail is not null)
     RevokeSessions,
     ChangeRole,
     SubscriptionOverride,
+    SubscriptionReconcile,
     QuotaOverride
   }
 
@@ -416,6 +445,7 @@ else if (_detail is not null)
     ModalKind.RevokeSessions => "Revogar todas as sessões",
     ModalKind.ChangeRole => "Alterar papel operacional",
     ModalKind.SubscriptionOverride => "Override manual de assinatura",
+    ModalKind.SubscriptionReconcile => "Reconciliar assinatura com a Stripe",
     ModalKind.QuotaOverride => "Override temporário de cota LLM",
     _ => string.Empty
   };
@@ -427,6 +457,7 @@ else if (_detail is not null)
     ModalKind.RevokeSessions => "Força logout global revogando todos os refresh tokens do aplicativo público e do Backoffice.",
     ModalKind.ChangeRole => "Altera o nível de acesso da conta no sistema.",
     ModalKind.SubscriptionOverride => "Concede, ajusta ou revoga manualmente a assinatura (provedor Manual) com auditoria obrigatória.",
+    ModalKind.SubscriptionReconcile => "Consulta o estado autoritativo diretamente na API da Stripe e sincroniza plano, vigência e status localmente com auditoria obrigatória.",
     ModalKind.QuotaOverride => "Deixe ambos os campos de cota vazios para remover o override e restaurar os limites globais.",
     _ => string.Empty
   };
@@ -438,6 +469,7 @@ else if (_detail is not null)
     ModalKind.RevokeSessions => "Revogar sessões",
     ModalKind.ChangeRole => "Salvar papel",
     ModalKind.SubscriptionOverride => "Aplicar assinatura",
+    ModalKind.SubscriptionReconcile => "Reconciliar agora",
     ModalKind.QuotaOverride => "Salvar cotas",
     _ => "Confirmar"
   };
@@ -556,6 +588,13 @@ else if (_detail is not null)
           var res = await Api.OverrideUserSubscriptionAsync(Id, req);
           if (res.IsFailure) { _modalError = res.Error; return; }
           _successMessage = $"Assinatura atualizada para {res.Value.Status} ({res.Value.PlanCode}).";
+          break;
+        }
+        case ModalKind.SubscriptionReconcile:
+        {
+          var res = await Api.ReconcileUserSubscriptionAsync(Id, reason);
+          if (res.IsFailure) { _modalError = res.Error; return; }
+          _successMessage = $"Assinatura reconciliada com a Stripe: {res.Value.Status} ({res.Value.PlanCode}).";
           break;
         }
         case ModalKind.QuotaOverride:

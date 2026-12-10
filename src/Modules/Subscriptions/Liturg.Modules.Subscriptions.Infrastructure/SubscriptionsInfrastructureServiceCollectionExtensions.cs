@@ -1,5 +1,6 @@
 using Liturg.Modules.Subscriptions.Application;
 using Liturg.Modules.Subscriptions.Application.Contracts;
+using Liturg.Modules.Subscriptions.Application.Observability;
 using Liturg.Modules.Subscriptions.Domain;
 using Liturg.Modules.Subscriptions.Infrastructure.Persistence;
 using Liturg.Modules.Subscriptions.Infrastructure.Providers;
@@ -33,6 +34,7 @@ public static class SubscriptionsInfrastructureServiceCollectionExtensions
 
     services.Configure<SubscriptionsOptions>(configuration.GetSection(SubscriptionsOptions.SectionName));
     services.TryAddSingleton(TimeProvider.System);
+    services.TryAddSingleton<SubscriptionsTelemetry>();
 
     var connectionString = configuration.GetConnectionString("Liturg");
     if (!string.IsNullOrWhiteSpace(connectionString))

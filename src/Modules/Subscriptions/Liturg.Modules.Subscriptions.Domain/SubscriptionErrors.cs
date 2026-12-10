@@ -246,4 +246,12 @@ public static class SubscriptionErrors
     "subscriptions.portal_creation_failed",
     "Não foi possível abrir o portal de gerenciamento da assinatura no momento. Tente novamente em instantes.",
     ErrorType.ExternalFailure);
+
+  /// <summary>
+  /// Reconciliação externa indisponível para assinaturas vinculadas a provedor sem suporte a consulta server-side.
+  /// </summary>
+  public static readonly Error ReconciliationNotSupportedForProvider = new(
+    "subscriptions.reconciliation_not_supported",
+    "A reconciliação direta com gateway está disponível apenas para assinaturas Stripe.",
+    ErrorType.Conflict);
 }

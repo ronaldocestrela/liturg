@@ -29,6 +29,8 @@ public sealed class BackofficeUserDetailTests
 
     cut.Find("[data-bo-tab-subscription=\"true\"]").Click();
     Assert.Empty(cut.FindAll("[data-bo-action-subscription-override=\"true\"]"));
+    Assert.Empty(cut.FindAll("[data-bo-action-subscription-reconcile=\"true\"]"));
+    Assert.Equal("cus_123", cut.Find("[data-bo-external-customer-id=\"true\"]").TextContent.Trim());
 
     cut.Find("[data-bo-tab-llm=\"true\"]").Click();
     Assert.Empty(cut.FindAll("[data-bo-action-quota-override=\"true\"]"));
@@ -52,6 +54,8 @@ public sealed class BackofficeUserDetailTests
 
     cut.Find("[data-bo-tab-subscription=\"true\"]").Click();
     Assert.Empty(cut.FindAll("[data-bo-action-subscription-override=\"true\"]"));
+    Assert.NotNull(cut.Find("[data-bo-action-subscription-reconcile=\"true\"]"));
+    Assert.Equal("cus_123", cut.Find("[data-bo-external-customer-id=\"true\"]").TextContent.Trim());
 
     cut.Find("[data-bo-tab-llm=\"true\"]").Click();
     Assert.NotNull(cut.Find("[data-bo-action-quota-override=\"true\"]"));
@@ -91,6 +95,40 @@ public sealed class BackofficeUserDetailTests
     Assert.Contains("Conta suspensa com sucesso", cut.Find("[data-bo-success-banner=\"true\"]").TextContent, StringComparison.Ordinal);
   }
 
+  [Fact]
+  public void Papel_Support_consegue_reconciliar_assinatura_Stripe_com_motivo_obrigatorio()
+  {
+    using var ctx = new BunitContext();
+    var targetId = Guid.NewGuid();
+    string? submittedReason = null;
+
+    var (_, api) = SetupContext(ctx, "Support", targetId);
+    api.OnReconcileSubscription = (_, reason) =>
+    {
+      submittedReason = reason;
+      return Result.Success(new AdminSubscriptionSummaryModel(
+        Guid.NewGuid(),
+        true,
+        "liturg_anual",
+        "Active",
+        "Stripe",
+        "sub_123",
+        new DateTimeOffset(2027, 12, 10, 0, 0, 0, TimeSpan.Zero),
+        new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero)));
+    };
+
+    var cut = ctx.Render<UserDetail>(p => p.Add(x => x.Id, targetId));
+    cut.Find("[data-bo-tab-subscription=\"true\"]").Click();
+    cut.Find("[data-bo-action-subscription-reconcile=\"true\"]").Click();
+
+    Assert.NotNull(cut.Find("[data-bo-reason-modal=\"true\"]"));
+    cut.Find("[data-bo-reason-input=\"true\"]").Input("Chamado #610 divergência de status Stripe.");
+    cut.Find("[data-bo-reason-confirm=\"true\"]").Click();
+
+    Assert.Equal("Chamado #610 divergência de status Stripe.", submittedReason);
+    Assert.Contains("Assinatura reconciliada com a Stripe", cut.Find("[data-bo-success-banner=\"true\"]").TextContent, StringComparison.Ordinal);
+  }
+
   private static (FakeBackofficeSessionStore Store, FakeBackofficeApiClient Api) SetupContext(
     BunitContext ctx,
     string actorRole,
@@ -126,7 +164,8 @@ public sealed class BackofficeUserDetailTests
           "sub_123",
           new DateTimeOffset(2027, 1, 10, 0, 0, 0, TimeSpan.Zero),
           new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero)),
-        [new AdminWebhookEventModel("Stripe", "evt_1", "invoice.paid", new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero))]),
+        [new AdminWebhookEventModel("Stripe", "evt_1", "invoice.paid", new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero))],
+        ExternalCustomerId: "cus_123"),
       new AdminUserAssistantQuotaModel(
         targetId,
         SessionCount: 4,

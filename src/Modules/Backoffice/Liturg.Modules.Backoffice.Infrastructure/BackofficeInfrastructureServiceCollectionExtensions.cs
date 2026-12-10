@@ -60,6 +60,7 @@ public static class BackofficeInfrastructureServiceCollectionExtensions
     services.AddScoped<RevokeAdminUserSessionsCommand>();
     services.AddScoped<ChangeAdminUserRoleCommand>();
     services.AddScoped<OverrideAdminUserSubscriptionCommand>();
+    services.AddScoped<ReconcileAdminUserSubscriptionCommand>();
     services.AddScoped<SetAdminUserLlmQuotaCommand>();
     services.AddScoped<ListAdminAuditLogsQuery>();
 

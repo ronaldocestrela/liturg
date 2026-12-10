@@ -1,18 +1,22 @@
 using Liturg.Modules.Subscriptions.Application.Contracts;
+using Liturg.Modules.Subscriptions.Application.Observability;
 using Liturg.Modules.Subscriptions.Domain;
 using Liturg.SharedKernel;
+using Microsoft.Extensions.Logging;
 
 namespace Liturg.Modules.Subscriptions.Application;
 
 /// <summary>
 /// Orquestra a criação autenticada de uma sessão de checkout recorrente na Stripe (ADR-0049 / ADR-0050).
 /// </summary>
-public sealed class CreateSubscriptionCheckoutCommand(
+public sealed partial class CreateSubscriptionCheckoutCommand(
   ISubscriptionRepository subscriptionRepository,
   IBillingCustomerRepository billingCustomerRepository,
   IPaymentPlanCatalog planCatalog,
   IPaymentCheckoutGateway checkoutGateway,
-  TimeProvider timeProvider)
+  TimeProvider timeProvider,
+  SubscriptionsTelemetry? telemetry = null,
+  ILogger<CreateSubscriptionCheckoutCommand>? logger = null)
 {
   /// <summary>
   /// Rota de retorno padrão aplicada quando o cliente omite <c>returnPath</c>.
@@ -122,6 +126,12 @@ public sealed class CreateSubscriptionCheckoutCommand(
       return Result.Failure<CheckoutSessionDto>(customerPersistResult.Error);
     }
 
+    telemetry?.RecordCheckoutCreated("stripe", resolvedPlan.Option.PlanCode.Value);
+    if (logger is not null)
+    {
+      LogCheckoutSessionCreated(logger, userId, resolvedPlan.Option.PlanCode.Value, session.SessionId);
+    }
+
     return Result.Success(new CheckoutSessionDto(
       session.CheckoutUrl.Value,
       session.SessionId,
@@ -180,4 +190,13 @@ public sealed class CreateSubscriptionCheckoutCommand(
 
     return Result.Success(trimmed.ToLowerInvariant());
   }
+
+  [LoggerMessage(
+    Level = LogLevel.Information,
+    Message = "Sessão de checkout Stripe criada com sucesso (usuário {UserId}, plano {PlanCode}, sessão {SessionId}).")]
+  private static partial void LogCheckoutSessionCreated(
+    ILogger logger,
+    Guid userId,
+    string planCode,
+    string sessionId);
 }
