@@ -68,9 +68,9 @@ Configure também o **Customer Portal** em *Settings → Billing → Customer po
 
 ## 4. Configurar `.env` e Encaminhar Webhooks com `stripe listen`
 
-1. Inicie o túnel local de webhooks apontando para o `Liturg.ApiHost` (`http://localhost:5001`):
+1. Inicie o túnel local de webhooks apontando para o `Liturg.ApiHost` (`http://localhost:5001`) com os 8 eventos da matriz (ou `--all-snapshot`):
    ```bash
-   stripe listen --forward-to http://localhost:5001/assinaturas/webhooks/stripe
+   stripe listen --forward-to http://localhost:5001/assinaturas/webhooks/stripe --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed,charge.refunded,charge.dispute.created
    ```
 2. Copie o *webhook signing secret* (`whsec_...`) exibido no terminal e preencha o `.env` local:
    ```dotenv
