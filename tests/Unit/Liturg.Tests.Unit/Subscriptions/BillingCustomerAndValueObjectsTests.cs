@@ -89,7 +89,7 @@ public sealed class BillingCustomerAndValueObjectsTests
       planCode,
       "  Plano Anual  ",
       SubscriptionBillingInterval.Year,
-      14900,
+      17900,
       " brl ",
       7,
       isHighlighted: true);
@@ -98,17 +98,17 @@ public sealed class BillingCustomerAndValueObjectsTests
     Assert.Equal(planCode, valid.Value.PlanCode);
     Assert.Equal("Plano Anual", valid.Value.DisplayName);
     Assert.Equal(SubscriptionBillingInterval.Year, valid.Value.BillingInterval);
-    Assert.Equal(14900, valid.Value.AmountCents);
+    Assert.Equal(17900, valid.Value.AmountCents);
     Assert.Equal("BRL", valid.Value.Currency);
     Assert.Equal(7, valid.Value.TrialDays);
     Assert.True(valid.Value.IsHighlighted);
 
-    Assert.True(SubscriptionPlanOption.Create(planCode, " ", SubscriptionBillingInterval.Month, 1490, "BRL", 0, false).IsFailure);
-    Assert.True(SubscriptionPlanOption.Create(planCode, "Mensal", (SubscriptionBillingInterval)99, 1490, "BRL", 0, false).IsFailure);
+    Assert.True(SubscriptionPlanOption.Create(planCode, " ", SubscriptionBillingInterval.Month, 1790, "BRL", 0, false).IsFailure);
+    Assert.True(SubscriptionPlanOption.Create(planCode, "Mensal", (SubscriptionBillingInterval)99, 1790, "BRL", 0, false).IsFailure);
     Assert.True(SubscriptionPlanOption.Create(planCode, "Mensal", SubscriptionBillingInterval.Month, 0, "BRL", 0, false).IsFailure);
     Assert.True(SubscriptionPlanOption.Create(planCode, "Mensal", SubscriptionBillingInterval.Month, -100, "BRL", 0, false).IsFailure);
-    Assert.True(SubscriptionPlanOption.Create(planCode, "Mensal", SubscriptionBillingInterval.Month, 1490, "BR", 0, false).IsFailure);
-    Assert.True(SubscriptionPlanOption.Create(planCode, "Mensal", SubscriptionBillingInterval.Month, 1490, "BRL", -1, false).IsFailure);
+    Assert.True(SubscriptionPlanOption.Create(planCode, "Mensal", SubscriptionBillingInterval.Month, 1790, "BR", 0, false).IsFailure);
+    Assert.True(SubscriptionPlanOption.Create(planCode, "Mensal", SubscriptionBillingInterval.Month, 1790, "BRL", -1, false).IsFailure);
   }
 
   [Fact]

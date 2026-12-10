@@ -49,7 +49,7 @@ public sealed record PortalSessionJson(string PortalUrl);
 /// <param name="BillingInterval">Periodicidade da cobrança (<c>month</c> ou <c>year</c>).</param>
 /// <param name="AmountCents">Valor de exibição em centavos.</param>
 /// <param name="Currency">Código ISO-4217 da moeda (ex.: <c>BRL</c>).</param>
-/// <param name="FormattedPrice">Valor formatado para exibição ao usuário (ex.: <c>R$ 14,90</c>).</param>
+/// <param name="FormattedPrice">Valor formatado para exibição ao usuário (ex.: <c>R$ 17,90</c>).</param>
 /// <param name="TrialDays">Dias de degustação gratuita (<c>0</c> quando não houver).</param>
 /// <param name="IsHighlighted">Indica se o plano deve receber destaque visual no paywall.</param>
 public sealed record SubscriptionPlanItemJson(

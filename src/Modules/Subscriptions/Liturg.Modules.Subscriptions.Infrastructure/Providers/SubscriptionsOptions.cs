@@ -167,7 +167,7 @@ public sealed class StripePlanCatalogItemOptions
   public string BillingInterval { get; set; } = "month";
 
   /// <summary>
-  /// Valor de exibição em centavos (ex.: <c>1490</c> para R$ 14,90).
+  /// Valor de exibição em centavos (ex.: <c>1790</c> para R$ 17,90).
   /// </summary>
   public int AmountCents { get; set; }
 
