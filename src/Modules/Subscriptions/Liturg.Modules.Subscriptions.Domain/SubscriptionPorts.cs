@@ -371,10 +371,12 @@ public interface IPaymentCheckoutGateway
 /// <param name="Provider">Provedor de pagamento onde o cliente possui assinatura.</param>
 /// <param name="ExternalCustomerId">Identificador externo do cliente de cobrança.</param>
 /// <param name="ReturnPath">Rota relativa interna validada para retorno ao sair do portal (ex.: <c>/conta</c>).</param>
+/// <param name="IdempotencyKey">Chave determinística opcional de idempotência para evitar sessões duplicadas em cliques repetidos (ADR-0050).</param>
 public sealed record CreateCustomerPortalSessionRequest(
   SubscriptionProvider Provider,
   ExternalCustomerId ExternalCustomerId,
-  string ReturnPath);
+  string ReturnPath,
+  string? IdempotencyKey = null);
 
 /// <summary>
 /// Resultado da criação de sessão do portal de autogestão de assinatura.

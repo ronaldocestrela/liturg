@@ -56,7 +56,36 @@ public sealed class SubscriptionsApiClient
     }
 
     using var request = CreateAuthenticatedRequest(HttpMethod.Get, "assinaturas/atual");
-    return await SendAsync(request, "Não foi possível consultar o status da sua assinatura no momento.", ct);
+    return await SendAsync<CurrentSubscriptionJson>(request, "Não foi possível consultar o status da sua assinatura no momento.", ct);
+  }
+
+  /// <summary>
+  /// Solicita ao servidor a criação de uma sessão no Portal do Assinante (<c>POST /assinaturas/portal</c>).
+  /// </summary>
+  /// <param name="returnPath">Rota relativa interna de retorno ao sair do portal (padrão <c>/conta</c>).</param>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Um <see cref="Result{T}"/> com a URL do portal ou falha previsível.</returns>
+  public async Task<Result<PortalSessionJson>> CreatePortalSessionAsync(
+    string? returnPath,
+    CancellationToken ct)
+  {
+    if (!_session.IsAuthenticated || string.IsNullOrWhiteSpace(_session.AccessToken))
+    {
+      return Result.Failure<PortalSessionJson>(new Error(
+        "subscriptions.unauthorized",
+        "Entre na sua conta para gerenciar sua assinatura.",
+        ErrorType.Unauthorized));
+    }
+
+    using var request = CreateAuthenticatedRequest(HttpMethod.Post, "assinaturas/portal");
+    request.Content = JsonContent.Create(
+      new CreatePortalSessionRequestJson(string.IsNullOrWhiteSpace(returnPath) ? null : returnPath.Trim()),
+      options: JsonOptions);
+
+    return await SendAsync<PortalSessionJson>(
+      request,
+      "Não foi possível abrir o portal de gerenciamento da assinatura no momento.",
+      ct);
   }
 
   /// <summary>
@@ -94,10 +123,10 @@ public sealed class SubscriptionsApiClient
       new VerifyReceiptRequestJson(provider.Trim(), receiptToken.Trim(), productId?.Trim()),
       options: JsonOptions);
 
-    return await SendAsync(request, "Não foi possível validar sua assinatura no momento.", ct);
+    return await SendAsync<CurrentSubscriptionJson>(request, "Não foi possível validar sua assinatura no momento.", ct);
   }
 
-  private async Task<Result<CurrentSubscriptionJson>> SendAsync(
+  private async Task<Result<TResponse>> SendAsync<TResponse>(
     HttpRequestMessage request,
     string fallbackMessage,
     CancellationToken ct)
@@ -112,14 +141,14 @@ public sealed class SubscriptionsApiClient
     }
     catch (OperationCanceledException) when (ct.IsCancellationRequested)
     {
-      return Result.Failure<CurrentSubscriptionJson>(new Error(
+      return Result.Failure<TResponse>(new Error(
         "subscriptions.cancelled",
         "Operação cancelada.",
         ErrorType.Validation));
     }
     catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
     {
-      return Result.Failure<CurrentSubscriptionJson>(new Error(
+      return Result.Failure<TResponse>(new Error(
         "subscriptions.offline",
         "Sem conexão com o servidor no momento.",
         ErrorType.ExternalFailure));
@@ -129,21 +158,21 @@ public sealed class SubscriptionsApiClient
     {
       if (response.IsSuccessStatusCode)
       {
-        CurrentSubscriptionJson? payload;
+        TResponse? payload;
         try
         {
-          payload = await response.Content.ReadFromJsonAsync<CurrentSubscriptionJson>(JsonOptions, ct);
+          payload = await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-          return Result.Failure<CurrentSubscriptionJson>(new Error(
+          return Result.Failure<TResponse>(new Error(
             "subscriptions.cancelled",
             "Operação cancelada.",
             ErrorType.Validation));
         }
         catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
-          return Result.Failure<CurrentSubscriptionJson>(new Error(
+          return Result.Failure<TResponse>(new Error(
             "subscriptions.invalid_response",
             "Resposta inesperada do servidor ao consultar assinatura.",
             ErrorType.ExternalFailure));
@@ -151,7 +180,7 @@ public sealed class SubscriptionsApiClient
 
         return payload is not null
           ? Result.Success(payload)
-          : Result.Failure<CurrentSubscriptionJson>(new Error(
+          : Result.Failure<TResponse>(new Error(
               "subscriptions.invalid_response",
               "Resposta inesperada do servidor ao consultar assinatura.",
               ErrorType.ExternalFailure));
@@ -160,28 +189,32 @@ public sealed class SubscriptionsApiClient
       var problem = await TryReadProblemErrorAsync(response, ct);
       if (problem is { } parsedProblem)
       {
-        return Result.Failure<CurrentSubscriptionJson>(parsedProblem);
+        return Result.Failure<TResponse>(parsedProblem);
       }
 
       return response.StatusCode switch
       {
-        HttpStatusCode.Unauthorized => Result.Failure<CurrentSubscriptionJson>(new Error(
+        HttpStatusCode.Unauthorized => Result.Failure<TResponse>(new Error(
           "subscriptions.unauthorized",
           "Sua sessão expirou. Entre novamente na sua conta.",
           ErrorType.Unauthorized)),
-        HttpStatusCode.Forbidden => Result.Failure<CurrentSubscriptionJson>(new Error(
+        HttpStatusCode.Forbidden => Result.Failure<TResponse>(new Error(
           "subscriptions.forbidden",
           "Assinatura ativa necessária para acessar este recurso.",
           ErrorType.Forbidden)),
-        HttpStatusCode.TooManyRequests => Result.Failure<CurrentSubscriptionJson>(new Error(
+        HttpStatusCode.NotFound => Result.Failure<TResponse>(new Error(
+          "subscriptions.not_found",
+          "Assinatura ou cliente de cobrança não encontrado para esta conta.",
+          ErrorType.NotFound)),
+        HttpStatusCode.TooManyRequests => Result.Failure<TResponse>(new Error(
           "subscriptions.rate_limited",
           "Muitas tentativas em sequência. Aguarde um instante e tente novamente.",
           ErrorType.RateLimit)),
-        HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity => Result.Failure<CurrentSubscriptionJson>(new Error(
+        HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity => Result.Failure<TResponse>(new Error(
           "subscriptions.validation",
-          "Não foi possível confirmar o recibo informado.",
+          fallbackMessage,
           ErrorType.Validation)),
-        _ => Result.Failure<CurrentSubscriptionJson>(new Error(
+        _ => Result.Failure<TResponse>(new Error(
           "subscriptions.unavailable",
           fallbackMessage,
           ErrorType.ExternalFailure))

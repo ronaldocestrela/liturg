@@ -170,7 +170,7 @@ public sealed class StripePaymentCheckoutGateway(
       : Result.Failure<ExternalCustomerId>(SubscriptionErrors.CheckoutCreationFailed);
   }
 
-  private static Result<string> NormalizeWebPublicUrl(string? rawUrl)
+  internal static Result<string> NormalizeWebPublicUrl(string? rawUrl)
   {
     if (string.IsNullOrWhiteSpace(rawUrl))
     {

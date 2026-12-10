@@ -230,4 +230,20 @@ public static class SubscriptionErrors
     "subscriptions.webhook_enrichment_failed",
     "Não foi possível consultar o provedor externo para enriquecer o evento de webhook no momento.",
     ErrorType.ExternalFailure);
+
+  /// <summary>
+  /// Assinatura vinculada a um provedor sem suporte ao portal de cobrança Web (ex.: cortesia manual ou loja mobile).
+  /// </summary>
+  public static readonly Error PortalNotAvailableForProvider = new(
+    "subscriptions.portal_not_available_for_provider",
+    "O portal de autogestão online está disponível apenas para assinaturas contratadas pela Web (Stripe).",
+    ErrorType.Conflict);
+
+  /// <summary>
+  /// Falha ao criar uma sessão do portal do assinante junto ao provedor externo.
+  /// </summary>
+  public static readonly Error PortalCreationFailed = new(
+    "subscriptions.portal_creation_failed",
+    "Não foi possível abrir o portal de gerenciamento da assinatura no momento. Tente novamente em instantes.",
+    ErrorType.ExternalFailure);
 }

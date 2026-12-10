@@ -86,6 +86,39 @@ public static class SubscriptionsEndpoints
       .ProducesProblem(StatusCodes.Status409Conflict)
       .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
+    authenticated.MapPost(
+        "/portal",
+        async (
+          HttpContext httpContext,
+          CreatePortalSessionRequest? body,
+          CreateCustomerPortalSessionCommand command,
+          CancellationToken ct) =>
+        {
+          var userId = SubscriptionsHttpUser.TryGetUserId(httpContext.User);
+          if (userId is null)
+          {
+            return Results.Unauthorized();
+          }
+
+          var result = await command.ExecuteAsync(
+            userId.Value,
+            body?.ReturnPath,
+            ct);
+
+          return result.IsSuccess
+            ? Results.Ok(CreatePortalSessionResponse.FromDto(result.Value))
+            : ToProblem(result);
+        })
+      .WithName("CriarSessaoPortalAssinante")
+      .WithSummary("Cria uma sessão autenticada no Portal do Assinante (Stripe Customer Portal)")
+      .WithDescription("Gera uma URL temporária para o assinante gerenciar cartão, baixar faturas, alterar plano (Mensal/Anual) ou cancelar/reativar a assinatura sem coletar dados de pagamento no LITURG.")
+      .Produces<CreatePortalSessionResponse>(StatusCodes.Status200OK)
+      .ProducesProblem(StatusCodes.Status400BadRequest)
+      .Produces(StatusCodes.Status401Unauthorized)
+      .ProducesProblem(StatusCodes.Status404NotFound)
+      .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+      .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
     authenticated.MapGet(
         "/atual",
         async (HttpContext httpContext, GetCurrentSubscriptionQuery query, CancellationToken ct) =>

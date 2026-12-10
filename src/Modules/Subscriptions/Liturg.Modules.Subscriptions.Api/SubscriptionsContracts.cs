@@ -89,6 +89,25 @@ public sealed record CreateCheckoutSessionResponse(
 }
 
 /// <summary>
+/// Requisição autenticada para abrir uma sessão no Portal do Assinante (Stripe Customer Portal).
+/// </summary>
+/// <param name="ReturnPath">Rota relativa interna de retorno ao sair do portal (<c>/conta</c> ou <c>/assistente</c>).</param>
+public sealed record CreatePortalSessionRequest(string? ReturnPath = null);
+
+/// <summary>
+/// Contrato HTTP retornado após a criação de uma sessão do Portal do Assinante.
+/// </summary>
+/// <param name="PortalUrl">URL HTTPS temporária para redirecionamento ao Stripe Customer Portal.</param>
+public sealed record CreatePortalSessionResponse(string PortalUrl)
+{
+  /// <summary>
+  /// Converte <see cref="CustomerPortalSessionDto"/> para o contrato HTTP.
+  /// </summary>
+  public static CreatePortalSessionResponse FromDto(CustomerPortalSessionDto dto) =>
+    new(dto.PortalUrl);
+}
+
+/// <summary>
 /// Requisição para validação síncrona de recibo de compra pós-checkout.
 /// </summary>
 /// <param name="Provider">Provedor de pagamento (<c>stripe</c>, <c>google-play</c> ou <c>apple-app-store</c>).</param>

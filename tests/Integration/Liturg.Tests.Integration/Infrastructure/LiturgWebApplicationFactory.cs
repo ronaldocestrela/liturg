@@ -51,6 +51,11 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
   public TestPaymentCheckoutState CheckoutState { get; } = new();
 
   /// <summary>
+  /// Estado configurável do gateway do portal do assinante nos testes de integração.
+  /// </summary>
+  public TestPaymentCustomerPortalState PortalState { get; } = new();
+
+  /// <summary>
   /// Estado configurável do gateway de reconciliação de assinatura nos testes de integração.
   /// </summary>
   public TestSubscriptionReconciliationState ReconciliationState { get; } = new();
@@ -115,6 +120,10 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
       services.RemoveAll<IPaymentCheckoutGateway>();
       services.AddSingleton(CheckoutState);
       services.AddSingleton<IPaymentCheckoutGateway, TestPaymentCheckoutGateway>();
+
+      services.RemoveAll<IPaymentCustomerPortalGateway>();
+      services.AddSingleton(PortalState);
+      services.AddSingleton<IPaymentCustomerPortalGateway, TestPaymentCustomerPortalGateway>();
 
       services.RemoveAll<ISubscriptionReconciliationGateway>();
       services.AddSingleton(ReconciliationState);
@@ -205,6 +214,37 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
   {
     public Task<Result<PaymentCheckoutSessionResult>> CreateSubscriptionCheckoutAsync(
       CreateSubscriptionCheckoutRequest request,
+      CancellationToken cancellationToken = default)
+    {
+      state.LastRequest = request;
+      return Task.FromResult(state.Responder(request));
+    }
+  }
+
+  /// <summary>
+  /// Estado configurável do gateway do portal do assinante nos testes de integração.
+  /// </summary>
+  public sealed class TestPaymentCustomerPortalState
+  {
+    /// <summary>
+    /// Última requisição recebida pelo gateway falso de portal.
+    /// </summary>
+    public CreateCustomerPortalSessionRequest? LastRequest { get; set; }
+
+    /// <summary>
+    /// Próximo resultado devolvido pelo gateway falso de portal.
+    /// </summary>
+    public Func<CreateCustomerPortalSessionRequest, Result<PaymentCustomerPortalSessionResult>> Responder { get; set; } =
+      request => Result.Success(new PaymentCustomerPortalSessionResult(
+        SubscriptionProvider.Stripe,
+        BillingPortalUrl.Create($"https://billing.stripe.com/p/session/{request.ExternalCustomerId.Value}").Value));
+  }
+
+  private sealed class TestPaymentCustomerPortalGateway(TestPaymentCustomerPortalState state)
+    : IPaymentCustomerPortalGateway
+  {
+    public Task<Result<PaymentCustomerPortalSessionResult>> CreatePortalSessionAsync(
+      CreateCustomerPortalSessionRequest request,
       CancellationToken cancellationToken = default)
     {
       state.LastRequest = request;

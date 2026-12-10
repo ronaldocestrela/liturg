@@ -8,6 +8,7 @@ using Liturg.Modules.Subscriptions.Domain;
 using Liturg.Modules.Subscriptions.Infrastructure.Providers;
 using Liturg.SharedKernel;
 using Liturg.Tests.Integration.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Liturg.Tests.Integration.Subscriptions;
 
@@ -40,10 +41,14 @@ public sealed class SubscriptionsEndpointTests : IDisposable
     var checkoutResponse = await _client.PostAsJsonAsync(
       "/assinaturas/checkout",
       new CreateCheckoutSessionRequest("liturg_mensal", "/assistente"));
+    var portalResponse = await _client.PostAsJsonAsync(
+      "/assinaturas/portal",
+      new CreatePortalSessionRequest("/conta"));
 
     Assert.Equal(HttpStatusCode.Unauthorized, currentResponse.StatusCode);
     Assert.Equal(HttpStatusCode.Unauthorized, accessResponse.StatusCode);
     Assert.Equal(HttpStatusCode.Unauthorized, checkoutResponse.StatusCode);
+    Assert.Equal(HttpStatusCode.Unauthorized, portalResponse.StatusCode);
   }
 
   [Fact]
@@ -406,12 +411,73 @@ public sealed class SubscriptionsEndpointTests : IDisposable
   }
 
   [Fact]
+  public async Task Customer_portal_endpoint_validates_return_path_missing_customer_manual_subscription_and_opens_portal()
+  {
+    var (userId, token) = await RegisterAndGetUserAsync();
+    _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+    // 1. Open Redirect em returnPath é bloqueado com 400 Bad Request.
+    var badRedirect = await _client.PostAsJsonAsync(
+      "/assinaturas/portal",
+      new CreatePortalSessionRequest("https://evil.example/conta"));
+    Assert.Equal(HttpStatusCode.BadRequest, badRedirect.StatusCode);
+
+    // 2. Usuário sem BillingCustomer Stripe recebe 404 Not Found.
+    var notFound = await _client.PostAsJsonAsync(
+      "/assinaturas/portal",
+      new CreatePortalSessionRequest("/conta"));
+    Assert.Equal(HttpStatusCode.NotFound, notFound.StatusCode);
+
+    // 3. Usuário com assinatura Manual (cortesia) recebe 422 Unprocessable Entity.
+    var (manualUserId, manualToken) = await RegisterAndGetUserAsync();
+    using (var scope = _factory.Services.CreateScope())
+    {
+      var repo = scope.ServiceProvider.GetRequiredService<ISubscriptionRepository>();
+      var manualSub = Subscription.Create(
+        manualUserId,
+        PlanCode.Create("liturg_cortesia").Value,
+        SubscriptionStatus.Active,
+        SubscriptionProvider.Manual,
+        ExternalSubscriptionId.Create($"manual_{manualUserId:N}").Value,
+        SubscriptionPeriod.Create(DateTimeOffset.UtcNow.AddDays(30)).Value,
+        DateTimeOffset.UtcNow).Value;
+      Assert.True((await repo.UpsertAsync(manualSub)).IsSuccess);
+    }
+
+    _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", manualToken);
+    var manualPortal = await _client.PostAsJsonAsync(
+      "/assinaturas/portal",
+      new CreatePortalSessionRequest("/conta"));
+    Assert.Equal(HttpStatusCode.UnprocessableEntity, manualPortal.StatusCode);
+
+    // 4. Assinante Stripe com BillingCustomer persistido recebe 200 OK com portalUrl.
+    _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+    var checkoutResponse = await _client.PostAsJsonAsync(
+      "/assinaturas/checkout",
+      new CreateCheckoutSessionRequest("liturg_mensal", "/conta"));
+    Assert.Equal(HttpStatusCode.OK, checkoutResponse.StatusCode);
+
+    var portalResponse = await _client.PostAsJsonAsync(
+      "/assinaturas/portal",
+      new CreatePortalSessionRequest("/conta"));
+    Assert.Equal(HttpStatusCode.OK, portalResponse.StatusCode);
+
+    var portal = await portalResponse.Content.ReadFromJsonAsync<CreatePortalSessionResponse>();
+    Assert.NotNull(portal);
+    Assert.Equal($"https://billing.stripe.com/p/session/cus_int_{userId:N}", portal!.PortalUrl);
+    Assert.NotNull(_factory.PortalState.LastRequest);
+    Assert.Equal($"cus_int_{userId:N}", _factory.PortalState.LastRequest!.ExternalCustomerId.Value);
+    Assert.Equal("/conta", _factory.PortalState.LastRequest.ReturnPath);
+  }
+
+  [Fact]
   public async Task OpenApi_document_exposes_subscriptions_routes()
   {
     var openApiJson = await _client.GetStringAsync("/openapi/v1.json");
 
     Assert.Contains("/assinaturas/planos", openApiJson, StringComparison.Ordinal);
     Assert.Contains("/assinaturas/checkout", openApiJson, StringComparison.Ordinal);
+    Assert.Contains("/assinaturas/portal", openApiJson, StringComparison.Ordinal);
     Assert.Contains("/assinaturas/atual", openApiJson, StringComparison.Ordinal);
     Assert.Contains("/assinaturas/recibos/verificar", openApiJson, StringComparison.Ordinal);
     Assert.Contains("/assinaturas/acesso", openApiJson, StringComparison.Ordinal);

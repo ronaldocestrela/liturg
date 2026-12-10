@@ -52,6 +52,7 @@ public static class SubscriptionsInfrastructureServiceCollectionExtensions
     services.AddSingleton<IPaymentPlanCatalog, ConfiguredPaymentPlanCatalog>();
     services.AddSingleton<StripeClientFactory>();
     services.AddScoped<IPaymentCheckoutGateway, StripePaymentCheckoutGateway>();
+    services.AddScoped<IPaymentCustomerPortalGateway, StripePaymentCustomerPortalGateway>();
     services.AddScoped<ISubscriptionReconciliationGateway, StripeSubscriptionReconciliationGateway>();
     services.AddScoped<ISubscriptionWebhookEnricher, StripeWebhookEnricher>();
     services.AddScoped<ISubscriptionReceiptVerifier, ConfiguredSubscriptionReceiptVerifier>();
@@ -62,6 +63,7 @@ public static class SubscriptionsInfrastructureServiceCollectionExtensions
     services.AddScoped<GetCurrentSubscriptionQuery>();
     services.AddScoped<ListSubscriptionPlansQuery>();
     services.AddScoped<CreateSubscriptionCheckoutCommand>();
+    services.AddScoped<CreateCustomerPortalSessionCommand>();
     services.AddScoped<VerifyAndSyncStoreReceiptCommand>();
     services.AddScoped<ProcessSubscriptionWebhookCommand>();
 

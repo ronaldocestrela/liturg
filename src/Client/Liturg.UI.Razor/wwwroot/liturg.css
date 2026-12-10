@@ -1599,6 +1599,76 @@ body:has(.liturg-aparencia-vigilia) {
   justify-content: flex-end;
 }
 
+.account-subscription-card {
+  margin-top: 20px;
+}
+
+.account-subscription-status-active {
+  color: var(--liturg-tertiary, var(--liturg-secondary));
+  border-color: var(--liturg-border);
+}
+
+.account-subscription-status-warning {
+  color: var(--liturg-primary);
+  border-color: var(--liturg-primary);
+}
+
+.account-subscription-status-muted {
+  color: var(--liturg-text-secondary);
+}
+
+.account-subscription-banner {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border-radius: var(--liturg-radius-md);
+  border: 1px solid var(--liturg-primary);
+  background: var(--liturg-surface-mid);
+}
+
+.account-subscription-banner-title {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--liturg-primary);
+}
+
+.account-subscription-banner-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--liturg-text-primary);
+}
+
+.account-subscription-benefits {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--liturg-text-secondary);
+}
+
+.account-subscription-note {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--liturg-text-secondary);
+}
+
+.account-subscription-actions {
+  margin-top: 18px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.account-subscription-btn {
+  margin-top: 0;
+  width: auto;
+}
+
 .account-mode-switch {
   margin-bottom: 20px;
 }

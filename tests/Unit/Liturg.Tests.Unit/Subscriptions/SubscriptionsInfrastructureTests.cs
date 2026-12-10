@@ -452,6 +452,115 @@ public sealed class SubscriptionsInfrastructureTests
     Assert.Equal("https://liturg.app", parsed["Subscriptions:WebPublicUrl"]);
   }
 
+  [Fact]
+  public async Task Stripe_portal_gateway_sends_customer_return_url_configuration_and_idempotency_key()
+  {
+    string? capturedForm = null;
+    string? capturedIdempotency = null;
+    Uri? capturedUri = null;
+
+    var handler = new CapturingPortalHttpHandler(async (req, ct) =>
+    {
+      capturedUri = req.RequestUri;
+      capturedIdempotency = req.Headers.TryGetValues("Idempotency-Key", out var vals)
+        ? vals.FirstOrDefault()
+        : null;
+      capturedForm = req.Content is null ? null : await req.Content.ReadAsStringAsync(ct);
+
+      return new HttpResponseMessage(HttpStatusCode.OK)
+      {
+        Content = new StringContent(
+          """{"id":"bps_test_001","object":"billing_portal.session","url":"https://billing.stripe.com/p/session/test_live_123"}""",
+          Encoding.UTF8,
+          "application/json")
+      };
+    });
+
+    var options = new StaticOptionsMonitor<SubscriptionsOptions>(new SubscriptionsOptions
+    {
+      WebPublicUrl = "https://liturg.app/",
+      Stripe = new StripeSubscriptionOptions
+      {
+        Enabled = true,
+        ApiKey = "rk_test_portal_demo",
+        ApiBaseUrl = "https://stripe.local.test",
+        PortalConfigurationId = "bpc_test_config_01"
+      }
+    });
+
+    var factory = new Liturg.Modules.Subscriptions.Infrastructure.Providers.Stripe.StripeClientFactory(
+      new FakeHttpClientFactory(handler),
+      options);
+    var gateway = new Liturg.Modules.Subscriptions.Infrastructure.Providers.Stripe.StripePaymentCustomerPortalGateway(
+      factory,
+      options,
+      Microsoft.Extensions.Logging.Abstractions.NullLogger<Liturg.Modules.Subscriptions.Infrastructure.Providers.Stripe.StripePaymentCustomerPortalGateway>.Instance);
+
+    var result = await gateway.CreatePortalSessionAsync(new CreateCustomerPortalSessionRequest(
+      SubscriptionProvider.Stripe,
+      ExternalCustomerId.Create("cus_portal_900").Value,
+      "/conta",
+      "portal:user1:/conta:42"));
+
+    Assert.True(result.IsSuccess);
+    Assert.Equal("https://billing.stripe.com/p/session/test_live_123", result.Value.PortalUrl.Value);
+    Assert.NotNull(capturedUri);
+    Assert.EndsWith("/v1/billing_portal/sessions", capturedUri!.AbsolutePath, StringComparison.Ordinal);
+    Assert.Equal("portal:user1:/conta:42", capturedIdempotency);
+    Assert.NotNull(capturedForm);
+    Assert.Contains("customer=cus_portal_900", capturedForm!, StringComparison.Ordinal);
+    Assert.Contains("return_url=https%3A%2F%2Fliturg.app%2Fconta", capturedForm!, StringComparison.Ordinal);
+    Assert.Contains("configuration=bpc_test_config_01", capturedForm!, StringComparison.Ordinal);
+  }
+
+  [Fact]
+  public async Task Stripe_portal_gateway_returns_predictable_failure_on_stripe_error()
+  {
+    var handler = new CapturingPortalHttpHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)
+    {
+      Content = new StringContent(
+        """{"error":{"message":"No such customer: cus_missing","type":"invalid_request_error"}}""",
+        Encoding.UTF8,
+        "application/json")
+    }));
+
+    var options = new StaticOptionsMonitor<SubscriptionsOptions>(new SubscriptionsOptions
+    {
+      WebPublicUrl = "https://liturg.app",
+      Stripe = new StripeSubscriptionOptions
+      {
+        Enabled = true,
+        ApiKey = "rk_test_portal_demo",
+        ApiBaseUrl = "https://stripe.local.test"
+      }
+    });
+
+    var factory = new Liturg.Modules.Subscriptions.Infrastructure.Providers.Stripe.StripeClientFactory(
+      new FakeHttpClientFactory(handler),
+      options);
+    var gateway = new Liturg.Modules.Subscriptions.Infrastructure.Providers.Stripe.StripePaymentCustomerPortalGateway(
+      factory,
+      options,
+      Microsoft.Extensions.Logging.Abstractions.NullLogger<Liturg.Modules.Subscriptions.Infrastructure.Providers.Stripe.StripePaymentCustomerPortalGateway>.Instance);
+
+    var result = await gateway.CreatePortalSessionAsync(new CreateCustomerPortalSessionRequest(
+      SubscriptionProvider.Stripe,
+      ExternalCustomerId.Create("cus_missing").Value,
+      "/conta",
+      "portal:user1:/conta:43"));
+
+    Assert.True(result.IsFailure);
+    Assert.Equal(SubscriptionErrors.PortalCreationFailed.Code, result.Error.Code);
+  }
+
+  private sealed class CapturingPortalHttpHandler(
+    Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> responder) : HttpMessageHandler
+  {
+    protected override Task<HttpResponseMessage> SendAsync(
+      HttpRequestMessage request,
+      CancellationToken cancellationToken) => responder(request, cancellationToken);
+  }
+
   private static ConfiguredSubscriptionWebhookVerifier CreateVerifier(SubscriptionsOptions options) =>
     new(new StaticOptionsMonitor<SubscriptionsOptions>(options), new FixedClock(BaseNow));
 

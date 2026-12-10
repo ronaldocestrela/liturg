@@ -28,3 +28,15 @@ public sealed record VerifyReceiptRequestJson(
   string Provider,
   string ReceiptToken,
   string? ProductId = null);
+
+/// <summary>
+/// Corpo JSON enviado para criação de sessão do Portal do Assinante em <c>POST /assinaturas/portal</c>.
+/// </summary>
+/// <param name="ReturnPath">Rota relativa interna de retorno ao sair do portal (ex.: <c>/conta</c>).</param>
+public sealed record CreatePortalSessionRequestJson(string? ReturnPath = null);
+
+/// <summary>
+/// Contrato JSON retornado por <c>POST /assinaturas/portal</c> com a URL do Stripe Customer Portal.
+/// </summary>
+/// <param name="PortalUrl">URL HTTPS temporária do portal de autogestão.</param>
+public sealed record PortalSessionJson(string PortalUrl);

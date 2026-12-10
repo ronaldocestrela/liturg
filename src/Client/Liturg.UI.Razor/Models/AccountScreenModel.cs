@@ -16,6 +16,7 @@ namespace Liturg.UI.Razor.Models;
 /// <param name="CompletedRosariesCount">Total de terços concluídos contabilizados localmente e na conta.</param>
 /// <param name="EnabledSocialProviders">Provedores de login social habilitados no servidor (<c>google</c>, <c>microsoft</c> ou <c>apple</c>).</param>
 /// <param name="Calendar">Estado da aba Calendário com atividades devocionais por dia e mês.</param>
+/// <param name="Subscription">Estado da assinatura exibido na seção Assinatura da tela de Conta.</param>
 public sealed record AccountScreenModel(
   bool IsAuthenticated,
   string? DisplayName = null,
@@ -29,4 +30,5 @@ public sealed record AccountScreenModel(
   IReadOnlyList<AccountAchievementModel>? Achievements = null,
   int CompletedRosariesCount = 0,
   IReadOnlyList<string>? EnabledSocialProviders = null,
-  AccountCalendarModel? Calendar = null);
+  AccountCalendarModel? Calendar = null,
+  AccountSubscriptionModel? Subscription = null);

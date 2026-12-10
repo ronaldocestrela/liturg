@@ -208,6 +208,70 @@ public sealed class SubscriptionsClientServicesTests
     Assert.False(state.HasActiveAccess);
   }
 
+  [Fact]
+  public async Task CreatePortalSessionAsync_envia_post_autenticado_e_retorna_url_do_portal()
+  {
+    Uri? capturedUri = null;
+    string? capturedBody = null;
+    string? capturedAuth = null;
+
+    using var handler = new StubHttpMessageHandler(async (req, ct) =>
+    {
+      capturedUri = req.RequestUri;
+      capturedAuth = req.Headers.Authorization?.ToString();
+      capturedBody = req.Content is null ? null : await req.Content.ReadAsStringAsync(ct);
+
+      return new HttpResponseMessage(HttpStatusCode.OK)
+      {
+        Content = new StringContent(
+          """{"portalUrl":"https://billing.stripe.com/p/session/web_001"}""",
+          Encoding.UTF8,
+          "application/json")
+      };
+    });
+
+    var (state, _) = CreateStateService(handler, new StubPurchaseClient(true), authenticated: true);
+    var result = await state.CreatePortalSessionAsync("/conta", CancellationToken.None);
+
+    Assert.True(result.IsSuccess);
+    Assert.Equal("https://billing.stripe.com/p/session/web_001", result.Value);
+    Assert.Equal("/assinaturas/portal", capturedUri?.AbsolutePath);
+    Assert.Equal("Bearer jwt-token", capturedAuth);
+    Assert.NotNull(capturedBody);
+    Assert.Contains("\"/conta\"", capturedBody!, StringComparison.Ordinal);
+  }
+
+  [Fact]
+  public async Task CreatePortalSessionAsync_propaga_problem_details_quando_portal_indisponivel()
+  {
+    using var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.UnprocessableEntity)
+    {
+      Content = new StringContent(
+        """{"title":"O portal de autogestão online está disponível apenas para assinaturas contratadas pela Web (Stripe).","code":"subscriptions.portal_not_available_for_provider","errorType":"Conflict"}""",
+        Encoding.UTF8,
+        "application/problem+json")
+    }));
+
+    var (state, _) = CreateStateService(handler, new StubPurchaseClient(true), authenticated: true);
+    var result = await state.CreatePortalSessionAsync("/conta", CancellationToken.None);
+
+    Assert.True(result.IsFailure);
+    Assert.Equal("subscriptions.portal_not_available_for_provider", result.Error.Code);
+    Assert.Equal(ErrorType.Conflict, result.Error.ErrorType);
+  }
+
+  [Fact]
+  public async Task CreatePortalSessionAsync_sem_autenticacao_retorna_unauthorized()
+  {
+    using var handler = new StubHttpMessageHandler((_, _) => throw new InvalidOperationException("Não deveria chamar HTTP."));
+    var (state, _) = CreateStateService(handler, new StubPurchaseClient(true), authenticated: false);
+
+    var result = await state.CreatePortalSessionAsync("/conta", CancellationToken.None);
+
+    Assert.True(result.IsFailure);
+    Assert.Equal(ErrorType.Unauthorized, result.Error.ErrorType);
+  }
+
   private static SubscriptionsApiClient CreateSubscriptionsClient(HttpMessageHandler handler, string? accessToken)
   {
     var config = new ConfigurationBuilder()

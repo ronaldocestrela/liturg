@@ -280,6 +280,39 @@ public sealed class SubscriptionStateService : IDisposable
   }
 
   /// <summary>
+  /// Solicita uma URL temporária para abrir o Portal do Assinante (Stripe Customer Portal).
+  /// </summary>
+  /// <param name="returnPath">Rota relativa interna para retorno ao sair do portal (padrão <c>/conta</c>).</param>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Um <see cref="Result{T}"/> com a URL HTTPS do portal ou falha previsível.</returns>
+  public async Task<Result<string>> CreatePortalSessionAsync(string? returnPath, CancellationToken ct)
+  {
+    if (!_accountSession.IsAuthenticated)
+    {
+      return Result.Failure<string>(new Error(
+        "subscriptions.unauthorized",
+        "Entre na sua conta para gerenciar sua assinatura.",
+        ErrorType.Unauthorized));
+    }
+
+    var result = await _api.CreatePortalSessionAsync(returnPath, ct);
+    if (result.IsFailure)
+    {
+      return Result.Failure<string>(result.Error);
+    }
+
+    if (string.IsNullOrWhiteSpace(result.Value.PortalUrl))
+    {
+      return Result.Failure<string>(new Error(
+        "subscriptions.invalid_response",
+        "Não foi possível obter o endereço do portal de assinatura.",
+        ErrorType.ExternalFailure));
+    }
+
+    return Result.Success(result.Value.PortalUrl);
+  }
+
+  /// <summary>
   /// Marca imediatamente o acesso como inativo quando o backend retorna <c>403 Forbidden</c>,
   /// garantindo que o servidor permaneça a fonte única de verdade (ADR-0034).
   /// </summary>
