@@ -207,6 +207,34 @@ internal static class BackofficeUserEndpoints
       .ProducesProblem(StatusCodes.Status404NotFound)
       .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
+    usersSupport.MapPost(
+        "/{id:guid}/subscription/reconcile",
+        async (
+          Guid id,
+          AdminActionReasonRequest body,
+          HttpContext httpContext,
+          ReconcileAdminUserSubscriptionCommand command,
+          CancellationToken ct) =>
+        {
+          var actorId = BackofficeEndpointFilters.TryGetUserId(httpContext.User)!.Value;
+          var actorEmail = BackofficeEndpointFilters.GetEmail(httpContext.User);
+          var ip = httpContext.Connection.RemoteIpAddress?.ToString();
+
+          var result = await command.ExecuteAsync(actorId, actorEmail, id, body.Reason, ip, ct);
+          return result.IsSuccess ? Results.Ok(ToContract(result.Value)) : BackofficeEndpoints.ToProblem(result.Error);
+        })
+      .WithName("BackofficeReconcileUserSubscription")
+      .WithSummary("Reconcilia a assinatura do usuário diretamente com a API do gateway (Stripe)")
+      .WithDescription("Ação auditada (Support/Admin) com motivo obrigatório em AdminAuditLogs para sincronizar o status da assinatura diretamente na Stripe.")
+      .Produces<AdminSubscriptionSummaryContract>(StatusCodes.Status200OK)
+      .ProducesProblem(StatusCodes.Status400BadRequest)
+      .ProducesProblem(StatusCodes.Status401Unauthorized)
+      .ProducesProblem(StatusCodes.Status403Forbidden)
+      .ProducesProblem(StatusCodes.Status404NotFound)
+      .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+      .ProducesProblem(StatusCodes.Status429TooManyRequests)
+      .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
     var usersAdmin = admin
       .MapGroup("/users")
       .WithTags("Backoffice Users")
@@ -371,7 +399,8 @@ internal static class BackofficeUserEndpoints
         detail.Subscription.CurrentSubscription is null ? null : ToContract(detail.Subscription.CurrentSubscription),
         detail.Subscription.RecentWebhooks
           .Select(w => new AdminWebhookEventContract(w.Provider, w.ExternalEventId, w.EventType, w.ProcessedAtUtc))
-          .ToList()),
+          .ToList(),
+        detail.Subscription.ExternalCustomerId),
       ToContract(detail.Assistant));
 
   private static AdminUserAssistantQuotaContract ToContract(AssistantUserQuotaStatusDto quota) =>

@@ -60,6 +60,13 @@ public static class BackofficePermissions
     CanPerformAdminActions(actorRole) && actorUserId != targetUserId;
 
   /// <summary>
+  /// Verifica se o operador pode disparar reconciliação direta com a Stripe (exige <c>Support</c>/<c>Admin</c> e assinatura Stripe).
+  /// </summary>
+  public static bool CanReconcileSubscription(string? actorRole, string? provider) =>
+    CanPerformSupportActions(actorRole)
+    && string.Equals(provider, "Stripe", StringComparison.OrdinalIgnoreCase);
+
+  /// <summary>
   /// Valida se o motivo administrativo obrigatório está preenchido e respeita o limite de 500 caracteres.
   /// </summary>
   public static bool IsValidReason(string? reason)

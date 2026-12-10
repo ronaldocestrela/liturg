@@ -540,4 +540,191 @@ public sealed class AccountScreenTests
     Assert.True(nextClicked);
     Assert.Equal(day8, selectedDay);
   }
+
+  /// <summary>
+  /// Quando o usuário autenticado não possui assinatura, exibe resumo de benefícios e botão Assinar plano LITURG.
+  /// </summary>
+  [Fact]
+  public void Exibe_beneficios_e_cta_quando_sem_assinatura()
+  {
+    using var ctx = new BunitContext();
+    var started = false;
+    var model = new AccountScreenModel(
+      IsAuthenticated: true,
+      DisplayName: "Devoto",
+      Email: "devoto@liturg.test",
+      Subscription: new AccountSubscriptionModel(
+        IsLoaded: true,
+        HasActiveAccess: false,
+        Status: null));
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnStartSubscription, () => started = true));
+
+    Assert.Contains("Assistente Bíblico e Catequético", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("sem anúncios", cut.Markup, StringComparison.Ordinal);
+    var cta = cut.Find("[data-subscription-action=\"start\"]");
+    Assert.Contains("Assinar plano LITURG", cta.TextContent, StringComparison.Ordinal);
+    cta.Click();
+    Assert.True(started);
+  }
+
+  /// <summary>
+  /// Quando a assinatura Stripe está ativa, exibe plano, provedor, próxima renovação e botão Gerenciar assinatura.
+  /// </summary>
+  [Fact]
+  public void Exibe_detalhes_e_botao_portal_quando_assinatura_stripe_ativa()
+  {
+    using var ctx = new BunitContext();
+    var managed = false;
+    var renewal = new DateTimeOffset(2027, 1, 15, 15, 0, 0, TimeSpan.Zero);
+    var model = new AccountScreenModel(
+      IsAuthenticated: true,
+      DisplayName: "Devota",
+      Email: "devota@liturg.test",
+      Subscription: new AccountSubscriptionModel(
+        IsLoaded: true,
+        HasActiveAccess: true,
+        Status: "Active",
+        Provider: "Stripe",
+        PlanCode: "liturg_anual",
+        CurrentPeriodEndUtc: renewal));
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnManageSubscription, () => managed = true));
+
+    Assert.Contains("Plano Anual", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Stripe", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("15/01/2027", cut.Markup, StringComparison.Ordinal);
+
+    var portalBtn = cut.Find("[data-subscription-action=\"manage-portal\"]");
+    Assert.Contains("Gerenciar assinatura", portalBtn.TextContent, StringComparison.Ordinal);
+    portalBtn.Click();
+    Assert.True(managed);
+  }
+
+  /// <summary>
+  /// Quando a assinatura ativa é de cortesia (Manual), exibe Cortesia sem botão de portal Stripe.
+  /// </summary>
+  [Fact]
+  public void Oculta_botao_portal_stripe_para_assinatura_manual_cortesia()
+  {
+    using var ctx = new BunitContext();
+    var model = new AccountScreenModel(
+      IsAuthenticated: true,
+      DisplayName: "Devota",
+      Email: "devota@liturg.test",
+      Subscription: new AccountSubscriptionModel(
+        IsLoaded: true,
+        HasActiveAccess: true,
+        Status: "Active",
+        Provider: "Manual",
+        PlanCode: "liturg_cortesia",
+        CurrentPeriodEndUtc: new DateTimeOffset(2027, 6, 1, 12, 0, 0, TimeSpan.Zero)));
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model));
+
+    Assert.Contains("Cortesia", cut.Markup, StringComparison.Ordinal);
+    Assert.Empty(cut.FindAll("[data-subscription-action=\"manage-portal\"]"));
+  }
+
+  /// <summary>
+  /// Em período de carência (GracePeriod), exibe banner de falha na cobrança e botão prioritário Atualizar forma de pagamento.
+  /// </summary>
+  [Fact]
+  public void Exibe_banner_de_carencia_e_botao_atualizar_pagamento()
+  {
+    using var ctx = new BunitContext();
+    var managed = false;
+    var model = new AccountScreenModel(
+      IsAuthenticated: true,
+      DisplayName: "Devoto",
+      Email: "devoto@liturg.test",
+      Subscription: new AccountSubscriptionModel(
+        IsLoaded: true,
+        HasActiveAccess: true,
+        Status: "GracePeriod",
+        Provider: "Stripe",
+        PlanCode: "liturg_mensal",
+        CurrentPeriodEndUtc: new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero)));
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnManageSubscription, () => managed = true));
+
+    Assert.NotNull(cut.Find("[data-subscription-banner=\"grace-period\"]"));
+    Assert.Contains("Falha na cobrança", cut.Markup, StringComparison.Ordinal);
+
+    var updateBtn = cut.Find("[data-subscription-action=\"update-payment\"]");
+    Assert.Contains("Atualizar forma de pagamento", updateBtn.TextContent, StringComparison.Ordinal);
+    updateBtn.Click();
+    Assert.True(managed);
+  }
+
+  /// <summary>
+  /// Quando cancelada com acesso vigente, exibe data de acesso garantido e botão Reativar assinatura no Portal.
+  /// </summary>
+  [Fact]
+  public void Exibe_acesso_garantido_e_reativacao_quando_cancelada_vigente()
+  {
+    using var ctx = new BunitContext();
+    var managed = false;
+    var endUtc = new DateTimeOffset(2026, 12, 31, 15, 0, 0, TimeSpan.Zero);
+    var model = new AccountScreenModel(
+      IsAuthenticated: true,
+      DisplayName: "Devoto",
+      Email: "devoto@liturg.test",
+      Subscription: new AccountSubscriptionModel(
+        IsLoaded: true,
+        HasActiveAccess: true,
+        Status: "Canceled",
+        Provider: "Stripe",
+        PlanCode: "liturg_mensal",
+        CurrentPeriodEndUtc: endUtc));
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnManageSubscription, () => managed = true));
+
+    Assert.Contains("Acesso garantido até 31/12/2026", cut.Markup, StringComparison.Ordinal);
+    var reactivateBtn = cut.Find("[data-subscription-action=\"reactivate-portal\"]");
+    Assert.Contains("Reativar assinatura", reactivateBtn.TextContent, StringComparison.Ordinal);
+    reactivateBtn.Click();
+    Assert.True(managed);
+  }
+
+  /// <summary>
+  /// Quando expirada ou revogada, exibe status encerrado e CTA para assinar novamente.
+  /// </summary>
+  [Theory]
+  [InlineData("Expired")]
+  [InlineData("Revoked")]
+  public void Exibe_status_encerrado_e_cta_quando_expirada_ou_revogada(string status)
+  {
+    using var ctx = new BunitContext();
+    var started = false;
+    var model = new AccountScreenModel(
+      IsAuthenticated: true,
+      DisplayName: "Devoto",
+      Email: "devoto@liturg.test",
+      Subscription: new AccountSubscriptionModel(
+        IsLoaded: true,
+        HasActiveAccess: false,
+        Status: status,
+        Provider: "Stripe",
+        PlanCode: "liturg_mensal"));
+
+    var cut = ctx.Render<AccountScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnStartSubscription, () => started = true));
+
+    Assert.NotNull(cut.Find("[data-subscription-ended]"));
+    var cta = cut.Find("[data-subscription-action=\"start\"]");
+    Assert.Contains("Assinar novamente", cta.TextContent, StringComparison.Ordinal);
+    cta.Click();
+    Assert.True(started);
+  }
 }

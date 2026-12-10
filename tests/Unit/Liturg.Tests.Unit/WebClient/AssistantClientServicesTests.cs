@@ -268,7 +268,7 @@ public sealed class AssistantClientServicesTests
   private sealed class DummyPurchaseClient : ISubscriptionPurchaseClient
   {
     public bool IsSupported => true;
-    public Task<Result<SubscriptionPurchaseOutcome>> StartSubscriptionAsync(CancellationToken ct) =>
+    public Task<Result<SubscriptionPurchaseOutcome>> StartSubscriptionAsync(string? planCode, string? returnPath, CancellationToken ct) =>
       Task.FromResult(Result.Success(new SubscriptionPurchaseOutcome(SubscriptionPurchaseOutcomeKind.RedirectedToCheckout, "stripe")));
     public Task<Result<SubscriptionPurchaseOutcome>> RestoreSubscriptionAsync(CancellationToken ct) =>
       Task.FromResult(Result.Failure<SubscriptionPurchaseOutcome>(new Error("noop", "noop", ErrorType.NotFound)));

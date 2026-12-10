@@ -1,6 +1,7 @@
 using Liturg.Modules.Subscriptions.Application;
 using Liturg.Modules.Subscriptions.Domain;
 using Liturg.SharedKernel;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Liturg.Tests.Unit.Subscriptions;
 
@@ -61,6 +62,7 @@ public sealed class SubscriptionsApplicationTests
   public async Task VerifyAndSyncStoreReceipt_creates_updates_and_prevents_hijack()
   {
     var repo = new InMemorySubscriptionRepository();
+    var customerRepo = new InMemoryBillingCustomerRepository();
     var clock = new FixedTimeProvider(BaseNow);
     var verifier = new StubReceiptVerifier(Result.Success(new VerifiedSubscriptionReceipt(
       SubscriptionProvider.GooglePlay,
@@ -69,7 +71,7 @@ public sealed class SubscriptionsApplicationTests
       SubscriptionStatus.Active,
       BaseNow.AddDays(30))));
 
-    var command = new VerifyAndSyncStoreReceiptCommand(repo, verifier, clock);
+    var command = new VerifyAndSyncStoreReceiptCommand(repo, customerRepo, verifier, clock);
     var ownerId = Guid.NewGuid();
     var otherUserId = Guid.NewGuid();
 
@@ -95,6 +97,55 @@ public sealed class SubscriptionsApplicationTests
     var upgraded = await command.ExecuteAsync(ownerId, SubscriptionProvider.GooglePlay, "purchase_token_xyz");
     Assert.True(upgraded.IsSuccess);
     Assert.Equal("liturg_anual", upgraded.Value.PlanCode);
+  }
+
+  [Fact]
+  public async Task VerifyAndSyncStoreReceipt_enforces_ownership_and_persists_billing_customer()
+  {
+    var repo = new InMemorySubscriptionRepository();
+    var customerRepo = new InMemoryBillingCustomerRepository();
+    var clock = new FixedTimeProvider(BaseNow);
+    var ownerId = Guid.NewGuid();
+    var intruderId = Guid.NewGuid();
+
+    var verifier = new StubReceiptVerifier(Result.Success(new VerifiedSubscriptionReceipt(
+      SubscriptionProvider.Stripe,
+      ExternalSubscriptionId.Create("sub_stripe_owned").Value,
+      PlanCode.Create("liturg_mensal").Value,
+      SubscriptionStatus.Active,
+      BaseNow.AddDays(30),
+      ExternalCustomerId.Create("cus_owned_01").Value,
+      ExpectedUserId: ownerId)));
+
+    var command = new VerifyAndSyncStoreReceiptCommand(repo, customerRepo, verifier, clock);
+
+    // Intruso tentando validar cs_... pertencente a ownerId -> 403 Forbidden.
+    var forbidden = await command.ExecuteAsync(intruderId, SubscriptionProvider.Stripe, "cs_test_owned");
+    Assert.True(forbidden.IsFailure);
+    Assert.Equal(ErrorType.Forbidden, forbidden.Error.ErrorType);
+    Assert.Equal(SubscriptionErrors.ReceiptOwnershipMismatch.Code, forbidden.Error.Code);
+
+    // Titular legítimo valida e persiste BillingCustomer automaticamente.
+    var ok = await command.ExecuteAsync(ownerId, SubscriptionProvider.Stripe, "cs_test_owned");
+    Assert.True(ok.IsSuccess);
+    var persistedCustomer = await customerRepo.GetByUserAsync(ownerId, SubscriptionProvider.Stripe);
+    Assert.NotNull(persistedCustomer);
+    Assert.Equal("cus_owned_01", persistedCustomer!.ExternalCustomerId.Value);
+
+    // Outro usuário enviando sessão sem ExpectedUserId mas com o mesmo cus_owned_01 -> 403 Forbidden.
+    verifier.NextResult = Result.Success(new VerifiedSubscriptionReceipt(
+      SubscriptionProvider.Stripe,
+      ExternalSubscriptionId.Create("sub_stripe_owned_2").Value,
+      PlanCode.Create("liturg_mensal").Value,
+      SubscriptionStatus.Active,
+      BaseNow.AddDays(30),
+      ExternalCustomerId.Create("cus_owned_01").Value,
+      ExpectedUserId: null));
+
+    var customerHijack = await command.ExecuteAsync(intruderId, SubscriptionProvider.Stripe, "cs_test_owned_2");
+    Assert.True(customerHijack.IsFailure);
+    Assert.Equal(ErrorType.Forbidden, customerHijack.Error.ErrorType);
+    Assert.Equal(SubscriptionErrors.ReceiptOwnershipMismatch.Code, customerHijack.Error.Code);
   }
 
   [Fact]
@@ -125,7 +176,15 @@ public sealed class SubscriptionsApplicationTests
       null,
       null)));
 
-    var command = new ProcessSubscriptionWebhookCommand(repo, webhookVerifier, clock);
+    var command = new ProcessSubscriptionWebhookCommand(
+      repo,
+      new InMemoryBillingCustomerRepository(),
+      webhookVerifier,
+      new UnusedReconciliationGateway(),
+      new UnusedWebhookEnricher(),
+      new UnusedPlanCatalog(),
+      clock,
+      NullLogger<ProcessSubscriptionWebhookCommand>.Instance);
     var headers = new Dictionary<string, string>();
 
     var first = await command.ExecuteAsync(SubscriptionProvider.Stripe, "{}", headers);
@@ -152,7 +211,15 @@ public sealed class SubscriptionsApplicationTests
     var webhookVerifier = new StubWebhookVerifier(
       Result.Failure<SubscriptionWebhookNotification>(SubscriptionErrors.InvalidWebhookSignature));
 
-    var command = new ProcessSubscriptionWebhookCommand(repo, webhookVerifier, clock);
+    var command = new ProcessSubscriptionWebhookCommand(
+      repo,
+      new InMemoryBillingCustomerRepository(),
+      webhookVerifier,
+      new UnusedReconciliationGateway(),
+      new UnusedWebhookEnricher(),
+      new UnusedPlanCatalog(),
+      clock,
+      NullLogger<ProcessSubscriptionWebhookCommand>.Instance);
     var result = await command.ExecuteAsync(SubscriptionProvider.Stripe, "{}", new Dictionary<string, string>());
 
     Assert.True(result.IsFailure);
@@ -229,6 +296,12 @@ public sealed class SubscriptionsApplicationTests
       return Task.FromResult(Result.Success());
     }
 
+    public Task<bool> HasProcessedWebhookEventAsync(
+      SubscriptionProvider provider,
+      string externalEventId,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(_events.Contains((provider, externalEventId)));
+
     public async Task<Result<WebhookApplyStatus>> ApplyWebhookUpdateAsync(
       SubscriptionProvider provider,
       string externalEventId,
@@ -293,5 +366,65 @@ public sealed class SubscriptionsApplicationTests
       int limit,
       CancellationToken cancellationToken = default) =>
       Task.FromResult<IReadOnlyList<ProcessedWebhookRecord>>([]);
+  }
+
+  private sealed class InMemoryBillingCustomerRepository : IBillingCustomerRepository
+  {
+    private readonly List<BillingCustomer> _items = [];
+
+    public Task<BillingCustomer?> GetByUserAsync(
+      Guid userId,
+      SubscriptionProvider provider,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(_items.FirstOrDefault(c => c.UserId == userId && c.Provider == provider));
+
+    public Task<BillingCustomer?> GetByExternalCustomerIdAsync(
+      SubscriptionProvider provider,
+      ExternalCustomerId externalCustomerId,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(_items.FirstOrDefault(c => c.Provider == provider && c.ExternalCustomerId == externalCustomerId));
+
+    public Task<Result> UpsertAsync(BillingCustomer customer, CancellationToken cancellationToken = default)
+    {
+      var idx = _items.FindIndex(c => c.Id == customer.Id);
+      if (idx >= 0)
+      {
+        _items[idx] = customer;
+      }
+      else
+      {
+        _items.Add(customer);
+      }
+
+      return Task.FromResult(Result.Success());
+    }
+  }
+
+  private sealed class UnusedReconciliationGateway : ISubscriptionReconciliationGateway
+  {
+    public Task<Result<ReconciledSubscriptionSnapshot>> FetchSubscriptionAsync(
+      SubscriptionProvider provider,
+      ExternalSubscriptionId externalSubscriptionId,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(Result.Failure<ReconciledSubscriptionSnapshot>(SubscriptionErrors.ProviderUnavailable));
+  }
+
+  private sealed class UnusedWebhookEnricher : ISubscriptionWebhookEnricher
+  {
+    public Task<Result<ResolvedWebhookChargeContext>> ResolveChargeContextAsync(
+      SubscriptionProvider provider,
+      string? externalInvoiceId,
+      string? externalChargeId,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(Result.Success(new ResolvedWebhookChargeContext(null, null)));
+  }
+
+  private sealed class UnusedPlanCatalog : IPaymentPlanCatalog
+  {
+    public bool IsProviderEnabled(SubscriptionProvider provider) => false;
+    public IReadOnlyList<SubscriptionPlanOption> ListEnabledPlans(SubscriptionProvider provider) => [];
+    public Result<ResolvedPaymentPlan> ResolvePlan(SubscriptionProvider provider, PlanCode planCode) =>
+      Result.Failure<ResolvedPaymentPlan>(SubscriptionErrors.ProviderUnavailable);
+    public PlanCode? ResolvePlanCodeByPriceId(SubscriptionProvider provider, string providerPriceId) => null;
   }
 }

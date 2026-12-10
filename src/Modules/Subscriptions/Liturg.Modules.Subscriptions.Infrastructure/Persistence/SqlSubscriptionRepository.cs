@@ -74,6 +74,20 @@ public sealed class SqlSubscriptionRepository(SubscriptionsDbContext db) : ISubs
   }
 
   /// <inheritdoc />
+  public async Task<bool> HasProcessedWebhookEventAsync(
+    SubscriptionProvider provider,
+    string externalEventId,
+    CancellationToken cancellationToken = default)
+  {
+    var providerValue = (int)provider;
+    return await db.ProcessedWebhookEvents
+      .AsNoTracking()
+      .AnyAsync(
+        e => e.Provider == providerValue && e.ExternalEventId == externalEventId,
+        cancellationToken);
+  }
+
+  /// <inheritdoc />
   public async Task<Result<WebhookApplyStatus>> ApplyWebhookUpdateAsync(
     SubscriptionProvider provider,
     string externalEventId,

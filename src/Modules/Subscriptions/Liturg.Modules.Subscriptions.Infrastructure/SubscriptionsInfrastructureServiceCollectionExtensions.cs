@@ -1,8 +1,10 @@
 using Liturg.Modules.Subscriptions.Application;
 using Liturg.Modules.Subscriptions.Application.Contracts;
+using Liturg.Modules.Subscriptions.Application.Observability;
 using Liturg.Modules.Subscriptions.Domain;
 using Liturg.Modules.Subscriptions.Infrastructure.Persistence;
 using Liturg.Modules.Subscriptions.Infrastructure.Providers;
+using Liturg.Modules.Subscriptions.Infrastructure.Providers.Stripe;
 using Liturg.Modules.Subscriptions.Infrastructure.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +34,7 @@ public static class SubscriptionsInfrastructureServiceCollectionExtensions
 
     services.Configure<SubscriptionsOptions>(configuration.GetSection(SubscriptionsOptions.SectionName));
     services.TryAddSingleton(TimeProvider.System);
+    services.TryAddSingleton<SubscriptionsTelemetry>();
 
     var connectionString = configuration.GetConnectionString("Liturg");
     if (!string.IsNullOrWhiteSpace(connectionString))
@@ -47,12 +50,22 @@ public static class SubscriptionsInfrastructureServiceCollectionExtensions
       client => client.Timeout = TimeSpan.FromSeconds(5));
 
     services.AddScoped<ISubscriptionRepository, SqlSubscriptionRepository>();
+    services.AddScoped<IBillingCustomerRepository, SqlBillingCustomerRepository>();
+    services.AddSingleton<IPaymentPlanCatalog, ConfiguredPaymentPlanCatalog>();
+    services.AddSingleton<StripeClientFactory>();
+    services.AddScoped<IPaymentCheckoutGateway, StripePaymentCheckoutGateway>();
+    services.AddScoped<IPaymentCustomerPortalGateway, StripePaymentCustomerPortalGateway>();
+    services.AddScoped<ISubscriptionReconciliationGateway, StripeSubscriptionReconciliationGateway>();
+    services.AddScoped<ISubscriptionWebhookEnricher, StripeWebhookEnricher>();
     services.AddScoped<ISubscriptionReceiptVerifier, ConfiguredSubscriptionReceiptVerifier>();
     services.AddSingleton<ISubscriptionWebhookVerifier, ConfiguredSubscriptionWebhookVerifier>();
 
     services.AddScoped<ISubscriptionAccessService, SubscriptionAccessService>();
     services.AddScoped<ISubscriptionAdminService, SubscriptionAdminService>();
     services.AddScoped<GetCurrentSubscriptionQuery>();
+    services.AddScoped<ListSubscriptionPlansQuery>();
+    services.AddScoped<CreateSubscriptionCheckoutCommand>();
+    services.AddScoped<CreateCustomerPortalSessionCommand>();
     services.AddScoped<VerifyAndSyncStoreReceiptCommand>();
     services.AddScoped<ProcessSubscriptionWebhookCommand>();
 

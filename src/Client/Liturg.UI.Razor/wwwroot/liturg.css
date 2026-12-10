@@ -1599,6 +1599,76 @@ body:has(.liturg-aparencia-vigilia) {
   justify-content: flex-end;
 }
 
+.account-subscription-card {
+  margin-top: 20px;
+}
+
+.account-subscription-status-active {
+  color: var(--liturg-tertiary, var(--liturg-secondary));
+  border-color: var(--liturg-border);
+}
+
+.account-subscription-status-warning {
+  color: var(--liturg-primary);
+  border-color: var(--liturg-primary);
+}
+
+.account-subscription-status-muted {
+  color: var(--liturg-text-secondary);
+}
+
+.account-subscription-banner {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border-radius: var(--liturg-radius-md);
+  border: 1px solid var(--liturg-primary);
+  background: var(--liturg-surface-mid);
+}
+
+.account-subscription-banner-title {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--liturg-primary);
+}
+
+.account-subscription-banner-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--liturg-text-primary);
+}
+
+.account-subscription-benefits {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--liturg-text-secondary);
+}
+
+.account-subscription-note {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--liturg-text-secondary);
+}
+
+.account-subscription-actions {
+  margin-top: 18px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.account-subscription-btn {
+  margin-top: 0;
+  width: auto;
+}
+
 .account-mode-switch {
   margin-bottom: 20px;
 }
@@ -2862,6 +2932,147 @@ body:has(.liturg-aparencia-vigilia) {
   background: var(--liturg-secondary-container);
   color: var(--liturg-on-secondary-container);
   border-color: var(--liturg-secondary);
+}
+
+.assistant-verifying-box {
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: var(--liturg-surface);
+  border: 1px solid var(--liturg-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.assistant-verifying-title {
+  margin: 0;
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--liturg-text);
+}
+
+.assistant-verifying-sub {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--liturg-text-muted);
+}
+
+.assistant-plan-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.assistant-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.assistant-plan-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--liturg-surface);
+  border: 1px solid var(--liturg-border);
+  color: var(--liturg-text);
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.assistant-plan-card:hover:not(:disabled) {
+  border-color: var(--liturg-secondary);
+}
+
+.assistant-plan-card-selected {
+  background: var(--liturg-surface-high);
+  border-color: var(--liturg-primary);
+  box-shadow: inset 0 0 0 1px var(--liturg-primary);
+}
+
+.assistant-plan-card-header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.assistant-plan-name {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--liturg-text);
+}
+
+.assistant-plan-savings {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--liturg-secondary-container);
+  color: var(--liturg-on-secondary-container);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.assistant-plan-price {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.assistant-plan-amount {
+  font-family: "Cormorant Garamond", Georgia, serif;
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--liturg-text);
+}
+
+.assistant-plan-interval {
+  font-size: 0.85rem;
+  color: var(--liturg-text-muted);
+}
+
+.assistant-plan-trial {
+  font-size: 0.8rem;
+  color: var(--liturg-secondary);
+  font-weight: 500;
+}
+
+.assistant-paywall-unavailable {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--liturg-text-muted);
+}
+
+.assistant-grace-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--liturg-secondary-container);
+  border: 1px solid var(--liturg-secondary);
+  color: var(--liturg-on-secondary-container);
+}
+
+.assistant-grace-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  flex: 1 1 260px;
 }
 
 .assistant-messages {

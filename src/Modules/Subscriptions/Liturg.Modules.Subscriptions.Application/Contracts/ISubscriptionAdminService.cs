@@ -43,9 +43,11 @@ public sealed record SubscriptionAdminWebhookEvent(
 /// </summary>
 /// <param name="CurrentSubscription">Assinatura mais recente do usuário, ou <c>null</c> se inexistente.</param>
 /// <param name="RecentWebhooks">Eventos de webhook processados recentemente vinculados ao usuário.</param>
+/// <param name="ExternalCustomerId">Identificador externo do cliente de cobrança no gateway (ex.: <c>cus_...</c>), quando vinculado.</param>
 public sealed record SubscriptionAdminDetail(
   SubscriptionAdminSummary? CurrentSubscription,
-  IReadOnlyList<SubscriptionAdminWebhookEvent> RecentWebhooks);
+  IReadOnlyList<SubscriptionAdminWebhookEvent> RecentWebhooks,
+  string? ExternalCustomerId = null);
 
 /// <summary>
 /// Resultado da filtragem cross-módulo de usuários por status/provedor de assinatura.
@@ -101,5 +103,12 @@ public interface ISubscriptionAdminService
   Task<Result<SubscriptionAdminSummary>> ApplyManualOverrideAsync(
     Guid userId,
     ManualSubscriptionOverrideRequest request,
+    CancellationToken cancellationToken = default);
+
+  /// <summary>
+  /// Reconcilia o estado da assinatura mais recente do usuário consultando diretamente a API do provedor externo (ex.: Stripe).
+  /// </summary>
+  Task<Result<SubscriptionAdminSummary>> ReconcileSubscriptionAsync(
+    Guid userId,
     CancellationToken cancellationToken = default);
 }

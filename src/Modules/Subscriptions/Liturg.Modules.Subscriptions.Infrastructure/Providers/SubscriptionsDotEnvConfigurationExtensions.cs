@@ -10,9 +10,18 @@ public static class SubscriptionsDotEnvConfigurationExtensions
   private static readonly IReadOnlyDictionary<string, string> EnvKeyMap =
     new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
+      ["WEB_PUBLIC_URL"] = "Subscriptions:WebPublicUrl",
       ["SUBSCRIPTIONS_STRIPE_ENABLED"] = "Subscriptions:Stripe:Enabled",
+      ["SUBSCRIPTIONS_STRIPE_API_KEY"] = "Subscriptions:Stripe:ApiKey",
       ["SUBSCRIPTIONS_STRIPE_SECRET_KEY"] = "Subscriptions:Stripe:SecretKey",
       ["SUBSCRIPTIONS_STRIPE_WEBHOOK_SECRET"] = "Subscriptions:Stripe:WebhookSecret",
+      ["SUBSCRIPTIONS_STRIPE_WEBHOOK_TOLERANCE_SECONDS"] = "Subscriptions:Stripe:WebhookToleranceSeconds",
+      ["SUBSCRIPTIONS_STRIPE_PRICE_MONTHLY"] = "Subscriptions:Stripe:PriceMonthly",
+      ["SUBSCRIPTIONS_STRIPE_PRICE_ANNUAL"] = "Subscriptions:Stripe:PriceAnnual",
+      ["SUBSCRIPTIONS_STRIPE_TRIAL_DAYS"] = "Subscriptions:Stripe:TrialDays",
+      ["SUBSCRIPTIONS_STRIPE_ALLOW_PROMOTION_CODES"] = "Subscriptions:Stripe:AllowPromotionCodes",
+      ["SUBSCRIPTIONS_STRIPE_TAX_ENABLED"] = "Subscriptions:Stripe:TaxEnabled",
+      ["SUBSCRIPTIONS_STRIPE_PORTAL_CONFIGURATION_ID"] = "Subscriptions:Stripe:PortalConfigurationId",
       ["SUBSCRIPTIONS_GOOGLE_PLAY_ENABLED"] = "Subscriptions:GooglePlay:Enabled",
       ["SUBSCRIPTIONS_GOOGLE_PLAY_PACKAGE_NAME"] = "Subscriptions:GooglePlay:PackageName",
       ["SUBSCRIPTIONS_GOOGLE_PLAY_ACCESS_TOKEN"] = "Subscriptions:GooglePlay:AccessToken",

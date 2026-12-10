@@ -29,7 +29,12 @@
     <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.15" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup Label="Pagamentos (ADR-0050)">
+    <PackageVersion Include="Stripe.net" Version="52.1.0" />
   </ItemGroup>
 
   <ItemGroup Label=".NET MAUI" Condition="'$(MauiVersion)' != ''">

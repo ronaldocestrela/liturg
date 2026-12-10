@@ -42,11 +42,22 @@ public interface ISubscriptionPurchaseClient
   bool IsSupported { get; }
 
   /// <summary>
+  /// Indica se o host utiliza o catálogo dinâmico de planos do servidor (<c>GET /assinaturas/planos</c>)
+  /// para selecionar o plano antes de iniciar o checkout Web.
+  /// </summary>
+  bool UsesServerPlanCatalog => false;
+
+  /// <summary>
   /// Inicia o fluxo de assinatura na plataforma atual.
   /// </summary>
+  /// <param name="planCode">Código do plano selecionado (ex.: <c>liturg_mensal</c> ou <c>liturg_anual</c>), quando aplicável.</param>
+  /// <param name="returnPath">Rota relativa interna de retorno pós-checkout (ex.: <c>/assistente</c> ou <c>/conta</c>).</param>
   /// <param name="ct">Token de cancelamento.</param>
   /// <returns>Um <see cref="Result{T}"/> com o desfecho da compra ou falha previsível.</returns>
-  Task<Result<SubscriptionPurchaseOutcome>> StartSubscriptionAsync(CancellationToken ct);
+  Task<Result<SubscriptionPurchaseOutcome>> StartSubscriptionAsync(
+    string? planCode,
+    string? returnPath,
+    CancellationToken ct);
 
   /// <summary>
   /// Tenta restaurar uma assinatura já adquirida na loja nativa (quando suportado pela plataforma).

@@ -46,6 +46,26 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
   public TestSubscriptionReceiptState ReceiptState { get; } = new();
 
   /// <summary>
+  /// Estado configurável do gateway de checkout de assinatura nos testes de integração.
+  /// </summary>
+  public TestPaymentCheckoutState CheckoutState { get; } = new();
+
+  /// <summary>
+  /// Estado configurável do gateway do portal do assinante nos testes de integração.
+  /// </summary>
+  public TestPaymentCustomerPortalState PortalState { get; } = new();
+
+  /// <summary>
+  /// Estado configurável do gateway de reconciliação de assinatura nos testes de integração.
+  /// </summary>
+  public TestSubscriptionReconciliationState ReconciliationState { get; } = new();
+
+  /// <summary>
+  /// Estado configurável do enriquecedor de webhooks de cobrança/disputa nos testes de integração.
+  /// </summary>
+  public TestSubscriptionWebhookEnricherState WebhookEnricherState { get; } = new();
+
+  /// <summary>
   /// Estado configurável do cliente de chat do Assistente nos testes de integração.
   /// </summary>
   public TestAssistantChatState AssistantChatState { get; } = new();
@@ -65,8 +85,11 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
     builder.UseSetting("Account:External:Google:Enabled", "true");
     builder.UseSetting("Account:External:Microsoft:Enabled", "true");
     builder.UseSetting("Account:External:Apple:Enabled", "true");
+    builder.UseSetting("Subscriptions:WebPublicUrl", "https://liturg.test");
     builder.UseSetting("Subscriptions:Stripe:Enabled", "true");
     builder.UseSetting("Subscriptions:Stripe:WebhookSecret", IntegrationStripeWebhookSecret);
+    builder.UseSetting("Subscriptions:Stripe:PriceMonthly", "price_int_mensal");
+    builder.UseSetting("Subscriptions:Stripe:PriceAnnual", "price_int_anual");
     builder.UseSetting("Assistant:Ai:Provider", "integration-fake");
     builder.UseSetting("Assistant:Ai:ChatModel", "fake-chat-model");
     builder.UseSetting("Assistant:Ai:EmbeddingModel", "fake-embedding-model");
@@ -93,6 +116,22 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
       services.RemoveAll<ISubscriptionReceiptVerifier>();
       services.AddSingleton(ReceiptState);
       services.AddSingleton<ISubscriptionReceiptVerifier, TestSubscriptionReceiptVerifier>();
+
+      services.RemoveAll<IPaymentCheckoutGateway>();
+      services.AddSingleton(CheckoutState);
+      services.AddSingleton<IPaymentCheckoutGateway, TestPaymentCheckoutGateway>();
+
+      services.RemoveAll<IPaymentCustomerPortalGateway>();
+      services.AddSingleton(PortalState);
+      services.AddSingleton<IPaymentCustomerPortalGateway, TestPaymentCustomerPortalGateway>();
+
+      services.RemoveAll<ISubscriptionReconciliationGateway>();
+      services.AddSingleton(ReconciliationState);
+      services.AddSingleton<ISubscriptionReconciliationGateway, TestSubscriptionReconciliationGateway>();
+
+      services.RemoveAll<ISubscriptionWebhookEnricher>();
+      services.AddSingleton(WebhookEnricherState);
+      services.AddSingleton<ISubscriptionWebhookEnricher, TestSubscriptionWebhookEnricher>();
 
       services.RemoveAll<IChatClient>();
       services.AddSingleton(AssistantChatState);
@@ -140,6 +179,120 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
       SubscriptionProvider provider,
       ReceiptToken receiptToken,
       string? productId,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(state.Next);
+  }
+
+  /// <summary>
+  /// Estado configurável do gateway de checkout de assinatura nos testes de integração.
+  /// </summary>
+  public sealed class TestPaymentCheckoutState
+  {
+    /// <summary>
+    /// Última requisição recebida pelo gateway falso.
+    /// </summary>
+    public CreateSubscriptionCheckoutRequest? LastRequest { get; set; }
+
+    /// <summary>
+    /// Próximo resultado devolvido pelo gateway falso de checkout.
+    /// </summary>
+    public Func<CreateSubscriptionCheckoutRequest, Result<PaymentCheckoutSessionResult>> Responder { get; set; } =
+      request =>
+      {
+        var customerId = request.ExistingExternalCustomerId
+          ?? ExternalCustomerId.Create($"cus_int_{request.UserId:N}").Value;
+        var sessionId = $"cs_int_{Guid.NewGuid():N}";
+        return Result.Success(new PaymentCheckoutSessionResult(
+          SubscriptionProvider.Stripe,
+          sessionId,
+          CheckoutSessionUrl.Create($"https://checkout.stripe.com/c/pay/{sessionId}").Value,
+          customerId));
+      };
+  }
+
+  private sealed class TestPaymentCheckoutGateway(TestPaymentCheckoutState state) : IPaymentCheckoutGateway
+  {
+    public Task<Result<PaymentCheckoutSessionResult>> CreateSubscriptionCheckoutAsync(
+      CreateSubscriptionCheckoutRequest request,
+      CancellationToken cancellationToken = default)
+    {
+      state.LastRequest = request;
+      return Task.FromResult(state.Responder(request));
+    }
+  }
+
+  /// <summary>
+  /// Estado configurável do gateway do portal do assinante nos testes de integração.
+  /// </summary>
+  public sealed class TestPaymentCustomerPortalState
+  {
+    /// <summary>
+    /// Última requisição recebida pelo gateway falso de portal.
+    /// </summary>
+    public CreateCustomerPortalSessionRequest? LastRequest { get; set; }
+
+    /// <summary>
+    /// Próximo resultado devolvido pelo gateway falso de portal.
+    /// </summary>
+    public Func<CreateCustomerPortalSessionRequest, Result<PaymentCustomerPortalSessionResult>> Responder { get; set; } =
+      request => Result.Success(new PaymentCustomerPortalSessionResult(
+        SubscriptionProvider.Stripe,
+        BillingPortalUrl.Create($"https://billing.stripe.com/p/session/{request.ExternalCustomerId.Value}").Value));
+  }
+
+  private sealed class TestPaymentCustomerPortalGateway(TestPaymentCustomerPortalState state)
+    : IPaymentCustomerPortalGateway
+  {
+    public Task<Result<PaymentCustomerPortalSessionResult>> CreatePortalSessionAsync(
+      CreateCustomerPortalSessionRequest request,
+      CancellationToken cancellationToken = default)
+    {
+      state.LastRequest = request;
+      return Task.FromResult(state.Responder(request));
+    }
+  }
+
+  /// <summary>
+  /// Estado configurável do gateway de reconciliação de assinaturas nos testes de integração.
+  /// </summary>
+  public sealed class TestSubscriptionReconciliationState
+  {
+    /// <summary>
+    /// Próximo resultado retornado ao consultar uma assinatura externa.
+    /// </summary>
+    public Result<ReconciledSubscriptionSnapshot> Next { get; set; } =
+      Result.Failure<ReconciledSubscriptionSnapshot>(SubscriptionErrors.ProviderUnavailable);
+  }
+
+  private sealed class TestSubscriptionReconciliationGateway(TestSubscriptionReconciliationState state)
+    : ISubscriptionReconciliationGateway
+  {
+    public Task<Result<ReconciledSubscriptionSnapshot>> FetchSubscriptionAsync(
+      SubscriptionProvider provider,
+      ExternalSubscriptionId externalSubscriptionId,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(state.Next);
+  }
+
+  /// <summary>
+  /// Estado configurável do enriquecedor de webhooks de cobrança/disputa nos testes de integração.
+  /// </summary>
+  public sealed class TestSubscriptionWebhookEnricherState
+  {
+    /// <summary>
+    /// Próximo resultado retornado ao resolver contexto de cobrança ou disputa.
+    /// </summary>
+    public Result<ResolvedWebhookChargeContext> Next { get; set; } =
+      Result.Success(new ResolvedWebhookChargeContext(null, null));
+  }
+
+  private sealed class TestSubscriptionWebhookEnricher(TestSubscriptionWebhookEnricherState state)
+    : ISubscriptionWebhookEnricher
+  {
+    public Task<Result<ResolvedWebhookChargeContext>> ResolveChargeContextAsync(
+      SubscriptionProvider provider,
+      string? externalInvoiceId,
+      string? externalChargeId,
       CancellationToken cancellationToken = default) =>
       Task.FromResult(state.Next);
   }

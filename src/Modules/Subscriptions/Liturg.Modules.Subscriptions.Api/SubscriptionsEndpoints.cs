@@ -28,10 +28,96 @@ public static class SubscriptionsEndpoints
       .WithTags("Assinaturas")
       .AddEndpointFilter(SubscriptionsNoStoreEndpointFilter.InvokeAsync);
 
+    group.MapGet(
+        "/planos",
+        (ListSubscriptionPlansQuery query) =>
+        {
+          var result = query.Execute();
+          return result.IsSuccess
+            ? Results.Ok(SubscriptionPlansResponse.FromDto(result.Value))
+            : ToProblem(result);
+        })
+      .AllowAnonymous()
+      .RequireRateLimiting("anonimo")
+      .WithName("ListarPlanosAssinatura")
+      .WithSummary("Lista os planos de assinatura disponíveis para contratação na Web")
+      .WithDescription("Retorna periodicidade, valor formatado, dias de trial e se o gateway Web está habilitado, sem expor identificadores internos de preço do provedor.")
+      .Produces<SubscriptionPlansResponse>(StatusCodes.Status200OK)
+      .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
     var authenticated = group
       .MapGroup("")
       .RequireAuthorization()
       .RequireRateLimiting("autenticado");
+
+    authenticated.MapPost(
+        "/checkout",
+        async (
+          HttpContext httpContext,
+          CreateCheckoutSessionRequest body,
+          CreateSubscriptionCheckoutCommand command,
+          CancellationToken ct) =>
+        {
+          var userId = SubscriptionsHttpUser.TryGetUserId(httpContext.User);
+          if (userId is null)
+          {
+            return Results.Unauthorized();
+          }
+
+          var email = SubscriptionsHttpUser.TryGetEmail(httpContext.User);
+          var result = await command.ExecuteAsync(
+            userId.Value,
+            email,
+            body.PlanCode,
+            body.ReturnPath,
+            ct);
+
+          return result.IsSuccess
+            ? Results.Ok(CreateCheckoutSessionResponse.FromDto(result.Value))
+            : ToProblem(result);
+        })
+      .WithName("CriarSessaoCheckoutAssinatura")
+      .WithSummary("Cria uma sessão autenticada de checkout recorrente na Stripe")
+      .WithDescription("Inicia uma Checkout Session (mode: subscription) com Dynamic Payment Methods, vínculo de BillingCustomer e validação estrita da rota de retorno. Retorna 409 Conflict caso o usuário já possua assinatura vigente.")
+      .Produces<CreateCheckoutSessionResponse>(StatusCodes.Status200OK)
+      .ProducesProblem(StatusCodes.Status400BadRequest)
+      .Produces(StatusCodes.Status401Unauthorized)
+      .ProducesProblem(StatusCodes.Status404NotFound)
+      .ProducesProblem(StatusCodes.Status409Conflict)
+      .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+    authenticated.MapPost(
+        "/portal",
+        async (
+          HttpContext httpContext,
+          CreatePortalSessionRequest? body,
+          CreateCustomerPortalSessionCommand command,
+          CancellationToken ct) =>
+        {
+          var userId = SubscriptionsHttpUser.TryGetUserId(httpContext.User);
+          if (userId is null)
+          {
+            return Results.Unauthorized();
+          }
+
+          var result = await command.ExecuteAsync(
+            userId.Value,
+            body?.ReturnPath,
+            ct);
+
+          return result.IsSuccess
+            ? Results.Ok(CreatePortalSessionResponse.FromDto(result.Value))
+            : ToProblem(result);
+        })
+      .WithName("CriarSessaoPortalAssinante")
+      .WithSummary("Cria uma sessão autenticada no Portal do Assinante (Stripe Customer Portal)")
+      .WithDescription("Gera uma URL temporária para o assinante gerenciar cartão, baixar faturas, alterar plano (Mensal/Anual) ou cancelar/reativar a assinatura sem coletar dados de pagamento no LITURG.")
+      .Produces<CreatePortalSessionResponse>(StatusCodes.Status200OK)
+      .ProducesProblem(StatusCodes.Status400BadRequest)
+      .Produces(StatusCodes.Status401Unauthorized)
+      .ProducesProblem(StatusCodes.Status404NotFound)
+      .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+      .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
     authenticated.MapGet(
         "/atual",
@@ -92,6 +178,7 @@ public static class SubscriptionsEndpoints
       .Produces<CurrentSubscriptionResponse>(StatusCodes.Status200OK)
       .ProducesProblem(StatusCodes.Status400BadRequest)
       .Produces(StatusCodes.Status401Unauthorized)
+      .ProducesProblem(StatusCodes.Status403Forbidden)
       .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
       .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
@@ -145,25 +232,49 @@ public static class SubscriptionsEndpoints
           var result = await command.ExecuteAsync(providerResult.Value, rawPayload, headers, ct);
           return result.IsSuccess
             ? Results.Ok(WebhookAckResponse.FromResult(result.Value))
-            : ToProblem(result);
+            : ToWebhookProblem(result);
         })
       .AllowAnonymous()
       .RequireRateLimiting("webhook")
       .WithName("ReceberWebhookAssinatura")
       .WithSummary("Recebe e processa notificações assíncronas (webhooks) dos provedores de pagamento")
-      .WithDescription("Valida assinatura criptográfica obrigatória (HMAC/JWS) e aplica transições de assinatura de forma idempotente.")
+      .WithDescription("Valida assinatura criptográfica obrigatória (HMAC/JWS), suporta a matriz completa de 8 eventos Stripe na API 2026-06-24.dahlia com enriquecimento sob demanda e aplica transições de assinatura de forma idempotente. Retorna 503 apenas em falhas transitórias de integração para retentativa automática.")
       .Produces<WebhookAckResponse>(StatusCodes.Status200OK)
       .ProducesProblem(StatusCodes.Status400BadRequest)
       .ProducesProblem(StatusCodes.Status401Unauthorized)
       .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
-      .ProducesProblem(StatusCodes.Status429TooManyRequests);
+      .ProducesProblem(StatusCodes.Status429TooManyRequests)
+      .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
     return endpoints;
   }
 
+  private static IResult ToWebhookProblem<T>(Result<T> result)
+  {
+    if (string.Equals(result.Error.Code, SubscriptionErrors.WebhookEnrichmentFailed.Code, StringComparison.Ordinal))
+    {
+      return Results.Problem(
+        title: result.Error.Message,
+        statusCode: StatusCodes.Status503ServiceUnavailable,
+        extensions: new Dictionary<string, object?>
+        {
+          ["code"] = result.Error.Code,
+          ["errorType"] = result.Error.ErrorType.ToString()
+        });
+    }
+
+    return ToProblem(result);
+  }
+
   private static IResult ToProblem(Result result)
   {
-    var status = ErrorHttpStatus.From(result);
+    var status = string.Equals(
+      result.Error.Code,
+      SubscriptionErrors.ActiveSubscriptionAlreadyExists.Code,
+      StringComparison.Ordinal)
+      ? StatusCodes.Status409Conflict
+      : ErrorHttpStatus.From(result);
+
     return Results.Problem(
       title: result.Error.Message,
       statusCode: status,

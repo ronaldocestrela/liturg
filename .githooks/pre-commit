@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Hook de pre-commit do LITURG: bloqueia commit acidental de chaves reais da Stripe (ADR-0050).
+# Ative localmente com: git config core.hooksPath .githooks
+
+set -euo pipefail
+
+repo_root="$(git rev-parse --show-toplevel)"
+"${repo_root}/scripts/check-stripe-secrets.sh" --staged

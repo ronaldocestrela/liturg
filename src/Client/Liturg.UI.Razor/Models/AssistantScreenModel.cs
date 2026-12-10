@@ -41,6 +41,36 @@ public sealed record AssistantScreenModel
   public bool IsProcessingSubscription { get; init; }
 
   /// <summary>
+  /// Lista de planos disponíveis para seleção no paywall (Mensal, Anual, etc.).
+  /// </summary>
+  public IReadOnlyList<SubscriptionPlanOptionModel> AvailablePlans { get; init; } = [];
+
+  /// <summary>
+  /// Código do plano atualmente selecionado no paywall.
+  /// </summary>
+  public string? SelectedPlanCode { get; init; }
+
+  /// <summary>
+  /// Indica que o retorno pós-checkout (<c>?session_id=...</c>) está sendo confirmado no servidor.
+  /// </summary>
+  public bool IsVerifyingCheckout { get; init; }
+
+  /// <summary>
+  /// Indica que o usuário pode tentar confirmar novamente uma sessão de checkout pendente.
+  /// </summary>
+  public bool CanRetryCheckoutVerification { get; init; }
+
+  /// <summary>
+  /// Indica se a assinatura ativa está em período de carência (<c>GracePeriod</c>) após falha de cobrança.
+  /// </summary>
+  public bool IsGracePeriod { get; init; }
+
+  /// <summary>
+  /// Indica se o assinante pode abrir o portal de autogestão (Stripe Customer Portal) diretamente.
+  /// </summary>
+  public bool CanManageSubscription { get; init; }
+
+  /// <summary>
   /// Identificador da sessão atualmente aberta, quando existente.
   /// </summary>
   public Guid? ActiveSessionId { get; init; }

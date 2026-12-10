@@ -93,6 +93,7 @@ internal sealed class FakeBackofficeApiClient : IBackofficeApiClient
   public Func<Guid, string, Result<AdminUserSessionsRevokedModel>>? OnRevokeSessions { get; set; }
   public Func<Guid, string, string, Result<AdminUserRoleChangedModel>>? OnChangeRole { get; set; }
   public Func<Guid, AdminSubscriptionOverrideRequest, Result<AdminSubscriptionSummaryModel>>? OnOverrideSubscription { get; set; }
+  public Func<Guid, string, Result<AdminSubscriptionSummaryModel>>? OnReconcileSubscription { get; set; }
   public Func<Guid, AdminLlmQuotaOverrideRequest, Result<AdminUserAssistantQuotaModel>>? OnSetQuota { get; set; }
   public Func<AdminAuditLogsQueryFilter, Result<AdminAuditLogPageModel>>? OnListAuditLogs { get; set; }
   public Func<Result<AdminLlmOverviewModel>>? OnGetLlmOverview { get; set; }
@@ -131,6 +132,9 @@ internal sealed class FakeBackofficeApiClient : IBackofficeApiClient
 
   public Task<Result<AdminSubscriptionSummaryModel>> OverrideUserSubscriptionAsync(Guid userId, AdminSubscriptionOverrideRequest request, CancellationToken ct = default) =>
     Task.FromResult(OnOverrideSubscription?.Invoke(userId, request) ?? Result.Success(new AdminSubscriptionSummaryModel(Guid.NewGuid(), true, request.PlanCode ?? "manual_courtesy", request.Status, "Manual", "manual-1", request.CurrentPeriodEndUtc ?? DateTimeOffset.UtcNow.AddDays(30), DateTimeOffset.UtcNow)));
+
+  public Task<Result<AdminSubscriptionSummaryModel>> ReconcileUserSubscriptionAsync(Guid userId, string reason, CancellationToken ct = default) =>
+    Task.FromResult(OnReconcileSubscription?.Invoke(userId, reason) ?? Result.Success(new AdminSubscriptionSummaryModel(Guid.NewGuid(), true, "liturg_mensal", "Active", "Stripe", "sub_123", DateTimeOffset.UtcNow.AddDays(30), DateTimeOffset.UtcNow)));
 
   public Task<Result<AdminUserAssistantQuotaModel>> SetUserLlmQuotaAsync(Guid userId, AdminLlmQuotaOverrideRequest request, CancellationToken ct = default) =>
     Task.FromResult(OnSetQuota?.Invoke(userId, request) ?? Result.Success(new AdminUserAssistantQuotaModel(userId, 2, 1, 1000, 0.01m, 30, 500_000, request.DailyMessageQuota ?? 30, request.MonthlyTokenQuota ?? 500_000, null)));

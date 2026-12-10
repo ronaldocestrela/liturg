@@ -367,7 +367,7 @@ dotnet test tests/Integration/Liturg.Tests.Integration/Liturg.Tests.Integration.
 
 - **Integração:** sobe SQL Server automaticamente via [Testcontainers](https://dotnet.testcontainers.org/) (requer Docker em execução; gateways externos de liturgia, provedores sociais, pagamento e LLM são substituídos por doubles no CI).
 - **Arquitetura e segurança:** testes validam fronteiras de UI (`ClientUiBoundaryTests`), ausência de cores hex proibidas no design system e restrição de bypass TLS apenas a `#if DEBUG`.
-- **Nota sobre MAUI:** `Liturg.Tests.Unit` compila `Liturg.Mobile` (Android) para o teste de fronteira de UI; garanta o workload `maui-android` instalado (`dotnet workload install maui-android`).
+- **Nota sobre MAUI:** `Liturg.Tests.Unit` compila `Liturg.Mobile` (Android) para o teste de fronteira de UI; garanta o workload `maui-android` instalado (`dotnet workload install maui-android --temp-dir ~/.cache/dotnet-workload-temp` no Linux caso `/tmp` seja `tmpfs` com pouco espaço).
 
 ### Pipeline CI (`.github/workflows/ci-tests.yml`)
 

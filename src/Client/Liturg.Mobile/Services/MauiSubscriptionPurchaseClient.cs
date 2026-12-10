@@ -18,9 +18,10 @@ public interface INativeStoreBillingBridge
   /// Executa o fluxo de assinatura na loja nativa e retorna o recibo/token de compra.
   /// </summary>
   /// <param name="provider">Identificador do provedor (<c>google-play</c> ou <c>apple-app-store</c>).</param>
+  /// <param name="planCode">Código opcional do plano selecionado para mapear o SKU na loja nativa.</param>
   /// <param name="ct">Token de cancelamento.</param>
   /// <returns>Recibo obtido na loja ou falha previsível.</returns>
-  Task<Result<SubscriptionPurchaseOutcome>> PurchaseAsync(string provider, CancellationToken ct);
+  Task<Result<SubscriptionPurchaseOutcome>> PurchaseAsync(string provider, string? planCode, CancellationToken ct);
 
   /// <summary>
   /// Consulta compras ativas na loja nativa para restauração de assinatura.
@@ -40,7 +41,7 @@ public sealed class NullNativeStoreBillingBridge : INativeStoreBillingBridge
   public bool IsConfigured => false;
 
   /// <inheritdoc />
-  public Task<Result<SubscriptionPurchaseOutcome>> PurchaseAsync(string provider, CancellationToken ct) =>
+  public Task<Result<SubscriptionPurchaseOutcome>> PurchaseAsync(string provider, string? planCode, CancellationToken ct) =>
     Task.FromResult(Result.Failure<SubscriptionPurchaseOutcome>(new Error(
       "subscriptions.native_billing_unconfigured",
       "As assinaturas pela loja deste dispositivo estarão disponíveis em breve.",
@@ -75,10 +76,16 @@ public sealed class MauiSubscriptionPurchaseClient : ISubscriptionPurchaseClient
   public bool IsSupported => _bridge.IsConfigured;
 
   /// <inheritdoc />
-  public Task<Result<SubscriptionPurchaseOutcome>> StartSubscriptionAsync(CancellationToken ct)
+  public bool UsesServerPlanCatalog => false;
+
+  /// <inheritdoc />
+  public Task<Result<SubscriptionPurchaseOutcome>> StartSubscriptionAsync(
+    string? planCode,
+    string? returnPath,
+    CancellationToken ct)
   {
     var provider = ResolvePlatformProvider();
-    return _bridge.PurchaseAsync(provider, ct);
+    return _bridge.PurchaseAsync(provider, planCode, ct);
   }
 
   /// <inheritdoc />

@@ -25,6 +25,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Check for leaked Stripe secrets
+        run: |
+          chmod +x scripts/check-stripe-secrets.sh
+          ./scripts/check-stripe-secrets.sh
+
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v6
         with:
@@ -37,7 +42,24 @@ jobs:
           java-version: "21"
 
       - name: Install .NET MAUI Android workload (for architecture tests)
-        run: dotnet workload install maui-android
+        shell: bash
+        run: |
+          WORKLOAD_TEMP="${{ runner.temp }}/dotnet-workload-temp"
+          for attempt in 1 2 3; do
+            rm -rf "$WORKLOAD_TEMP"
+            mkdir -p "$WORKLOAD_TEMP"
+            if dotnet workload install maui-android \
+              --temp-dir "$WORKLOAD_TEMP" \
+              --source https://api.nuget.org/v3/index.json; then
+              rm -rf "$WORKLOAD_TEMP"
+              exit 0
+            fi
+            echo "Tentativa ${attempt}/3 falhou ao instalar maui-android; limpando cache HTTP e tentando novamente..."
+            rm -rf "$WORKLOAD_TEMP"
+            dotnet nuget locals http-cache --clear || true
+            sleep $((attempt * 5))
+          done
+          exit 1
 
       - name: Restore solution
         run: dotnet restore Liturg.slnx

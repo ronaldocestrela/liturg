@@ -6,9 +6,13 @@ using Liturg.Modules.Account.Domain;
 using Liturg.Modules.Assistant.Domain.Chat;
 using Liturg.Modules.Backoffice.Api;
 using Liturg.Modules.Backoffice.Infrastructure.Persistence;
+using Liturg.Modules.Subscriptions.Domain;
+using Liturg.SharedKernel;
 using Liturg.Tests.Integration.Infrastructure;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Liturg.Tests.Integration.Backoffice;
 
@@ -236,6 +240,184 @@ public sealed class BackofficeUserManagementIntegrationTests(SqlServerFixture sq
       var resp = await client.SendAsync(clientOnAdmin);
       Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
     }
+  }
+
+  [Fact]
+  public async Task Backoffice_exposes_external_customer_id_and_reconciles_stripe_subscription_with_rbac_and_audit()
+  {
+    await using var baseFactory = new LiturgWebApplicationFactory(sql);
+    var expectedPeriodEnd = DateTimeOffset.UtcNow.AddDays(365);
+
+    using var factory = baseFactory.WithWebHostBuilder(builder =>
+    {
+      builder.ConfigureTestServices(services =>
+      {
+        services.RemoveAll<ISubscriptionReconciliationGateway>();
+        services.AddSingleton<ISubscriptionReconciliationGateway>(
+          new StubReconciliationGateway(expectedPeriodEnd));
+      });
+    });
+
+    using var client = factory.CreateClient();
+
+    var supportEmail = $"support-rec-{Guid.NewGuid():N}@liturg.test";
+    var analystEmail = $"analyst-rec-{Guid.NewGuid():N}@liturg.test";
+    await SeedOperatorAsync(baseFactory, supportEmail, "SenhaForte123", AccountRole.Support);
+    await SeedOperatorAsync(baseFactory, analystEmail, "SenhaForte123", AccountRole.Analyst);
+
+    var supportToken = await LoginBackofficeAsync(client, supportEmail, "SenhaForte123");
+    var analystToken = await LoginBackofficeAsync(client, analystEmail, "SenhaForte123");
+
+    var targetEmail = $"fiel-rec-{Guid.NewGuid():N}@liturg.test";
+    var registerResp = await client.PostAsJsonAsync("/conta/cadastro", new
+    {
+      email = targetEmail,
+      password = "SenhaUsuario123",
+      displayName = "Fiel Stripe"
+    });
+    registerResp.EnsureSuccessStatusCode();
+    var targetUserId = await FindUserIdByEmailAsync(baseFactory, targetEmail);
+
+    // Semeia assinatura Stripe + BillingCustomer para o usuário alvo.
+    var externalSubId = $"sub_bo_{Guid.NewGuid():N}"[..24];
+    var externalCusId = $"cus_bo_{Guid.NewGuid():N}"[..24];
+    await using (var scope = factory.Services.CreateAsyncScope())
+    {
+      var subRepo = scope.ServiceProvider.GetRequiredService<ISubscriptionRepository>();
+      var customerRepo = scope.ServiceProvider.GetRequiredService<IBillingCustomerRepository>();
+      var now = DateTimeOffset.UtcNow;
+
+      var sub = Subscription.Create(
+        targetUserId,
+        PlanCode.Create("liturg_mensal").Value,
+        SubscriptionStatus.GracePeriod,
+        SubscriptionProvider.Stripe,
+        ExternalSubscriptionId.Create(externalSubId).Value,
+        SubscriptionPeriod.Create(now.AddDays(2)).Value,
+        now).Value;
+      await subRepo.UpsertAsync(sub);
+
+      var customer = BillingCustomer.Create(
+        targetUserId,
+        SubscriptionProvider.Stripe,
+        ExternalCustomerId.Create(externalCusId).Value,
+        now).Value;
+      await customerRepo.UpsertAsync(customer);
+    }
+
+    // 1. GET /api/v1/admin/users/{id} expõe ExternalCustomerId na aba Assinatura.
+    using (var detailReq = CreateAuthRequest(HttpMethod.Get, $"/api/v1/admin/users/{targetUserId}", analystToken))
+    {
+      var resp = await client.SendAsync(detailReq);
+      Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+      var detail = await resp.Content.ReadFromJsonAsync<AdminUser360Contract>();
+      Assert.NotNull(detail);
+      Assert.Equal(externalCusId, detail.Subscription.ExternalCustomerId);
+      Assert.Equal(externalSubId, detail.Subscription.CurrentSubscription!.ExternalSubscriptionId);
+    }
+
+    // 2. Analyst recebe 403 Forbidden ao tentar reconciliar.
+    using (var analystRecReq = CreateAuthRequest(
+      HttpMethod.Post,
+      $"/api/v1/admin/users/{targetUserId}/subscription/reconcile",
+      analystToken,
+      new AdminActionReasonRequest("Tentativa indevida")))
+    {
+      var resp = await client.SendAsync(analystRecReq);
+      Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
+    }
+
+    // 3. Support sem motivo recebe 400 Bad Request.
+    using (var emptyReasonReq = CreateAuthRequest(
+      HttpMethod.Post,
+      $"/api/v1/admin/users/{targetUserId}/subscription/reconcile",
+      supportToken,
+      new AdminActionReasonRequest("   ")))
+    {
+      var resp = await client.SendAsync(emptyReasonReq);
+      Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+    }
+
+    // 4. Support com motivo válido reconcilia com a Stripe e grava auditoria.
+    using (var okRecReq = CreateAuthRequest(
+      HttpMethod.Post,
+      $"/api/v1/admin/users/{targetUserId}/subscription/reconcile",
+      supportToken,
+      new AdminActionReasonRequest("Chamado #842 sincronização pós-pagamento")))
+    {
+      var resp = await client.SendAsync(okRecReq);
+      Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+      var summary = await resp.Content.ReadFromJsonAsync<AdminSubscriptionSummaryContract>();
+      Assert.NotNull(summary);
+      Assert.Equal("Active", summary.Status);
+      Assert.Equal("liturg_anual", summary.PlanCode);
+      Assert.True(summary.HasActiveAccess);
+    }
+
+    using (var auditReq = CreateAuthRequest(
+      HttpMethod.Get,
+      $"/api/v1/admin/audit-logs?targetId={targetUserId}&action=user.subscription.reconcile",
+      analystToken))
+    {
+      var resp = await client.SendAsync(auditReq);
+      Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+      var auditPage = await resp.Content.ReadFromJsonAsync<AdminAuditLogPageContract>();
+      Assert.NotNull(auditPage);
+      Assert.Single(auditPage.Items);
+      Assert.Equal("user.subscription.reconcile", auditPage.Items[0].Action);
+    }
+
+    // 5. Assinatura Manual retorna 422 Unprocessable Entity (ErrorType.Conflict) ao tentar reconciliar.
+    var manualEmail = $"fiel-manual-{Guid.NewGuid():N}@liturg.test";
+    var manualReg = await client.PostAsJsonAsync("/conta/cadastro", new
+    {
+      email = manualEmail,
+      password = "SenhaUsuario123",
+      displayName = "Fiel Cortesia"
+    });
+    manualReg.EnsureSuccessStatusCode();
+    var manualUserId = await FindUserIdByEmailAsync(baseFactory, manualEmail);
+
+    await using (var scope = factory.Services.CreateAsyncScope())
+    {
+      var subRepo = scope.ServiceProvider.GetRequiredService<ISubscriptionRepository>();
+      var now = DateTimeOffset.UtcNow;
+      var manualSub = Subscription.Create(
+        manualUserId,
+        PlanCode.Create("manual_courtesy").Value,
+        SubscriptionStatus.Active,
+        SubscriptionProvider.Manual,
+        ExternalSubscriptionId.Create($"manual:{manualUserId:N}").Value,
+        SubscriptionPeriod.Create(now.AddDays(30)).Value,
+        now).Value;
+      await subRepo.UpsertAsync(manualSub);
+    }
+
+    using (var manualRecReq = CreateAuthRequest(
+      HttpMethod.Post,
+      $"/api/v1/admin/users/{manualUserId}/subscription/reconcile",
+      supportToken,
+      new AdminActionReasonRequest("Teste de bloqueio manual")))
+    {
+      var resp = await client.SendAsync(manualRecReq);
+      Assert.Equal(HttpStatusCode.UnprocessableEntity, resp.StatusCode);
+    }
+  }
+
+  private sealed class StubReconciliationGateway(DateTimeOffset periodEndUtc) : ISubscriptionReconciliationGateway
+  {
+    public Task<Result<ReconciledSubscriptionSnapshot>> FetchSubscriptionAsync(
+      SubscriptionProvider provider,
+      ExternalSubscriptionId externalSubscriptionId,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(Result.Success(new ReconciledSubscriptionSnapshot(
+        SubscriptionProvider.Stripe,
+        externalSubscriptionId,
+        null,
+        PlanCode.Create("liturg_anual").Value,
+        SubscriptionStatus.Active,
+        periodEndUtc,
+        null)));
   }
 
   private static HttpRequestMessage CreateAuthRequest(HttpMethod method, string url, string bearerToken, object? body = null)

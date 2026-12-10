@@ -252,4 +252,90 @@ public sealed class AssistantScreenTests
     cut.Find("[data-assistant-retry=\"true\"]").Click();
     Assert.True(retried);
   }
+
+  [Fact]
+  public void Paywall_exibe_planos_mensal_e_anual_e_notifica_selecao()
+  {
+    using var ctx = new BunitContext();
+    string? selectedPlan = null;
+
+    var model = new AssistantScreenModel
+    {
+      AccessState = AssistantAccessState.Paywall,
+      CanStartSubscription = true,
+      SelectedPlanCode = "liturg_anual",
+      AvailablePlans =
+      [
+        new SubscriptionPlanOptionModel("liturg_mensal", "LITURG Mensal", "month", "R$ 14,90", "/mês"),
+        new SubscriptionPlanOptionModel("liturg_anual", "LITURG Anual", "year", "R$ 142,80", "/ano", TrialDays: 7, IsHighlighted: true, SavingsLabel: "Economize 20%")
+      ]
+    };
+
+    var cut = ctx.Render<AssistantScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnPlanSelected, code => selectedPlan = code));
+
+    var annualOption = cut.Find("[data-plan-option=\"liturg_anual\"]");
+    Assert.Equal("true", annualOption.GetAttribute("aria-checked"));
+    Assert.Contains("Economize 20%", annualOption.TextContent, StringComparison.Ordinal);
+
+    cut.Find("[data-plan-option=\"liturg_mensal\"]").Click();
+    Assert.Equal("liturg_mensal", selectedPlan);
+  }
+
+  [Fact]
+  public void Paywall_exibe_estado_de_confirmacao_pos_checkout_e_botao_verificar_novamente()
+  {
+    using var ctx = new BunitContext();
+    var retried = false;
+
+    var verifyingModel = new AssistantScreenModel
+    {
+      AccessState = AssistantAccessState.Paywall,
+      IsVerifyingCheckout = true,
+      IsProcessingSubscription = true
+    };
+
+    var cut = ctx.Render<AssistantScreen>(parameters => parameters
+      .Add(p => p.Model, verifyingModel));
+
+    Assert.Contains("Confirmando sua assinatura...", cut.Find("[data-assistant-verifying-checkout=\"true\"]").TextContent, StringComparison.Ordinal);
+
+    var retryModel = new AssistantScreenModel
+    {
+      AccessState = AssistantAccessState.Paywall,
+      CanRetryCheckoutVerification = true
+    };
+
+    cut.Render(parameters => parameters
+      .Add(p => p.Model, retryModel)
+      .Add(p => p.OnRetryCheckoutVerification, () => retried = true));
+
+    cut.Find("[data-assistant-retry-verification=\"true\"]").Click();
+    Assert.True(retried);
+  }
+
+  [Fact]
+  public void Chat_ativo_em_GracePeriod_exibe_banner_e_abre_portal_de_pagamento()
+  {
+    using var ctx = new BunitContext();
+    var portalOpened = false;
+
+    var model = new AssistantScreenModel
+    {
+      AccessState = AssistantAccessState.Active,
+      IsGracePeriod = true,
+      CanManageSubscription = true
+    };
+
+    var cut = ctx.Render<AssistantScreen>(parameters => parameters
+      .Add(p => p.Model, model)
+      .Add(p => p.OnManageSubscription, () => portalOpened = true));
+
+    var banner = cut.Find("[data-assistant-grace-banner=\"true\"]");
+    Assert.Contains("atualize a forma de pagamento", banner.TextContent, StringComparison.OrdinalIgnoreCase);
+
+    cut.Find("[data-assistant-manage-billing=\"true\"]").Click();
+    Assert.True(portalOpened);
+  }
 }

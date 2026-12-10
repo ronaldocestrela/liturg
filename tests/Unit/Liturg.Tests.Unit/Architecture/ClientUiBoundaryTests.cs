@@ -148,7 +148,9 @@ public sealed class ClientUiBoundaryTests
 
     private static bool IsForbiddenPackage(string name) =>
         name.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("Microsoft.Data.SqlClient", StringComparison.OrdinalIgnoreCase);
+        || name.Equals("Microsoft.Data.SqlClient", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("Stripe.net", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("Stripe", StringComparison.OrdinalIgnoreCase);
 
     private static string FindRepositoryRoot()
     {

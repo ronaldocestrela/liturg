@@ -18,6 +18,11 @@ public sealed class SubscriptionsDbContext(DbContextOptions<SubscriptionsDbConte
   /// </summary>
   public DbSet<ProcessedWebhookEventEntity> ProcessedWebhookEvents => Set<ProcessedWebhookEventEntity>();
 
+  /// <summary>
+  /// Vínculos persistidos entre contas LITURG e clientes de cobrança em provedores externos (ADR-0049).
+  /// </summary>
+  public DbSet<BillingCustomerEntity> BillingCustomers => Set<BillingCustomerEntity>();
+
   /// <inheritdoc />
   protected override void OnModelCreating(ModelBuilder modelBuilder)
   {

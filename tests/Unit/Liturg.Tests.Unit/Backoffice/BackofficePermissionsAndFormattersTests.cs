@@ -38,6 +38,12 @@ public sealed class BackofficePermissionsAndFormattersTests
     Assert.False(BackofficePermissions.CanChangeUserRole("Admin", actorId, actorId));
     Assert.True(BackofficePermissions.CanChangeUserRole("Admin", actorId, otherId));
     Assert.False(BackofficePermissions.CanChangeUserRole("Support", actorId, otherId));
+
+    Assert.True(BackofficePermissions.CanReconcileSubscription("Support", "Stripe"));
+    Assert.True(BackofficePermissions.CanReconcileSubscription("Admin", "Stripe"));
+    Assert.False(BackofficePermissions.CanReconcileSubscription("Analyst", "Stripe"));
+    Assert.False(BackofficePermissions.CanReconcileSubscription("Admin", "Manual"));
+    Assert.False(BackofficePermissions.CanReconcileSubscription("Admin", null));
   }
 
   [Fact]

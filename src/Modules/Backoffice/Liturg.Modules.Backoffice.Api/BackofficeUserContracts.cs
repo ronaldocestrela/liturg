@@ -108,9 +108,13 @@ public sealed record AdminWebhookEventContract(
 /// <summary>
 /// Detalhe de assinatura e webhooks recentes na visão 360°.
 /// </summary>
+/// <param name="CurrentSubscription">Resumo da assinatura mais recente ou <c>null</c> se inexistente.</param>
+/// <param name="RecentWebhooks">Eventos de webhook processados recentemente vinculados ao usuário.</param>
+/// <param name="ExternalCustomerId">Identificador externo do cliente de cobrança no gateway (ex.: <c>cus_...</c>), quando vinculado.</param>
 public sealed record AdminUserSubscriptionDetailContract(
   AdminSubscriptionSummaryContract? CurrentSubscription,
-  IReadOnlyList<AdminWebhookEventContract> RecentWebhooks);
+  IReadOnlyList<AdminWebhookEventContract> RecentWebhooks,
+  string? ExternalCustomerId = null);
 
 /// <summary>
 /// Override ativo de cota de LLM de um usuário.

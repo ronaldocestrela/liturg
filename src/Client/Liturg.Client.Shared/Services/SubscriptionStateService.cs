@@ -13,6 +13,7 @@ public sealed class SubscriptionStateService : IDisposable
   private readonly SubscriptionsApiClient _api;
   private readonly ISubscriptionPurchaseClient _purchaseClient;
   private Task<Result<CurrentSubscriptionJson>>? _inFlightRefresh;
+  private Task<Result<SubscriptionPlansJson>>? _inFlightPlans;
 
   /// <summary>
   /// Evento disparado quando o estado da assinatura é atualizado.
@@ -77,9 +78,88 @@ public sealed class SubscriptionStateService : IDisposable
   public DateTimeOffset? CurrentPeriodEndUtc { get; private set; }
 
   /// <summary>
+  /// Indica se o host utiliza o catálogo dinâmico de planos do servidor.
+  /// </summary>
+  public bool UsesServerPlanCatalog => _purchaseClient.UsesServerPlanCatalog;
+
+  /// <summary>
+  /// Indica se o catálogo de planos já foi consultado no servidor ao menos uma vez.
+  /// </summary>
+  public bool IsPlansLoaded { get; private set; }
+
+  /// <summary>
+  /// Indica se o servidor reportou que o checkout Web está habilitado.
+  /// </summary>
+  public bool IsWebCheckoutEnabled { get; private set; }
+
+  /// <summary>
+  /// Lista de planos de assinatura retornada pelo servidor (<c>GET /assinaturas/planos</c>).
+  /// </summary>
+  public IReadOnlyList<SubscriptionPlanItemJson> Plans { get; private set; } = [];
+
+  /// <summary>
+  /// Indica se a assinatura vigente está em período de carência (<c>GracePeriod</c>) após falha de cobrança.
+  /// </summary>
+  public bool IsGracePeriod => string.Equals(Status, "GracePeriod", StringComparison.OrdinalIgnoreCase);
+
+  /// <summary>
   /// Indica se o host atual suporta iniciar o fluxo de assinatura.
   /// </summary>
-  public bool CanStartSubscription => _purchaseClient.IsSupported;
+  public bool CanStartSubscription =>
+    _purchaseClient.IsSupported
+    && (!_purchaseClient.UsesServerPlanCatalog || !IsPlansLoaded || (IsWebCheckoutEnabled && Plans.Count > 0));
+
+  /// <summary>
+  /// Carrega o catálogo público de planos de assinatura do servidor (<c>GET /assinaturas/planos</c>).
+  /// </summary>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Um <see cref="Result{T}"/> com o catálogo de planos ou falha previsível.</returns>
+  public async Task<Result<SubscriptionPlansJson>> LoadPlansAsync(CancellationToken ct)
+  {
+    var inFlight = _inFlightPlans;
+    if (inFlight is not null)
+    {
+      try
+      {
+        return await inFlight.WaitAsync(ct);
+      }
+      catch (OperationCanceledException) when (ct.IsCancellationRequested)
+      {
+        return Result.Failure<SubscriptionPlansJson>(new Error(
+          "subscriptions.cancelled",
+          "Operação cancelada.",
+          ErrorType.Validation));
+      }
+    }
+
+    var task = LoadPlansCoreAsync(ct);
+    _inFlightPlans = task;
+    try
+    {
+      return await task;
+    }
+    finally
+    {
+      if (ReferenceEquals(_inFlightPlans, task))
+      {
+        _inFlightPlans = null;
+      }
+    }
+  }
+
+  private async Task<Result<SubscriptionPlansJson>> LoadPlansCoreAsync(CancellationToken ct)
+  {
+    var result = await _api.GetPlansAsync(ct);
+    if (result.IsSuccess)
+    {
+      IsWebCheckoutEnabled = result.Value.IsWebCheckoutEnabled;
+      Plans = result.Value.Plans ?? [];
+      IsPlansLoaded = true;
+      Changed?.Invoke();
+    }
+
+    return result;
+  }
 
   /// <summary>
   /// Consulta novamente o status da assinatura no servidor.
@@ -162,11 +242,25 @@ public sealed class SubscriptionStateService : IDisposable
   }
 
   /// <summary>
-  /// Inicia a contratação da assinatura no host atual (Web Checkout ou loja nativa) e valida o recibo quando retornado localmente.
+  /// Inicia a contratação da assinatura no host atual (Web Checkout ou loja nativa) sem especificar plano.
   /// </summary>
   /// <param name="ct">Token de cancelamento.</param>
   /// <returns>Resultado indicando redirecionamento, ativação imediata ou falha previsível.</returns>
-  public async Task<Result<SubscriptionPurchaseOutcomeKind>> StartPurchaseAsync(CancellationToken ct)
+  public Task<Result<SubscriptionPurchaseOutcomeKind>> StartPurchaseAsync(CancellationToken ct) =>
+    StartPurchaseAsync(planCode: null, returnPath: null, ct);
+
+  /// <summary>
+  /// Inicia a contratação da assinatura no host atual (Web Checkout ou loja nativa) para o plano escolhido
+  /// e valida o recibo quando retornado localmente.
+  /// </summary>
+  /// <param name="planCode">Código do plano selecionado (ex.: <c>liturg_mensal</c> ou <c>liturg_anual</c>).</param>
+  /// <param name="returnPath">Rota relativa interna de retorno pós-checkout (ex.: <c>/assistente</c>).</param>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Resultado indicando redirecionamento, ativação imediata ou falha previsível.</returns>
+  public async Task<Result<SubscriptionPurchaseOutcomeKind>> StartPurchaseAsync(
+    string? planCode,
+    string? returnPath,
+    CancellationToken ct)
   {
     if (!_accountSession.IsAuthenticated)
     {
@@ -176,7 +270,7 @@ public sealed class SubscriptionStateService : IDisposable
         ErrorType.Unauthorized));
     }
 
-    var purchaseResult = await _purchaseClient.StartSubscriptionAsync(ct);
+    var purchaseResult = await _purchaseClient.StartSubscriptionAsync(planCode, returnPath, ct);
     if (purchaseResult.IsFailure)
     {
       return Result.Failure<SubscriptionPurchaseOutcomeKind>(purchaseResult.Error);
@@ -277,6 +371,39 @@ public sealed class SubscriptionStateService : IDisposable
     }
 
     return result;
+  }
+
+  /// <summary>
+  /// Solicita uma URL temporária para abrir o Portal do Assinante (Stripe Customer Portal).
+  /// </summary>
+  /// <param name="returnPath">Rota relativa interna para retorno ao sair do portal (padrão <c>/conta</c>).</param>
+  /// <param name="ct">Token de cancelamento.</param>
+  /// <returns>Um <see cref="Result{T}"/> com a URL HTTPS do portal ou falha previsível.</returns>
+  public async Task<Result<string>> CreatePortalSessionAsync(string? returnPath, CancellationToken ct)
+  {
+    if (!_accountSession.IsAuthenticated)
+    {
+      return Result.Failure<string>(new Error(
+        "subscriptions.unauthorized",
+        "Entre na sua conta para gerenciar sua assinatura.",
+        ErrorType.Unauthorized));
+    }
+
+    var result = await _api.CreatePortalSessionAsync(returnPath, ct);
+    if (result.IsFailure)
+    {
+      return Result.Failure<string>(result.Error);
+    }
+
+    if (string.IsNullOrWhiteSpace(result.Value.PortalUrl))
+    {
+      return Result.Failure<string>(new Error(
+        "subscriptions.invalid_response",
+        "Não foi possível obter o endereço do portal de assinatura.",
+        ErrorType.ExternalFailure));
+    }
+
+    return Result.Success(result.Value.PortalUrl);
   }
 
   /// <summary>

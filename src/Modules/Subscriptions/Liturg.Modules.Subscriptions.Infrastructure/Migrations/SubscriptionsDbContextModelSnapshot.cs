@@ -23,6 +23,42 @@ namespace Liturg.Modules.Subscriptions.Infrastructure.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("Liturg.Modules.Subscriptions.Infrastructure.Persistence.BillingCustomerEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ExternalCustomerId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Provider")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Provider", "ExternalCustomerId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_BillingCustomers_Provider_ExternalCustomerId");
+
+                    b.HasIndex("UserId", "Provider")
+                        .IsUnique()
+                        .HasDatabaseName("IX_BillingCustomers_UserId_Provider");
+
+                    b.ToTable("BillingCustomers", "subscriptions");
+                });
+
             modelBuilder.Entity("Liturg.Modules.Subscriptions.Infrastructure.Persistence.ProcessedWebhookEventEntity", b =>
                 {
                     b.Property<int>("Provider")

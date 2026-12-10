@@ -176,6 +176,40 @@ public sealed class BackofficeApiClientTests
     Assert.Equal("Backoffice.NetworkUnavailable", result.Error.Code);
   }
 
+  [Fact]
+  public async Task ReconcileUserSubscriptionAsync_envia_POST_com_motivo_e_retorna_resumo_atualizado()
+  {
+    var userId = Guid.NewGuid();
+    var expected = new AdminSubscriptionSummaryModel(
+      Guid.NewGuid(),
+      true,
+      "liturg_anual",
+      "Active",
+      "Stripe",
+      "sub_reconciled_99",
+      new DateTimeOffset(2027, 12, 10, 0, 0, 0, TimeSpan.Zero),
+      new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
+
+    HttpRequestMessage? captured = null;
+    string? capturedBody = null;
+    var handler = new StubHttpMessageHandler(async (req, ct) =>
+    {
+      captured = req;
+      capturedBody = req.Content is null ? null : await req.Content.ReadAsStringAsync(ct);
+      return JsonResponse(HttpStatusCode.OK, expected);
+    });
+
+    var client = CreateClient(handler, CreateAuthenticatedStore("Support"));
+    var result = await client.ReconcileUserSubscriptionAsync(userId, "Chamado #777 reconciliação");
+
+    Assert.True(result.IsSuccess);
+    Assert.Equal("sub_reconciled_99", result.Value.ExternalSubscriptionId);
+    Assert.NotNull(captured);
+    Assert.Equal(HttpMethod.Post, captured!.Method);
+    Assert.Equal($"/api/v1/admin/users/{userId:D}/subscription/reconcile", captured.RequestUri!.AbsolutePath);
+    Assert.Contains("Chamado #777 reconcilia", capturedBody, StringComparison.Ordinal);
+  }
+
   private static BackofficeApiClient CreateClient(HttpMessageHandler handler, IBackofficeSessionStore store) =>
     new(new HttpClient(handler) { BaseAddress = new Uri("http://localhost:5001/") }, store);
 

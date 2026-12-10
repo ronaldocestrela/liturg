@@ -20,6 +20,16 @@ public static class SubscriptionsHttpUser
       ?? user.FindFirstValue("sub");
     return Guid.TryParse(subject, out var id) && id != Guid.Empty ? id : null;
   }
+
+  /// <summary>
+  /// Obtém o e-mail do usuário autenticado a partir das claims do JWT, quando presente.
+  /// </summary>
+  public static string? TryGetEmail(ClaimsPrincipal user)
+  {
+    var email = user.FindFirstValue(ClaimTypes.Email)
+      ?? user.FindFirstValue("email");
+    return string.IsNullOrWhiteSpace(email) ? null : email.Trim();
+  }
 }
 
 /// <summary>

@@ -81,3 +81,39 @@ public sealed class ProcessedWebhookEventEntity
   /// </summary>
   public Guid? UserId { get; set; }
 }
+
+/// <summary>
+/// Registro persistido de cliente de cobrança no schema <c>subscriptions</c> do SQL Server (ADR-0049).
+/// </summary>
+public sealed class BillingCustomerEntity
+{
+  /// <summary>
+  /// Identificador único do vínculo de cliente de cobrança.
+  /// </summary>
+  public Guid Id { get; set; }
+
+  /// <summary>
+  /// Identificador da conta LITURG proprietária.
+  /// </summary>
+  public Guid UserId { get; set; }
+
+  /// <summary>
+  /// Provedor de pagamento armazenado como inteiro do enum <c>SubscriptionProvider</c>.
+  /// </summary>
+  public int Provider { get; set; }
+
+  /// <summary>
+  /// Identificador do cliente no provedor externo (ex.: <c>cus_...</c> na Stripe).
+  /// </summary>
+  public string ExternalCustomerId { get; set; } = string.Empty;
+
+  /// <summary>
+  /// Data e hora em UTC de criação do registro.
+  /// </summary>
+  public DateTimeOffset CreatedAtUtc { get; set; }
+
+  /// <summary>
+  /// Data e hora em UTC da última atualização do registro.
+  /// </summary>
+  public DateTimeOffset UpdatedAtUtc { get; set; }
+}

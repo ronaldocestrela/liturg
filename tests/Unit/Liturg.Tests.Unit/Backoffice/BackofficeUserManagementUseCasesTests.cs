@@ -88,6 +88,70 @@ public sealed class BackofficeUserManagementUseCasesTests
     Assert.Equal(BackofficeErrors.InvalidQueryFilter.Code, badRange.Error.Code);
   }
 
+  [Fact]
+  public async Task ReconcileAdminUserSubscription_requires_reason_and_records_audit_log()
+  {
+    var actorId = Guid.NewGuid();
+    var targetId = Guid.NewGuid();
+    var accountStub = new StubAccountAdminService(targetId);
+    var subscriptionStub = new StubSubscriptionAdminService(targetId);
+    var auditRepo = new InMemoryAuditRepo();
+    var executor = new AuditedAdminActionExecutor(auditRepo);
+
+    var command = new ReconcileAdminUserSubscriptionCommand(accountStub, subscriptionStub, executor);
+
+    var noReason = await command.ExecuteAsync(actorId, "suporte@liturg.app", targetId, "  ", "127.0.0.1", CancellationToken.None);
+    Assert.True(noReason.IsFailure);
+    Assert.Equal(BackofficeErrors.AuditReasonRequired.Code, noReason.Error.Code);
+    Assert.Empty(auditRepo.Entries);
+
+    var ok = await command.ExecuteAsync(actorId, "suporte@liturg.app", targetId, "Chamado #501 divergência Stripe", "127.0.0.1", CancellationToken.None);
+    Assert.True(ok.IsSuccess);
+    Assert.Equal(1, subscriptionStub.ReconcileCalls);
+    Assert.Single(auditRepo.Entries);
+    Assert.Equal("user.subscription.reconcile", auditRepo.Entries[0].Action);
+    Assert.Equal("Subscription", auditRepo.Entries[0].TargetType);
+    Assert.Equal(targetId.ToString(), auditRepo.Entries[0].TargetId);
+  }
+
+  private sealed class StubSubscriptionAdminService(Guid targetId) : ISubscriptionAdminService
+  {
+    public int ReconcileCalls { get; private set; }
+
+    public Task<Result<IReadOnlyDictionary<Guid, SubscriptionAdminSummary>>> GetLatestByUserIdsAsync(
+      IReadOnlyCollection<Guid> userIds,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(Result.Success<IReadOnlyDictionary<Guid, SubscriptionAdminSummary>>(new Dictionary<Guid, SubscriptionAdminSummary>()));
+
+    public Task<Result<SubscriptionUserFilterMatch>> FindUserIdsByFilterAsync(
+      string? subscriptionStatus,
+      string? provider,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(Result.Success(new SubscriptionUserFilterMatch(false, [])));
+
+    public Task<Result<SubscriptionAdminDetail>> GetUserSubscriptionDetailAsync(
+      Guid userId,
+      int webhookLimit = 20,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(Result.Success(new SubscriptionAdminDetail(null, [], "cus_stub_1")));
+
+    public Task<Result<SubscriptionAdminSummary>> ApplyManualOverrideAsync(
+      Guid userId,
+      ManualSubscriptionOverrideRequest request,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(Result.Success(new SubscriptionAdminSummary(
+        Guid.NewGuid(), targetId, true, "manual_courtesy", "Active", "Manual", "manual:1", DateTimeOffset.UtcNow.AddDays(30), DateTimeOffset.UtcNow)));
+
+    public Task<Result<SubscriptionAdminSummary>> ReconcileSubscriptionAsync(
+      Guid userId,
+      CancellationToken cancellationToken = default)
+    {
+      ReconcileCalls++;
+      return Task.FromResult(Result.Success(new SubscriptionAdminSummary(
+        Guid.NewGuid(), userId, true, "liturg_mensal", "Active", "Stripe", "sub_reconciled_1", DateTimeOffset.UtcNow.AddDays(30), DateTimeOffset.UtcNow)));
+    }
+  }
+
   private sealed class StubAccountAdminService(Guid targetId) : IAccountAdminService
   {
     public Task<Result<AccountAdminUserPage>> ListUsersAsync(AccountAdminListQuery query, CancellationToken ct) =>

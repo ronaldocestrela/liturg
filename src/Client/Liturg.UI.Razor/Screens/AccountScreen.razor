@@ -110,6 +110,214 @@
                                     @onclick="() => OnSignOut.InvokeAsync()">Sair da conta</button>
                         </div>
                     </article>
+
+                    @if (Model.Subscription is { } sub)
+                    {
+                        var normalizedStatus = NormalizeSubscriptionStatus(sub.Status);
+                        var isStripe = IsStripeProvider(sub.Provider);
+                        var isGracePeriod = normalizedStatus == "graceperiod";
+                        var isActive = normalizedStatus == "active";
+                        var isCanceledWithAccess = normalizedStatus == "canceled" && sub.HasActiveAccess;
+                        var isEnded = normalizedStatus is "expired" or "revoked" || (normalizedStatus == "canceled" && !sub.HasActiveAccess);
+                        var hasNoSubscription = string.IsNullOrEmpty(normalizedStatus) && !sub.HasActiveAccess;
+
+                        <article class="account-card account-section-card account-subscription-card"
+                                 data-account-subscription
+                                 data-subscription-status="@(string.IsNullOrEmpty(normalizedStatus) ? "none" : normalizedStatus)"
+                                 aria-label="Assinatura LITURG">
+                            <div class="account-section-head">
+                                <div>
+                                    <p class="account-kicker">ASSINATURA</p>
+                                    <h2 class="headline-small account-section-title">@SubscriptionCardTitle(normalizedStatus, sub.HasActiveAccess)</h2>
+                                </div>
+                                <span class="account-summary-pill account-subscription-status-pill @SubscriptionStatusCss(normalizedStatus, sub.HasActiveAccess)"
+                                      data-subscription-badge>
+                                    @SubscriptionStatusBadge(normalizedStatus, sub.HasActiveAccess, sub.IsLoaded, sub.IsOffline)
+                                </span>
+                            </div>
+
+                            <SacredOrnamentDivider />
+
+                            @if (!sub.IsLoaded && !sub.IsOffline)
+                            {
+                                <p class="account-subscription-note">Consultando o estado da sua assinatura…</p>
+                            }
+                            else if (sub.IsOffline && hasNoSubscription)
+                            {
+                                <p class="account-subscription-note" data-subscription-offline>
+                                    Não foi possível consultar sua assinatura sem conexão com a internet. Suas leituras e orações continuam disponíveis normalmente.
+                                </p>
+                                @if (OnRefreshSubscription.HasDelegate)
+                                {
+                                    <div class="account-subscription-actions">
+                                        <button type="button"
+                                                class="account-secondary-btn"
+                                                data-subscription-action="refresh"
+                                                disabled="@sub.IsBusy"
+                                                @onclick="() => OnRefreshSubscription.InvokeAsync()">Tentar novamente</button>
+                                    </div>
+                                }
+                            }
+                            else if (isGracePeriod)
+                            {
+                                <div class="account-subscription-banner" data-subscription-banner="grace-period" role="alert">
+                                    <p class="account-subscription-banner-title">Falha na cobrança da renovação</p>
+                                    <p class="account-subscription-banner-text">
+                                        Não conseguimos confirmar o último pagamento. Atualize sua forma de pagamento para manter o acesso contínuo ao Assistente e à leitura sem anúncios.
+                                    </p>
+                                </div>
+
+                                <dl class="account-meta-list">
+                                    <div class="account-meta-row">
+                                        <dt class="account-meta-label">Plano</dt>
+                                        <dd class="account-meta-value">@ResolvePlanDisplayName(sub.PlanCode)</dd>
+                                    </div>
+                                    <div class="account-meta-row">
+                                        <dt class="account-meta-label">Provedor</dt>
+                                        <dd class="account-meta-value">@ResolveProviderDisplayName(sub.Provider)</dd>
+                                    </div>
+                                    @if (sub.CurrentPeriodEndUtc.HasValue)
+                                    {
+                                        <div class="account-meta-row">
+                                            <dt class="account-meta-label">Período atual até</dt>
+                                            <dd class="account-meta-value">@FormatBrDate(sub.CurrentPeriodEndUtc.Value)</dd>
+                                        </div>
+                                    }
+                                </dl>
+
+                                @if (isStripe)
+                                {
+                                    <div class="account-subscription-actions">
+                                        <button type="button"
+                                                class="account-primary-btn account-subscription-btn"
+                                                data-subscription-action="update-payment"
+                                                disabled="@sub.IsBusy"
+                                                @onclick="() => OnManageSubscription.InvokeAsync()">
+                                            @(sub.IsBusy ? "Abrindo portal…" : "Atualizar forma de pagamento")
+                                        </button>
+                                    </div>
+                                }
+                            }
+                            else if (isActive)
+                            {
+                                <dl class="account-meta-list">
+                                    <div class="account-meta-row">
+                                        <dt class="account-meta-label">Plano</dt>
+                                        <dd class="account-meta-value">@ResolvePlanDisplayName(sub.PlanCode)</dd>
+                                    </div>
+                                    <div class="account-meta-row">
+                                        <dt class="account-meta-label">Provedor</dt>
+                                        <dd class="account-meta-value">@ResolveProviderDisplayName(sub.Provider)</dd>
+                                    </div>
+                                    @if (sub.CurrentPeriodEndUtc.HasValue)
+                                    {
+                                        <div class="account-meta-row">
+                                            <dt class="account-meta-label">Próxima renovação</dt>
+                                            <dd class="account-meta-value">@FormatBrDate(sub.CurrentPeriodEndUtc.Value)</dd>
+                                        </div>
+                                    }
+                                </dl>
+
+                                @if (isStripe)
+                                {
+                                    <div class="account-subscription-actions">
+                                        <button type="button"
+                                                class="account-secondary-btn"
+                                                data-subscription-action="manage-portal"
+                                                disabled="@sub.IsBusy"
+                                                @onclick="() => OnManageSubscription.InvokeAsync()">
+                                            @(sub.IsBusy ? "Abrindo portal…" : "Gerenciar assinatura")
+                                        </button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <p class="account-subscription-note">@NonStripeManagementNote(sub.Provider)</p>
+                                }
+                            }
+                            else if (isCanceledWithAccess)
+                            {
+                                <p class="account-subscription-note" data-subscription-canceled-access>
+                                    @if (sub.CurrentPeriodEndUtc.HasValue)
+                                    {
+                                        <span>Acesso garantido até @FormatBrDate(sub.CurrentPeriodEndUtc.Value).</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Renovação automática cancelada; seu acesso permanece vigente até o fim do ciclo atual.</span>
+                                    }
+                                </p>
+
+                                <dl class="account-meta-list">
+                                    <div class="account-meta-row">
+                                        <dt class="account-meta-label">Plano</dt>
+                                        <dd class="account-meta-value">@ResolvePlanDisplayName(sub.PlanCode)</dd>
+                                    </div>
+                                    <div class="account-meta-row">
+                                        <dt class="account-meta-label">Provedor</dt>
+                                        <dd class="account-meta-value">@ResolveProviderDisplayName(sub.Provider)</dd>
+                                    </div>
+                                </dl>
+
+                                @if (isStripe)
+                                {
+                                    <div class="account-subscription-actions">
+                                        <button type="button"
+                                                class="account-primary-btn account-subscription-btn"
+                                                data-subscription-action="reactivate-portal"
+                                                disabled="@sub.IsBusy"
+                                                @onclick="() => OnManageSubscription.InvokeAsync()">
+                                            @(sub.IsBusy ? "Abrindo portal…" : "Reativar assinatura")
+                                        </button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <p class="account-subscription-note">@NonStripeManagementNote(sub.Provider)</p>
+                                }
+                            }
+                            else if (isEnded)
+                            {
+                                <p class="account-subscription-note" data-subscription-ended>
+                                    @(normalizedStatus == "revoked"
+                                        ? "Sua assinatura anterior foi encerrada. Você pode assinar novamente quando desejar."
+                                        : "Sua assinatura anterior foi encerrada ao fim do ciclo. Assine novamente para retomar o Assistente e a leitura sem anúncios.")
+                                </p>
+
+                                <div class="account-subscription-actions">
+                                    <button type="button"
+                                            class="account-primary-btn account-subscription-btn"
+                                            data-subscription-action="start"
+                                            disabled="@sub.IsBusy"
+                                            @onclick="() => OnStartSubscription.InvokeAsync()">
+                                        @(sub.IsBusy ? "Preparando…" : "Assinar novamente")
+                                    </button>
+                                </div>
+                            }
+                            else
+                            {
+                                <ul class="account-subscription-benefits">
+                                    <li>Assistente Bíblico e Catequético com respostas fundamentadas na Escritura e no Catecismo.</li>
+                                    <li>Experiência de leitura sagrada sem anúncios em todos os seus dispositivos.</li>
+                                </ul>
+
+                                <div class="account-subscription-actions">
+                                    <button type="button"
+                                            class="account-primary-btn account-subscription-btn"
+                                            data-subscription-action="start"
+                                            disabled="@sub.IsBusy"
+                                            @onclick="() => OnStartSubscription.InvokeAsync()">
+                                        @(sub.IsBusy ? "Preparando…" : "Assinar plano LITURG")
+                                    </button>
+                                </div>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(sub.ErrorMessage))
+                            {
+                                <p class="settings-hint settings-error" data-subscription-error role="alert">@sub.ErrorMessage</p>
+                            }
+                        </article>
+                    }
                 </div>
             }
             else if (Model.SelectedTab == AccountTabKind.Favoritos)
@@ -640,6 +848,24 @@
   [Parameter]
   public EventCallback<DateOnly> OnCalendarDaySelected { get; set; }
 
+  /// <summary>
+  /// Callback acionado quando o assinante solicita abrir o Portal do Assinante (Stripe Customer Portal).
+  /// </summary>
+  [Parameter]
+  public EventCallback OnManageSubscription { get; set; }
+
+  /// <summary>
+  /// Callback acionado quando o usuário solicita iniciar ou renovar a contratação do plano LITURG.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnStartSubscription { get; set; }
+
+  /// <summary>
+  /// Callback acionado para consultar novamente o status da assinatura após falha offline.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnRefreshSubscription { get; set; }
+
   private Task SelectTabAsync(AccountTabKind tab) => OnTabSelected.InvokeAsync(tab);
 
   private void SelectSignInMode() => _isRegisterMode = false;
@@ -727,4 +953,86 @@
     AccountCalendarActivityKind.Terco => "account-calendar-activity-icon-rosary",
     _ => "account-calendar-activity-icon-prayer"
   };
+
+  private static string NormalizeSubscriptionStatus(string? status) =>
+    string.IsNullOrWhiteSpace(status) ? string.Empty : status.Trim().ToLowerInvariant();
+
+  private static bool IsStripeProvider(string? provider) =>
+    string.Equals(provider?.Trim(), "Stripe", StringComparison.OrdinalIgnoreCase);
+
+  private static string SubscriptionCardTitle(string normalizedStatus, bool hasActiveAccess) =>
+    normalizedStatus switch
+    {
+      "active" => "Plano LITURG ativo",
+      "graceperiod" => "Atenção à cobrança",
+      "canceled" when hasActiveAccess => "Assinatura cancelada",
+      "expired" or "revoked" or "canceled" => "Assinatura encerrada",
+      _ => "Plano LITURG"
+    };
+
+  private static string SubscriptionStatusBadge(string normalizedStatus, bool hasActiveAccess, bool isLoaded, bool isOffline)
+  {
+    if (!isLoaded && !isOffline)
+    {
+      return "Carregando";
+    }
+
+    if (isOffline && string.IsNullOrEmpty(normalizedStatus) && !hasActiveAccess)
+    {
+      return "Modo offline";
+    }
+
+    return normalizedStatus switch
+    {
+      "active" => "Ativa",
+      "graceperiod" => "Pagamento pendente",
+      "canceled" when hasActiveAccess => "Cancelada",
+      "expired" => "Expirada",
+      "revoked" => "Revogada",
+      "canceled" => "Encerrada",
+      _ => "Sem assinatura"
+    };
+  }
+
+  private static string SubscriptionStatusCss(string normalizedStatus, bool hasActiveAccess) =>
+    normalizedStatus switch
+    {
+      "active" => "account-subscription-status-active",
+      "graceperiod" => "account-subscription-status-warning",
+      "canceled" when hasActiveAccess => "account-subscription-status-muted",
+      _ => ""
+    };
+
+  private static string ResolvePlanDisplayName(string? planCode) =>
+    planCode?.Trim().ToLowerInvariant() switch
+    {
+      "liturg_mensal" => "Plano Mensal",
+      "liturg_anual" => "Plano Anual",
+      "liturg_cortesia" => "Plano Cortesia",
+      null or "" => "Plano LITURG",
+      _ => planCode.Trim()
+    };
+
+  private static string ResolveProviderDisplayName(string? provider) =>
+    provider?.Trim().ToLowerInvariant() switch
+    {
+      "stripe" => "Stripe",
+      "googleplay" or "google-play" => "Google Play",
+      "appleappstore" or "apple-app-store" => "Apple",
+      "manual" => "Cortesia",
+      null or "" => "LITURG",
+      _ => provider.Trim()
+    };
+
+  private static string NonStripeManagementNote(string? provider) =>
+    provider?.Trim().ToLowerInvariant() switch
+    {
+      "googleplay" or "google-play" => "Esta assinatura é gerenciada diretamente pela sua conta do Google Play.",
+      "appleappstore" or "apple-app-store" => "Esta assinatura é gerenciada diretamente nos ajustes da sua conta Apple.",
+      "manual" => "Acesso concedido como cortesia na sua conta LITURG.",
+      _ => "Gerencie sua assinatura na plataforma onde ela foi contratada."
+    };
+
+  private static string FormatBrDate(DateTimeOffset utcDate) =>
+    utcDate.ToLocalTime().ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
 }

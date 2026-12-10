@@ -41,6 +41,12 @@ public interface IBackofficeApiClient
     AdminSubscriptionOverrideRequest request,
     CancellationToken ct = default);
 
+  /// <summary>Reconcilia a assinatura do usuário diretamente com a API do gateway (Stripe) com motivo auditável.</summary>
+  Task<Result<AdminSubscriptionSummaryModel>> ReconcileUserSubscriptionAsync(
+    Guid userId,
+    string reason,
+    CancellationToken ct = default);
+
   /// <summary>Define ou remove override temporário de cota diária/mensal de LLM.</summary>
   Task<Result<AdminUserAssistantQuotaModel>> SetUserLlmQuotaAsync(
     Guid userId,
