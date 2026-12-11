@@ -1,0 +1,140 @@
+@if (IsOpen)
+{
+  <div class="bo-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="bo-reason-modal-title" data-bo-reason-modal="true">
+    <div class="bo-modal">
+      <div>
+        <div class="bo-kicker">Confirmação Auditável</div>
+        <h2 id="bo-reason-modal-title">@Title</h2>
+      </div>
+
+      @if (!string.IsNullOrWhiteSpace(Description))
+      {
+        <p class="bo-muted" style="margin: 0;">@Description</p>
+      }
+
+      @ChildContent
+
+      <div class="bo-field">
+        <label class="bo-label" for="bo-reason-input">
+          Motivo obrigatório (registrado em AdminAuditLogs)
+        </label>
+        <textarea id="bo-reason-input"
+                  class="bo-textarea"
+                  rows="3"
+                  maxlength="500"
+                  placeholder="Descreva objetivamente o motivo operacional (ex.: chamado de suporte #1234)."
+                  data-bo-reason-input="true"
+                  @bind="Reason"
+                  @bind:event="oninput"
+                  disabled="@IsSubmitting"></textarea>
+        <div style="display: flex; justify-content: space-between; font-size: 0.78rem;" class="bo-muted">
+          <span>
+            @if (_showValidationError)
+            {
+              <span style="color: var(--bo-danger);" data-bo-reason-error="true">
+                Informe um motivo válido (1 a 500 caracteres).
+              </span>
+            }
+          </span>
+          <span>@((Reason ?? string.Empty).Trim().Length)/500</span>
+        </div>
+      </div>
+
+      <ProblemBanner Error="Error" />
+
+      <div class="bo-modal-actions">
+        <button type="button" class="bo-btn" disabled="@IsSubmitting" @onclick="CancelAsync">
+          Cancelar
+        </button>
+        <button type="button"
+                class="bo-btn @(IsDestructive ? "bo-btn-danger" : "bo-btn-primary")"
+                data-bo-reason-confirm="true"
+                disabled="@IsSubmitting"
+                @onclick="ConfirmAsync">
+          @(IsSubmitting ? "Processando..." : ConfirmLabel)
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@code {
+  private bool _showValidationError;
+
+  /// <summary>Controla se o modal está aberto.</summary>
+  [Parameter]
+  public bool IsOpen { get; set; }
+
+  /// <summary>Título exibido no cabeçalho do modal.</summary>
+  [Parameter]
+  public string Title { get; set; } = "Confirmar ação administrativa";
+
+  /// <summary>Descrição opcional do impacto da operação.</summary>
+  [Parameter]
+  public string? Description { get; set; }
+
+  /// <summary>Rótulo do botão de confirmação.</summary>
+  [Parameter]
+  public string ConfirmLabel { get; set; } = "Confirmar";
+
+  /// <summary>Indica se a ação tem caráter destrutivo (estilização de alerta).</summary>
+  [Parameter]
+  public bool IsDestructive { get; set; }
+
+  /// <summary>Indica se o envio está em andamento.</summary>
+  [Parameter]
+  public bool IsSubmitting { get; set; }
+
+  /// <summary>Erro retornado pela API durante a execução da ação.</summary>
+  [Parameter]
+  public Error? Error { get; set; }
+
+  /// <summary>Conteúdo adicional do formulário dentro do modal.</summary>
+  [Parameter]
+  public RenderFragment? ChildContent { get; set; }
+
+  /// <summary>Motivo digitado pelo operador.</summary>
+  [Parameter]
+  public string Reason { get; set; } = string.Empty;
+
+  /// <summary>Callback de two-way binding para o motivo.</summary>
+  [Parameter]
+  public EventCallback<string> ReasonChanged { get; set; }
+
+  /// <summary>Callback disparado quando o operador confirma com motivo válido.</summary>
+  [Parameter]
+  public EventCallback<string> OnConfirm { get; set; }
+
+  /// <summary>Callback disparado ao cancelar/fechar o modal.</summary>
+  [Parameter]
+  public EventCallback OnCancel { get; set; }
+
+  /// <inheritdoc />
+  protected override void OnParametersSet()
+  {
+    if (!IsOpen)
+    {
+      _showValidationError = false;
+    }
+  }
+
+  private async Task ConfirmAsync()
+  {
+    await ReasonChanged.InvokeAsync(Reason);
+
+    if (!BackofficePermissions.IsValidReason(Reason))
+    {
+      _showValidationError = true;
+      return;
+    }
+
+    _showValidationError = false;
+    await OnConfirm.InvokeAsync(Reason.Trim());
+  }
+
+  private async Task CancelAsync()
+  {
+    _showValidationError = false;
+    await OnCancel.InvokeAsync();
+  }
+}

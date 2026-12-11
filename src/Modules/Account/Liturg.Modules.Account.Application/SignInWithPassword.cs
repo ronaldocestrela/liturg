@@ -9,8 +9,10 @@ namespace Liturg.Modules.Account.Application;
 public sealed class SignInWithPassword(
   IAccountRepository repository,
   IPasswordHasher passwordHasher,
-  ITokenIssuer tokenIssuer)
+  ITokenIssuer tokenIssuer,
+  TimeProvider? timeProvider = null)
 {
+  private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
   /// <summary>
   /// Valida credenciais e emite tokens.
   /// </summary>
@@ -32,12 +34,20 @@ public sealed class SignInWithPassword(
       return Result.Failure<SessionResponse>(AccountErrors.InvalidCredentials);
     }
 
+    if (user.IsSuspended)
+    {
+      return Result.Failure<SessionResponse>(AccountErrors.AccountSuspended);
+    }
+
+    var nowUtc = _timeProvider.GetUtcNow();
+    await repository.UpdateLastLoginAsync(user.Id, nowUtc, cancellationToken);
+
     var pair = tokenIssuer.IssueTokenPair(user);
     var hash = tokenIssuer.HashRefreshToken(pair.RefreshToken);
     await repository.StoreRefreshTokenAsync(
       user.Id,
       hash,
-      DateTimeOffset.UtcNow.AddDays(30),
+      nowUtc.AddDays(30),
       cancellationToken);
 
     return Result.Success(SessionResponseMapping.From(user, pair));

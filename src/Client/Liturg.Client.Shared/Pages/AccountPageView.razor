@@ -4,6 +4,7 @@
 @using Liturg.UI.Razor.Screens
 @inject AccountSessionService AccountSession
 @inject AccountSyncService AccountSync
+@inject SubscriptionStateService SubscriptionState
 @inject IFavoritesStore Favorites
 @inject IRosaryCompletionStore Completions
 @inject IDevotionalActivityStore Activities
@@ -27,14 +28,19 @@
                OnCalendarPreviousMonth="PreviousCalendarMonth"
                OnCalendarNextMonth="NextCalendarMonth"
                OnCalendarToday="GoToCalendarToday"
-               OnCalendarDaySelected="SelectCalendarDay" />
+               OnCalendarDaySelected="SelectCalendarDay"
+               OnManageSubscription="OpenCustomerPortalAsync"
+               OnStartSubscription="StartSubscriptionAsync"
+               OnRefreshSubscription="RefreshSubscriptionAsync" />
 
 @code {
   private readonly CancellationTokenSource _disposeCts = new();
   private AccountTabKind _selectedTab = AccountTabKind.Perfil;
   private bool _isBusy;
+  private bool _isSubscriptionBusy;
   private string? _busySocialProvider;
   private string? _errorMessage;
+  private string? _subscriptionErrorMessage;
   private IReadOnlyList<string> _enabledSocialProviders = [];
   private int _calendarYear;
   private int _calendarMonth;
@@ -51,9 +57,14 @@
     _selectedTab = AccountTabNavigation.ParseFromUri(Navigation.Uri);
     await ReloadLocalDataAsync();
     AccountSession.Changed += OnStateChanged;
+    SubscriptionState.Changed += OnStateChanged;
     Navigation.LocationChanged += OnLocationChanged;
 
-    if (!AccountSession.IsAuthenticated)
+    if (AccountSession.IsAuthenticated)
+    {
+      await SubscriptionState.RefreshAsync(_disposeCts.Token);
+    }
+    else
     {
       await LoadEnabledSocialProvidersAsync();
     }
@@ -99,8 +110,22 @@
       Achievements: achievements,
       CompletedRosariesCount: Completions.Entries.Count,
       EnabledSocialProviders: _enabledSocialProviders,
-      Calendar: calendar);
+      Calendar: calendar,
+      Subscription: BuildSubscriptionModel());
   }
+
+  private AccountSubscriptionModel BuildSubscriptionModel() =>
+    new(
+      IsLoaded: SubscriptionState.IsLoaded,
+      IsOffline: SubscriptionState.IsOffline,
+      IsBusy: _isSubscriptionBusy,
+      HasActiveAccess: SubscriptionState.HasActiveAccess,
+      Status: SubscriptionState.Status,
+      Provider: SubscriptionState.Provider,
+      PlanCode: SubscriptionState.PlanCode,
+      CurrentPeriodEndUtc: SubscriptionState.CurrentPeriodEndUtc,
+      CanStartSubscription: SubscriptionState.CanStartSubscription,
+      ErrorMessage: _subscriptionErrorMessage);
 
   private IReadOnlyList<AccountFavoriteItemModel> BuildFavoriteItems()
   {
@@ -214,6 +239,7 @@
       if (result.IsSuccess)
       {
         await ReloadLocalDataAsync();
+        await SubscriptionState.RefreshAsync(_disposeCts.Token);
       }
     }
     finally
@@ -240,6 +266,7 @@
       if (result.IsSuccess)
       {
         await ReloadLocalDataAsync();
+        await SubscriptionState.RefreshAsync(_disposeCts.Token);
       }
     }
     finally
@@ -268,6 +295,7 @@
       else
       {
         await ReloadLocalDataAsync();
+        await SubscriptionState.RefreshAsync(_disposeCts.Token);
       }
     }
     finally
@@ -302,12 +330,85 @@
     _enabledSocialProviders = result.IsSuccess ? result.Value : [];
   }
 
+  private async Task OpenCustomerPortalAsync()
+  {
+    _isSubscriptionBusy = true;
+    _subscriptionErrorMessage = null;
+    StateHasChanged();
+
+    try
+    {
+      var result = await SubscriptionState.CreatePortalSessionAsync("/conta", _disposeCts.Token);
+      if (result.IsFailure)
+      {
+        _subscriptionErrorMessage = result.Error.Message;
+        return;
+      }
+
+      Navigation.NavigateTo(result.Value, forceLoad: true);
+    }
+    finally
+    {
+      _isSubscriptionBusy = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task StartSubscriptionAsync()
+  {
+    if (!SubscriptionState.CanStartSubscription || SubscriptionState.UsesServerPlanCatalog)
+    {
+      Navigation.NavigateTo("/assistente");
+      return;
+    }
+
+    _isSubscriptionBusy = true;
+    _subscriptionErrorMessage = null;
+    StateHasChanged();
+
+    try
+    {
+      var result = await SubscriptionState.StartPurchaseAsync(planCode: null, returnPath: "/conta", _disposeCts.Token);
+      if (result.IsFailure)
+      {
+        _subscriptionErrorMessage = result.Error.Message;
+      }
+    }
+    finally
+    {
+      _isSubscriptionBusy = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task RefreshSubscriptionAsync()
+  {
+    _isSubscriptionBusy = true;
+    _subscriptionErrorMessage = null;
+    StateHasChanged();
+
+    try
+    {
+      var result = await SubscriptionState.RefreshAsync(_disposeCts.Token);
+      if (result.IsFailure && !SubscriptionState.IsOffline)
+      {
+        _subscriptionErrorMessage = result.Error.Message;
+      }
+    }
+    finally
+    {
+      _isSubscriptionBusy = false;
+      StateHasChanged();
+    }
+  }
+
   private void OpenSettings() => SettingsPanel.Open();
 
   /// <inheritdoc />
   public void Dispose()
   {
     AccountSession.Changed -= OnStateChanged;
+    SubscriptionState.Changed -= OnStateChanged;
     Navigation.LocationChanged -= OnLocationChanged;
     _disposeCts.Cancel();
     _disposeCts.Dispose();

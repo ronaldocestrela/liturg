@@ -1,0 +1,145 @@
+@page "/login"
+@layout AuthLayout
+@inject BackofficeSessionService Session
+@inject NavigationManager Navigation
+
+<PageTitle>Acesso Administrativo • LITURG Backoffice</PageTitle>
+
+<div class="bo-login-page" data-bo-login-page="true">
+  <section class="bo-login-card">
+    <div class="bo-brand" style="padding: 0;">
+      <div class="bo-brand-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="12" y1="3" x2="12" y2="21" />
+          <line x1="6" y1="9" x2="18" y2="9" />
+        </svg>
+      </div>
+      <div>
+        <div class="bo-brand-title">LITURG</div>
+        <div class="bo-brand-subtitle">Backoffice Administrativo</div>
+      </div>
+    </div>
+
+    <div>
+      <h1>Entrar no Backoffice</h1>
+      <p class="bo-muted" style="margin: 6px 0 0;">
+        Acesso exclusivo para operadores autorizados (Analista, Suporte ou Administrador).
+      </p>
+    </div>
+
+    <ProblemBanner Error="_error" />
+
+    <form @onsubmit="SubmitAsync" @onsubmit:preventDefault="true" style="display: flex; flex-direction: column; gap: 14px;" data-bo-login-form="true">
+      <div class="bo-field">
+        <label class="bo-label" for="bo-login-email">E-mail administrativo</label>
+        <input id="bo-login-email"
+               type="email"
+               class="bo-input"
+               autocomplete="username"
+               placeholder="operador@liturg.app"
+               data-bo-login-email="true"
+               @bind="_email"
+               @bind:event="oninput"
+               disabled="@_isSubmitting" />
+      </div>
+
+      <div class="bo-field">
+        <label class="bo-label" for="bo-login-password">Senha</label>
+        <input id="bo-login-password"
+               type="password"
+               class="bo-input"
+               autocomplete="current-password"
+               placeholder="••••••••"
+               data-bo-login-password="true"
+               @bind="_password"
+               @bind:event="oninput"
+               disabled="@_isSubmitting" />
+      </div>
+
+      <button type="submit"
+              class="bo-btn bo-btn-primary"
+              style="width: 100%; margin-top: 4px;"
+              data-bo-login-submit="true"
+              disabled="@_isSubmitting">
+        @(_isSubmitting ? "Autenticando..." : "Entrar")
+      </button>
+    </form>
+
+    <p class="bo-muted" style="margin: 0; font-size: 0.78rem;">
+      Não há cadastro público neste portal. Todas as ações administrativas são registradas em trilha de auditoria imutável.
+    </p>
+  </section>
+</div>
+
+@code {
+  /// <summary>Rota relativa opcional de retorno após autenticação.</summary>
+  [SupplyParameterFromQuery(Name = "returnUrl")]
+  public string? ReturnUrl { get; set; }
+
+  private string _email = string.Empty;
+  private string _password = string.Empty;
+  private bool _isSubmitting;
+  private Error? _error;
+
+  /// <inheritdoc />
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!firstRender)
+    {
+      return;
+    }
+
+    await Session.InitializeAsync();
+    if (Session.IsAuthenticated)
+    {
+      Navigation.NavigateTo(ResolveReturnUrl(), replace: true);
+    }
+  }
+
+  private async Task SubmitAsync()
+  {
+    _error = null;
+
+    if (string.IsNullOrWhiteSpace(_email) || string.IsNullOrWhiteSpace(_password))
+    {
+      _error = new Error(
+        "Backoffice.Login.RequiredFields",
+        "Informe e-mail e senha para continuar.",
+        ErrorType.Validation);
+      return;
+    }
+
+    _isSubmitting = true;
+    try
+    {
+      var result = await Session.SignInAsync(_email, _password);
+      if (result.IsFailure)
+      {
+        _error = result.Error;
+        return;
+      }
+
+      Navigation.NavigateTo(ResolveReturnUrl(), replace: true);
+    }
+    finally
+    {
+      _isSubmitting = false;
+    }
+  }
+
+  private string ResolveReturnUrl()
+  {
+    if (string.IsNullOrWhiteSpace(ReturnUrl))
+    {
+      return "/llm";
+    }
+
+    // Impede open redirect aceitando apenas caminhos relativos internos.
+    if (ReturnUrl.StartsWith('/') && !ReturnUrl.StartsWith("//", StringComparison.Ordinal))
+    {
+      return ReturnUrl;
+    }
+
+    return "/llm";
+  }
+}

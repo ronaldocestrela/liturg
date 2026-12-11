@@ -48,6 +48,11 @@ public static class AppShellNavigation
       return NavigationDestination.Oracoes;
     }
 
+    if (path.StartsWith("assistente", StringComparison.Ordinal))
+    {
+      return NavigationDestination.Assistente;
+    }
+
     if (path.StartsWith("conta", StringComparison.Ordinal))
     {
       return NavigationDestination.Conta;

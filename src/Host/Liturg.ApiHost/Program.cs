@@ -7,10 +7,21 @@ using Liturg.Modules.Liturgy.Infrastructure;
 using Liturg.Modules.Account.Api;
 using Liturg.Modules.Account.Infrastructure;
 using Liturg.Modules.Account.Infrastructure.Identity;
+using Liturg.Modules.Account.Infrastructure.Security;
+using Liturg.Modules.Assistant.Api;
+using Liturg.Modules.Assistant.Infrastructure;
+using Liturg.Modules.Assistant.Infrastructure.Ai;
+using Liturg.Modules.Backoffice.Api;
+using Liturg.Modules.Backoffice.Application;
+using Liturg.Modules.Backoffice.Infrastructure;
+using Liturg.Modules.Backoffice.Infrastructure.Security;
 using Liturg.Modules.Prayers.Api;
 using Liturg.Modules.Prayers.Infrastructure;
 using Liturg.Modules.Rosary.Api;
 using Liturg.Modules.Rosary.Infrastructure;
+using Liturg.Modules.Subscriptions.Api;
+using Liturg.Modules.Subscriptions.Infrastructure;
+using Liturg.Modules.Subscriptions.Infrastructure.Providers;
 using Microsoft.AspNetCore.RateLimiting;
 using Scalar.AspNetCore;
 
@@ -19,11 +30,25 @@ var builder = WebApplication.CreateBuilder(args);
 if (!builder.Environment.IsEnvironment("IntegrationTesting"))
 {
   builder.Configuration.AddAccountDotEnv(builder.Environment.ContentRootPath);
+  builder.Configuration.AddSubscriptionsDotEnv(builder.Environment.ContentRootPath);
+  builder.Configuration.AddAssistantDotEnv(builder.Environment.ContentRootPath);
+  builder.Configuration.AddBackofficeDotEnv(builder.Environment.ContentRootPath);
 }
 
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi("v1", options =>
+{
+  options.AddDocumentTransformer((document, _, _) =>
+  {
+    document.Info.Title = "LITURG API";
+    document.Info.Version = "v1";
+    document.Info.Description =
+      "API do monólito modular LITURG para Liturgia Diária, Santo Terço, Orações Tradicionais, Conta, Assinaturas e Assistente Bíblico e Catequético.";
+    return Task.CompletedTask;
+  });
+});
 
 var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+var backofficeCorsOrigins = builder.Configuration.GetSection("Cors:BackofficeAllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options =>
 {
   options.AddPolicy(
@@ -37,16 +62,30 @@ builder.Services.AddCors(options =>
 
       policy.AllowAnyHeader().AllowAnyMethod();
     });
+
+  options.AddPolicy(
+    BackofficeAuthConstants.CorsPolicyName,
+    policy =>
+    {
+      if (backofficeCorsOrigins.Length > 0)
+      {
+        policy.WithOrigins(backofficeCorsOrigins);
+      }
+
+      policy.AllowAnyHeader().AllowAnyMethod();
+    });
 });
 
 var permitLimit = builder.Configuration.GetValue("RateLimiting:PermitLimit", 60);
+var assistantPermitLimit = builder.Configuration.GetValue("RateLimiting:AssistantPermitLimit", 15);
+var backofficePermitLimit = builder.Configuration.GetValue("RateLimiting:BackofficePermitLimit", 120);
+var backofficeAuthPermitLimit = builder.Configuration.GetValue("RateLimiting:BackofficeAuthPermitLimit", 10);
 builder.Services.AddRateLimiter(options =>
 {
   options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
   options.OnRejected = async (context, cancellationToken) =>
   {
     context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-    context.HttpContext.Response.ContentType = "application/problem+json";
     await context.HttpContext.Response.WriteAsJsonAsync(
       new
       {
@@ -56,7 +95,9 @@ builder.Services.AddRateLimiter(options =>
         code = "rate_limit.exceeded",
         errorType = nameof(Liturg.SharedKernel.ErrorType.RateLimit)
       },
-      cancellationToken);
+      options: null,
+      contentType: "application/problem+json",
+      cancellationToken: cancellationToken);
   };
 
   options.AddPolicy(
@@ -112,6 +153,80 @@ builder.Services.AddRateLimiter(options =>
           AutoReplenishment = true
         });
     });
+
+  options.AddPolicy(
+    "assistente",
+    httpContext =>
+    {
+      var userId = httpContext.User.FindFirst("sub")?.Value
+        ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+        ?? httpContext.Connection.RemoteIpAddress?.ToString()
+        ?? "desconhecido";
+      return RateLimitPartition.GetFixedWindowLimiter(
+        userId,
+        _ => new FixedWindowRateLimiterOptions
+        {
+          PermitLimit = assistantPermitLimit,
+          Window = TimeSpan.FromMinutes(1),
+          QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+          QueueLimit = 0,
+          AutoReplenishment = true
+        });
+    });
+
+  options.AddPolicy(
+    "webhook",
+    httpContext =>
+    {
+      var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "desconhecido";
+      return RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey,
+        _ => new FixedWindowRateLimiterOptions
+        {
+          PermitLimit = 60,
+          Window = TimeSpan.FromMinutes(1),
+          QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+          QueueLimit = 0,
+          AutoReplenishment = true
+        });
+    });
+
+  options.AddPolicy(
+    BackofficeAuthConstants.RateLimitPolicyName,
+    httpContext =>
+    {
+      var operatorId = httpContext.User.FindFirst("sub")?.Value
+        ?? httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+        ?? httpContext.Connection.RemoteIpAddress?.ToString()
+        ?? "desconhecido";
+      return RateLimitPartition.GetFixedWindowLimiter(
+        $"bo:{operatorId}",
+        _ => new FixedWindowRateLimiterOptions
+        {
+          PermitLimit = backofficePermitLimit,
+          Window = TimeSpan.FromMinutes(1),
+          QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+          QueueLimit = 0,
+          AutoReplenishment = true
+        });
+    });
+
+  options.AddPolicy(
+    BackofficeAuthConstants.AuthRateLimitPolicyName,
+    httpContext =>
+    {
+      var partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "desconhecido";
+      return RateLimitPartition.GetFixedWindowLimiter(
+        $"bo-auth:{partitionKey}",
+        _ => new FixedWindowRateLimiterOptions
+        {
+          PermitLimit = backofficeAuthPermitLimit,
+          Window = TimeSpan.FromMinutes(1),
+          QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+          QueueLimit = 0,
+          AutoReplenishment = true
+        });
+    });
 });
 
 builder.Services.AddResponseCompression(options =>
@@ -134,14 +249,19 @@ builder.Services.AddLiturgyInfrastructure(builder.Configuration);
 builder.Services.AddRosaryInfrastructure(builder.Configuration);
 builder.Services.AddPrayersInfrastructure(builder.Configuration);
 builder.Services.AddAccountInfrastructure(builder.Configuration);
+builder.Services.AddSubscriptionsInfrastructure(builder.Configuration);
+builder.Services.AddAssistantInfrastructure(builder.Configuration);
+builder.Services.AddBackofficeInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
 await app.ApplyModuleMigrationsAsync();
+await app.SeedBackofficeBootstrapAdminAsync();
 
 app.UseResponseCompression();
 app.UseCors("LiturgWeb");
 app.UseAuthentication();
+app.UseAccountStatusEnforcement();
 app.UseAuthorization();
 app.UseRateLimiter();
 
@@ -156,6 +276,9 @@ app.MapLiturgyEndpoints();
 app.MapRosaryEndpoints();
 app.MapPrayersEndpoints();
 app.MapAccountEndpoints();
+app.MapSubscriptionsEndpoints();
+app.MapAssistantEndpoints();
+app.MapBackofficeEndpoints();
 
 app.MapOpenApi();
 app.MapScalarApiReference(options => options.WithTitle("LITURG API"));

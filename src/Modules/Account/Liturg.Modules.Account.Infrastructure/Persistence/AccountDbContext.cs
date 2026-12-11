@@ -57,9 +57,15 @@ public sealed class AccountDbContext(DbContextOptions<AccountDbContext> options)
       entity.ToTable("Users");
       entity.HasKey(e => e.Id);
       entity.HasIndex(e => e.Email).IsUnique();
+      entity.HasIndex(e => e.Status).HasDatabaseName("IX_Users_Status");
+      entity.HasIndex(e => e.CreatedAtUtc).HasDatabaseName("IX_Users_CreatedAtUtc");
       entity.Property(e => e.Email).HasMaxLength(320);
       entity.Property(e => e.DisplayName).HasMaxLength(200);
       entity.Property(e => e.PasswordHash).HasMaxLength(500);
+      entity.Property(e => e.CreatedAtUtc).HasDefaultValueSql("SYSDATETIMEOFFSET()");
+      entity.Property(e => e.Status).HasMaxLength(24).IsRequired().HasDefaultValue("Active");
+      entity.Property(e => e.SuspensionReason).HasMaxLength(500);
+      entity.Property(e => e.Role).HasMaxLength(24).IsRequired().HasDefaultValue("User");
     });
 
     modelBuilder.Entity<ExternalLoginEntity>(entity =>
@@ -75,6 +81,7 @@ public sealed class AccountDbContext(DbContextOptions<AccountDbContext> options)
       entity.ToTable("RefreshTokens");
       entity.HasKey(e => e.Id);
       entity.HasIndex(e => e.TokenHash).IsUnique();
+      entity.HasIndex(e => e.UserId).HasDatabaseName("IX_RefreshTokens_UserId");
       entity.Property(e => e.TokenHash).HasMaxLength(128);
     });
 

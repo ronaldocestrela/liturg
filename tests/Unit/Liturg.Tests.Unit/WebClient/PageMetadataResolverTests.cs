@@ -226,4 +226,17 @@ public sealed class PageMetadataResolverTests
 
     Assert.Equal("https://dev.liturg.local/og-cover.jpg", url);
   }
+
+  /// <summary>
+  /// Rota do Assistente retorna metadados internos (noindex, nofollow).
+  /// </summary>
+  [Fact]
+  public void Resolve_assistant_returns_internal_metadata()
+  {
+    var meta = PageMetadataResolver.Resolve("/assistente");
+
+    Assert.Equal("LITURG — Assistente Bíblico e Catequético", meta.Title);
+    Assert.Equal("/assistente", meta.CanonicalPath);
+    Assert.Equal("noindex, nofollow", meta.Robots);
+  }
 }

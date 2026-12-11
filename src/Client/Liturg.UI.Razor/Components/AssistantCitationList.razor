@@ -1,0 +1,56 @@
+@namespace Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+
+@if (Citations.Count > 0)
+{
+    <div class="assistant-citations" data-assistant-citations="true" aria-label="Fontes citadas">
+        <p class="assistant-citations-label">Fontes verificadas</p>
+        <div class="assistant-citation-pills">
+            @foreach (var citation in Citations)
+            {
+                var isExpanded = _expandedIds.Contains(citation.ChunkId);
+                <button type="button"
+                        class="assistant-citation-pill @(isExpanded ? "assistant-citation-pill-open" : "")"
+                        data-citation-ref="@citation.CanonicalReference"
+                        aria-expanded="@(isExpanded ? "true" : "false")"
+                        @onclick="() => Toggle(citation.ChunkId)">
+                    <LiturgIcon Name="LiturgIconKind.MenuBook" Size="14" />
+                    <span>@citation.CanonicalReference</span>
+                    <LiturgIcon Name="LiturgIconKind.ExpandMore" Size="16" />
+                </button>
+            }
+        </div>
+
+        @foreach (var citation in Citations)
+        {
+            if (_expandedIds.Contains(citation.ChunkId))
+            {
+                <article class="assistant-citation-card" data-citation-card="@citation.CanonicalReference">
+                    <header class="assistant-citation-card-head">
+                        <span class="assistant-citation-source">@citation.SourceDisplayLabel</span>
+                        <h4 class="assistant-citation-ref">@citation.CanonicalReference</h4>
+                    </header>
+                    <p class="assistant-citation-excerpt">@citation.Excerpt</p>
+                </article>
+            }
+        }
+    </div>
+}
+
+@code {
+  private readonly HashSet<Guid> _expandedIds = [];
+
+  /// <summary>
+  /// Lista de citações verificadas vinculadas à resposta.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public IReadOnlyList<AssistantCitationModel> Citations { get; set; } = [];
+
+  private void Toggle(Guid chunkId)
+  {
+    if (!_expandedIds.Remove(chunkId))
+    {
+      _expandedIds.Add(chunkId);
+    }
+  }
+}

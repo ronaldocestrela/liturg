@@ -11,6 +11,16 @@ public enum ErrorType
   Validation,
 
   /// <summary>
+  /// Credencial ausente ou assinatura criptográfica inválida.
+  /// </summary>
+  Unauthorized,
+
+  /// <summary>
+  /// Usuário autenticado sem permissão ou assinatura ativa para o recurso.
+  /// </summary>
+  Forbidden,
+
+  /// <summary>
   /// Recurso solicitado não existe.
   /// </summary>
   NotFound,

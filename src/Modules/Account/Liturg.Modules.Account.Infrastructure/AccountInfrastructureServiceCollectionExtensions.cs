@@ -6,6 +6,7 @@ using Liturg.Modules.Account.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Liturg.Modules.Account.Infrastructure;
 
@@ -31,6 +32,7 @@ public static class AccountInfrastructureServiceCollectionExtensions
         connectionString,
         sql => sql.MigrationsAssembly(typeof(AccountDbContext).Assembly.GetName().Name)));
 
+    services.TryAddSingleton(TimeProvider.System);
     services.AddScoped<IAccountRepository, SqlAccountRepository>();
     services.AddSingleton<IPasswordHasher, AccountPasswordHasher>();
     services.AddSingleton<ITokenIssuer, JwtTokenIssuer>();
@@ -55,6 +57,8 @@ public static class AccountInfrastructureServiceCollectionExtensions
     services.AddScoped<AppendCompletions>();
     services.AddScoped<GetDevotionalActivities>();
     services.AddScoped<AppendDevotionalActivities>();
+    services.AddScoped<IBackofficeIdentityService, BackofficeIdentityService>();
+    services.AddScoped<IAccountAdminService, AccountAdminService>();
 
     return services;
   }

@@ -58,13 +58,17 @@ public static class MauiProgram
       .AddInMemoryCollection(new Dictionary<string, string?> { ["Api:BaseUrl"] = apiBaseUrl })
       .Build();
     builder.Services.AddSingleton(configuration);
+    builder.Services.AddSingleton<AccountSessionRefresher>();
 
-    builder.Services.AddSingleton(_ =>
+    builder.Services.AddSingleton(sp =>
     {
-      var handler = new HttpClientHandler();
+      var innerHandler = new HttpClientHandler();
 #if DEBUG
-      handler.ServerCertificateCustomValidationCallback = static (_, _, _, _) => true;
+      innerHandler.ServerCertificateCustomValidationCallback = static (_, _, _, _) => true;
 #endif
+      var session = sp.GetRequiredService<IAccountSessionStore>();
+      var refresher = sp.GetRequiredService<AccountSessionRefresher>();
+      var handler = new AuthenticatedHttpMessageHandler(session, refresher, innerHandler);
       var client = new HttpClient(handler)
       {
         BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/"),
@@ -79,6 +83,29 @@ public static class MauiProgram
     builder.Services.AddSingleton<AccountApiClient>();
     builder.Services.AddSingleton<AccountSyncService>();
     builder.Services.AddSingleton<AccountSessionService>();
+    builder.Services.AddSingleton(sp =>
+    {
+      var innerHandler = new HttpClientHandler();
+#if DEBUG
+      innerHandler.ServerCertificateCustomValidationCallback = static (_, _, _, _) => true;
+#endif
+      var session = sp.GetRequiredService<IAccountSessionStore>();
+      var refresher = sp.GetRequiredService<AccountSessionRefresher>();
+      var handler = new AuthenticatedHttpMessageHandler(session, refresher, innerHandler);
+      return new AssistantStreamHttpClient(new HttpClient(handler)
+      {
+        BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/"),
+        Timeout = Timeout.InfiniteTimeSpan
+      });
+    });
+    builder.Services.AddSingleton<IAssistantStreamRequestConfigurator, NullAssistantStreamRequestConfigurator>();
+    builder.Services.AddSingleton<INativeStoreBillingBridge, NullNativeStoreBillingBridge>();
+    builder.Services.AddSingleton<ISubscriptionPurchaseClient, MauiSubscriptionPurchaseClient>();
+    builder.Services.AddSingleton<IAdSuppressionService, NullAdSuppressionService>();
+    builder.Services.AddSingleton<SubscriptionsApiClient>();
+    builder.Services.AddSingleton<SubscriptionStateService>();
+    builder.Services.AddSingleton<AssistantApiClient>();
+    builder.Services.AddSingleton<AssistantChatService>();
 
 #if DEBUG
     builder.Services.AddBlazorWebViewDeveloperTools();

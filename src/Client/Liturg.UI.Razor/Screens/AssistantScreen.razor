@@ -1,0 +1,372 @@
+@namespace Liturg.UI.Razor.Screens
+@using Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+
+<section class="screen screen-assistant" data-assistant-access="@Model.AccessState.ToString().ToLowerInvariant()">
+    <div class="liturg-read-width assistant-container">
+        <header class="assistant-header">
+            <div class="assistant-header-titles">
+                <p class="assistant-kicker">BÍBLIA CATÓLICA • CATECISMO</p>
+                <h1 class="display-small assistant-page-title">Assistente</h1>
+            </div>
+            <div class="assistant-header-actions">
+                @if (Model.IsPremiumUser)
+                {
+                    <button type="button"
+                            class="icon-btn-surface"
+                            aria-label="Histórico de conversas"
+                            data-assistant-history-btn="true"
+                            @onclick="OpenDrawer">
+                        <LiturgIcon Name="LiturgIconKind.History" Size="22" />
+                    </button>
+                    <button type="button"
+                            class="icon-btn-surface"
+                            aria-label="Nova conversa"
+                            data-assistant-header-new="true"
+                            disabled="@Model.IsStreaming"
+                            @onclick="HandleNewSessionAsync">
+                        <LiturgIcon Name="LiturgIconKind.Add" Size="22" />
+                    </button>
+                }
+                <ThemeToggleButton Variant="surface" />
+                @if (OnOpenSettings.HasDelegate)
+                {
+                    <button type="button" class="icon-btn-surface" aria-label="Ajustes" @onclick="OnOpenSettings">
+                        <LiturgIcon Name="LiturgIconKind.Tune" Size="22" />
+                    </button>
+                }
+            </div>
+        </header>
+
+        @if (Model.IsOffline || Model.AccessState == AssistantAccessState.Offline)
+        {
+            <div class="assistant-offline-banner" data-assistant-offline="true" role="status">
+                <div class="assistant-offline-pill">
+                    <LiturgIcon Name="LiturgIconKind.CloudOff" Size="16" />
+                    <span>Modo offline</span>
+                </div>
+                <p class="assistant-offline-text">
+                    O Assistente Bíblico e Catequético precisa de conexão à internet para consultar a Escritura e o Catecismo.
+                    A Liturgia Diária, os Terços e as Orações continuam disponíveis normalmente offline.
+                </p>
+                @if (OnRetryConnection.HasDelegate)
+                {
+                    <button type="button"
+                            class="assistant-btn assistant-btn-secondary"
+                            data-assistant-retry="true"
+                            @onclick="OnRetryConnection">
+                        <LiturgIcon Name="LiturgIconKind.Refresh" Size="18" />
+                        <span>Tentar novamente</span>
+                    </button>
+                }
+            </div>
+        }
+        else if (Model.AccessState == AssistantAccessState.Loading)
+        {
+            <div class="assistant-loading-card" data-assistant-loading="true" role="status">
+                <p>Verificando acesso da sua conta...</p>
+            </div>
+        }
+        else if (Model.AccessState == AssistantAccessState.Error)
+        {
+            <div class="assistant-offline-banner" data-assistant-error="true" role="alert">
+                <p class="assistant-offline-text">
+                    @(string.IsNullOrWhiteSpace(Model.ErrorMessage)
+                        ? "Não foi possível verificar o acesso da sua conta no momento."
+                        : Model.ErrorMessage)
+                </p>
+                @if (OnRetryConnection.HasDelegate)
+                {
+                    <button type="button"
+                            class="assistant-btn assistant-btn-secondary"
+                            data-assistant-retry="true"
+                            @onclick="OnRetryConnection">
+                        <LiturgIcon Name="LiturgIconKind.Refresh" Size="18" />
+                        <span>Tentar novamente</span>
+                    </button>
+                }
+            </div>
+        }
+        else if (Model.AccessState is AssistantAccessState.Unauthenticated or AssistantAccessState.Paywall)
+        {
+            <AssistantPaywall IsUnauthenticated="@(Model.AccessState == AssistantAccessState.Unauthenticated)"
+                              CanStartSubscription="@Model.CanStartSubscription"
+                              IsProcessing="@Model.IsProcessingSubscription"
+                              IsVerifyingCheckout="@Model.IsVerifyingCheckout"
+                              CanRetryVerification="@Model.CanRetryCheckoutVerification"
+                              Plans="@Model.AvailablePlans"
+                              SelectedPlanCode="@Model.SelectedPlanCode"
+                              ErrorMessage="@Model.ErrorMessage"
+                              NoticeMessage="@Model.NoticeMessage"
+                              OnPlanSelected="OnPlanSelected"
+                              OnStartSubscription="OnStartSubscription"
+                              OnRetryVerification="OnRetryCheckoutVerification"
+                              OnRestoreSubscription="OnRestoreSubscription" />
+        }
+        else
+        {
+            <div class="assistant-chat-shell" data-assistant-chat="true">
+                <div class="assistant-session-bar">
+                    <span class="assistant-session-current">@Model.ActiveSessionTitle</span>
+                    @if (!string.IsNullOrWhiteSpace(Model.SubscriptionPlanLabel))
+                    {
+                        <span class="assistant-plan-tag">@Model.SubscriptionPlanLabel</span>
+                    }
+                </div>
+
+                @if (Model.IsGracePeriod)
+                {
+                    <div class="assistant-grace-banner" data-assistant-grace-banner="true" role="alert">
+                        <div class="assistant-grace-text">
+                            <strong>Atenção com o pagamento da sua assinatura.</strong>
+                            <span>
+                                Não conseguimos renovar a última cobrança. Seu acesso continua temporariamente ativo — atualize a forma de pagamento para evitar interrupções.
+                            </span>
+                        </div>
+                        @if (Model.CanManageSubscription && OnManageSubscription.HasDelegate)
+                        {
+                            <button type="button"
+                                    class="assistant-btn assistant-btn-primary"
+                                    data-assistant-manage-billing="true"
+                                    disabled="@Model.IsProcessingSubscription"
+                                    @onclick="OnManageSubscription">
+                                <span>@(Model.IsProcessingSubscription ? "Abrindo portal..." : "Atualizar forma de pagamento")</span>
+                            </button>
+                        }
+                        else
+                        {
+                            <a class="assistant-btn assistant-btn-secondary" href="/conta?aba=assinatura" data-assistant-manage-billing-link="true">
+                                <span>Ver assinatura na conta</span>
+                            </a>
+                        }
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+                {
+                    <div class="assistant-alert assistant-alert-error" role="alert">@Model.ErrorMessage</div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(Model.NoticeMessage))
+                {
+                    <div class="assistant-alert assistant-alert-notice" role="status">@Model.NoticeMessage</div>
+                }
+
+                <div class="assistant-messages" aria-live="polite">
+                    @if (Model.IsLoadingSession)
+                    {
+                        <p class="assistant-loading-inline">Carregando conversa...</p>
+                    }
+                    else if (Model.Messages.Count == 0)
+                    {
+                        <div class="assistant-welcome">
+                            <h2 class="headline-small assistant-welcome-title">Em que posso ajudar no seu estudo da fé?</h2>
+                            <p class="assistant-welcome-sub">
+                                Faça perguntas sobre passagens bíblicas, sacramentos, moral ou oração. Todas as respostas indicam as fontes na Bíblia Católica e no Catecismo.
+                            </p>
+                            <div class="assistant-prompt-chips">
+                                @foreach (var prompt in SuggestedPrompts)
+                                {
+                                    <button type="button"
+                                            class="assistant-prompt-chip"
+                                            disabled="@Model.IsStreaming"
+                                            @onclick="() => SendSuggestedPromptAsync(prompt)">
+                                        @prompt
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (var message in Model.Messages)
+                        {
+                            <AssistantMessageBubble Message="message" />
+                        }
+                    }
+                </div>
+
+                <form class="assistant-composer" @onsubmit="HandleSubmitAsync" @onsubmit:preventDefault="true">
+                    <label class="sr-only" for="assistant-input">Sua pergunta ao Assistente</label>
+                    <textarea id="assistant-input"
+                              class="assistant-input"
+                              data-assistant-input="true"
+                              rows="2"
+                              maxlength="2000"
+                              placeholder="Pergunte sobre a Bíblia Católica ou o Catecismo..."
+                              disabled="@(Model.IsStreaming || Model.IsLoadingSession)"
+                              @bind="_draft"
+                              @bind:event="oninput"></textarea>
+
+                    <div class="assistant-composer-actions">
+                        @if (Model.IsStreaming)
+                        {
+                            <button type="button"
+                                    class="assistant-btn assistant-btn-secondary"
+                                    data-assistant-stop="true"
+                                    @onclick="OnCancelStreaming">
+                                <LiturgIcon Name="LiturgIconKind.StopCircle" Size="18" />
+                                <span>Parar</span>
+                            </button>
+                        }
+                        else
+                        {
+                            <button type="submit"
+                                    class="assistant-btn assistant-btn-primary"
+                                    data-assistant-send="true"
+                                    disabled="@(string.IsNullOrWhiteSpace(_draft) || Model.IsLoadingSession)">
+                                <LiturgIcon Name="LiturgIconKind.Send" Size="18" />
+                                <span>Enviar</span>
+                            </button>
+                        }
+                    </div>
+                </form>
+
+                <p class="assistant-disclaimer" data-assistant-disclaimer="true">
+                    Ferramenta de apoio ao estudo da Bíblia Católica e do Catecismo da Igreja Católica. Não substitui direção espiritual ou acompanhamento pastoral presencial.
+                </p>
+            </div>
+        }
+    </div>
+
+    <AssistantSessionDrawer IsOpen="@_isDrawerOpen"
+                            IsBusy="@(Model.IsStreaming || Model.IsLoadingSession)"
+                            Sessions="Model.Sessions"
+                            OnClose="CloseDrawer"
+                            OnNewSession="HandleNewSessionAsync"
+                            OnSelectSession="HandleSelectSessionAsync"
+                            OnDeleteSession="HandleDeleteSessionAsync" />
+</section>
+
+@code {
+  private static readonly string[] SuggestedPrompts =
+  [
+    "O que o Catecismo ensina sobre a Eucaristia?",
+    "Como a Igreja interpreta Mateus 16,18?",
+    "Qual a importância da oração incessante segundo o CIC?"
+  ];
+
+  private string _draft = string.Empty;
+  private bool _isDrawerOpen;
+
+  /// <summary>
+  /// Modelo imutável de estado da tela do Assistente.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public AssistantScreenModel Model { get; set; } = new();
+
+  /// <summary>
+  /// Evento acionado ao enviar uma pergunta ao Assistente.
+  /// </summary>
+  [Parameter]
+  public EventCallback<string> OnSendMessage { get; set; }
+
+  /// <summary>
+  /// Evento acionado ao interromper a geração em streaming.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnCancelStreaming { get; set; }
+
+  /// <summary>
+  /// Evento acionado ao criar uma nova sessão de conversa.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnNewSession { get; set; }
+
+  /// <summary>
+  /// Evento acionado ao abrir uma conversa do histórico.
+  /// </summary>
+  [Parameter]
+  public EventCallback<Guid> OnSelectSession { get; set; }
+
+  /// <summary>
+  /// Evento acionado ao excluir uma conversa do histórico.
+  /// </summary>
+  [Parameter]
+  public EventCallback<Guid> OnDeleteSession { get; set; }
+
+  /// <summary>
+  /// Evento acionado quando o usuário escolhe um plano no paywall.
+  /// </summary>
+  [Parameter]
+  public EventCallback<string> OnPlanSelected { get; set; }
+
+  /// <summary>
+  /// Evento acionado ao iniciar o fluxo de assinatura no paywall.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnStartSubscription { get; set; }
+
+  /// <summary>
+  /// Evento acionado ao tentar confirmar novamente uma sessão de checkout pendente.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnRetryCheckoutVerification { get; set; }
+
+  /// <summary>
+  /// Evento acionado ao abrir o portal de autogestão (Stripe Customer Portal) no banner de carência.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnManageSubscription { get; set; }
+
+  /// <summary>
+  /// Evento acionado ao verificar ou restaurar assinatura existente.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnRestoreSubscription { get; set; }
+
+  /// <summary>
+  /// Evento acionado ao tentar reconectar a partir do estado offline.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnRetryConnection { get; set; }
+
+  /// <summary>
+  /// Evento acionado ao abrir o painel de ajustes de leitura e tema.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnOpenSettings { get; set; }
+
+  private void OpenDrawer() => _isDrawerOpen = true;
+
+  private void CloseDrawer() => _isDrawerOpen = false;
+
+  private async Task HandleSubmitAsync()
+  {
+    var trimmed = _draft.Trim();
+    if (string.IsNullOrWhiteSpace(trimmed) || Model.IsStreaming)
+    {
+      return;
+    }
+
+    _draft = string.Empty;
+    await OnSendMessage.InvokeAsync(trimmed);
+  }
+
+  private async Task SendSuggestedPromptAsync(string prompt)
+  {
+    if (Model.IsStreaming)
+    {
+      return;
+    }
+
+    await OnSendMessage.InvokeAsync(prompt);
+  }
+
+  private async Task HandleNewSessionAsync()
+  {
+    _isDrawerOpen = false;
+    await OnNewSession.InvokeAsync();
+  }
+
+  private async Task HandleSelectSessionAsync(Guid sessionId)
+  {
+    _isDrawerOpen = false;
+    await OnSelectSession.InvokeAsync(sessionId);
+  }
+
+  private async Task HandleDeleteSessionAsync(Guid sessionId)
+  {
+    await OnDeleteSession.InvokeAsync(sessionId);
+  }
+}

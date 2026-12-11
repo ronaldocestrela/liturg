@@ -1,11 +1,16 @@
+using System.Runtime.CompilerServices;
 using Liturg.Modules.Liturgy.Application;
 using Liturg.Modules.Liturgy.Domain;
+using Liturg.Modules.Subscriptions.Domain;
 using Liturg.SharedKernel;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using AiChatMessage = Microsoft.Extensions.AI.ChatMessage;
+using AiChatRole = Microsoft.Extensions.AI.ChatRole;
 
 namespace Liturg.Tests.Integration.Infrastructure;
 
@@ -30,14 +35,64 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
 
   public TestLiveLiturgyState LiveState { get; } = new();
 
+  /// <summary>
+  /// Segredo de webhook Stripe configurado no ambiente de integração.
+  /// </summary>
+  public const string IntegrationStripeWebhookSecret = "whsec_integration_test_secret";
+
+  /// <summary>
+  /// Estado configurável do verificador de recibos de assinatura nos testes de integração.
+  /// </summary>
+  public TestSubscriptionReceiptState ReceiptState { get; } = new();
+
+  /// <summary>
+  /// Estado configurável do gateway de checkout de assinatura nos testes de integração.
+  /// </summary>
+  public TestPaymentCheckoutState CheckoutState { get; } = new();
+
+  /// <summary>
+  /// Estado configurável do gateway do portal do assinante nos testes de integração.
+  /// </summary>
+  public TestPaymentCustomerPortalState PortalState { get; } = new();
+
+  /// <summary>
+  /// Estado configurável do gateway de reconciliação de assinatura nos testes de integração.
+  /// </summary>
+  public TestSubscriptionReconciliationState ReconciliationState { get; } = new();
+
+  /// <summary>
+  /// Estado configurável do enriquecedor de webhooks de cobrança/disputa nos testes de integração.
+  /// </summary>
+  public TestSubscriptionWebhookEnricherState WebhookEnricherState { get; } = new();
+
+  /// <summary>
+  /// Estado configurável do cliente de chat do Assistente nos testes de integração.
+  /// </summary>
+  public TestAssistantChatState AssistantChatState { get; } = new();
+
+  /// <summary>
+  /// Estado configurável do gerador de embeddings do Assistente nos testes de integração.
+  /// </summary>
+  public TestAssistantEmbeddingState AssistantEmbeddingState { get; } = new();
+
   protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
   {
     builder.UseEnvironment("IntegrationTesting");
     builder.UseSetting("ConnectionStrings:Liturg", _sql.ConnectionString);
     builder.UseSetting("Account:Jwt:SigningKey", "liturg-integration-signing-key-32chars!");
+    builder.UseSetting("Backoffice:Jwt:SigningKey", "liturg-backoffice-integration-key-32c!");
+    builder.UseSetting("Cors:BackofficeAllowedOrigins:0", "https://admin.liturg.test");
     builder.UseSetting("Account:External:Google:Enabled", "true");
     builder.UseSetting("Account:External:Microsoft:Enabled", "true");
     builder.UseSetting("Account:External:Apple:Enabled", "true");
+    builder.UseSetting("Subscriptions:WebPublicUrl", "https://liturg.test");
+    builder.UseSetting("Subscriptions:Stripe:Enabled", "true");
+    builder.UseSetting("Subscriptions:Stripe:WebhookSecret", IntegrationStripeWebhookSecret);
+    builder.UseSetting("Subscriptions:Stripe:PriceMonthly", "price_int_mensal");
+    builder.UseSetting("Subscriptions:Stripe:PriceAnnual", "price_int_anual");
+    builder.UseSetting("Assistant:Ai:Provider", "integration-fake");
+    builder.UseSetting("Assistant:Ai:ChatModel", "fake-chat-model");
+    builder.UseSetting("Assistant:Ai:EmbeddingModel", "fake-embedding-model");
 
     if (_permitLimitOverride is not null)
     {
@@ -57,6 +112,34 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
       services.RemoveAll<ILiveLiturgyGateway>();
       services.AddSingleton(LiveState);
       services.AddSingleton<ILiveLiturgyGateway, TestLiveLiturgyGateway>();
+
+      services.RemoveAll<ISubscriptionReceiptVerifier>();
+      services.AddSingleton(ReceiptState);
+      services.AddSingleton<ISubscriptionReceiptVerifier, TestSubscriptionReceiptVerifier>();
+
+      services.RemoveAll<IPaymentCheckoutGateway>();
+      services.AddSingleton(CheckoutState);
+      services.AddSingleton<IPaymentCheckoutGateway, TestPaymentCheckoutGateway>();
+
+      services.RemoveAll<IPaymentCustomerPortalGateway>();
+      services.AddSingleton(PortalState);
+      services.AddSingleton<IPaymentCustomerPortalGateway, TestPaymentCustomerPortalGateway>();
+
+      services.RemoveAll<ISubscriptionReconciliationGateway>();
+      services.AddSingleton(ReconciliationState);
+      services.AddSingleton<ISubscriptionReconciliationGateway, TestSubscriptionReconciliationGateway>();
+
+      services.RemoveAll<ISubscriptionWebhookEnricher>();
+      services.AddSingleton(WebhookEnricherState);
+      services.AddSingleton<ISubscriptionWebhookEnricher, TestSubscriptionWebhookEnricher>();
+
+      services.RemoveAll<IChatClient>();
+      services.AddSingleton(AssistantChatState);
+      services.AddSingleton<IChatClient, TestAssistantChatClient>();
+
+      services.RemoveAll<IEmbeddingGenerator<string, Embedding<float>>>();
+      services.AddSingleton(AssistantEmbeddingState);
+      services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>, TestAssistantEmbeddingGenerator>();
     });
   }
 
@@ -76,5 +159,242 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
   {
     public Task<Result<LiveLiturgyPayload>> FetchAsync(DateOnly date, CancellationToken cancellationToken) =>
       Task.FromResult(state.Next);
+  }
+
+  /// <summary>
+  /// Estado configurável da verificação de recibos de assinatura nos testes de integração.
+  /// </summary>
+  public sealed class TestSubscriptionReceiptState
+  {
+    /// <summary>
+    /// Próximo resultado devolvido pelo verificador falso de recibos.
+    /// </summary>
+    public Result<VerifiedSubscriptionReceipt> Next { get; set; } =
+      Result.Failure<VerifiedSubscriptionReceipt>(SubscriptionErrors.ProviderUnavailable);
+  }
+
+  private sealed class TestSubscriptionReceiptVerifier(TestSubscriptionReceiptState state) : ISubscriptionReceiptVerifier
+  {
+    public Task<Result<VerifiedSubscriptionReceipt>> VerifyAsync(
+      SubscriptionProvider provider,
+      ReceiptToken receiptToken,
+      string? productId,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(state.Next);
+  }
+
+  /// <summary>
+  /// Estado configurável do gateway de checkout de assinatura nos testes de integração.
+  /// </summary>
+  public sealed class TestPaymentCheckoutState
+  {
+    /// <summary>
+    /// Última requisição recebida pelo gateway falso.
+    /// </summary>
+    public CreateSubscriptionCheckoutRequest? LastRequest { get; set; }
+
+    /// <summary>
+    /// Próximo resultado devolvido pelo gateway falso de checkout.
+    /// </summary>
+    public Func<CreateSubscriptionCheckoutRequest, Result<PaymentCheckoutSessionResult>> Responder { get; set; } =
+      request =>
+      {
+        var customerId = request.ExistingExternalCustomerId
+          ?? ExternalCustomerId.Create($"cus_int_{request.UserId:N}").Value;
+        var sessionId = $"cs_int_{Guid.NewGuid():N}";
+        return Result.Success(new PaymentCheckoutSessionResult(
+          SubscriptionProvider.Stripe,
+          sessionId,
+          CheckoutSessionUrl.Create($"https://checkout.stripe.com/c/pay/{sessionId}").Value,
+          customerId));
+      };
+  }
+
+  private sealed class TestPaymentCheckoutGateway(TestPaymentCheckoutState state) : IPaymentCheckoutGateway
+  {
+    public Task<Result<PaymentCheckoutSessionResult>> CreateSubscriptionCheckoutAsync(
+      CreateSubscriptionCheckoutRequest request,
+      CancellationToken cancellationToken = default)
+    {
+      state.LastRequest = request;
+      return Task.FromResult(state.Responder(request));
+    }
+  }
+
+  /// <summary>
+  /// Estado configurável do gateway do portal do assinante nos testes de integração.
+  /// </summary>
+  public sealed class TestPaymentCustomerPortalState
+  {
+    /// <summary>
+    /// Última requisição recebida pelo gateway falso de portal.
+    /// </summary>
+    public CreateCustomerPortalSessionRequest? LastRequest { get; set; }
+
+    /// <summary>
+    /// Próximo resultado devolvido pelo gateway falso de portal.
+    /// </summary>
+    public Func<CreateCustomerPortalSessionRequest, Result<PaymentCustomerPortalSessionResult>> Responder { get; set; } =
+      request => Result.Success(new PaymentCustomerPortalSessionResult(
+        SubscriptionProvider.Stripe,
+        BillingPortalUrl.Create($"https://billing.stripe.com/p/session/{request.ExternalCustomerId.Value}").Value));
+  }
+
+  private sealed class TestPaymentCustomerPortalGateway(TestPaymentCustomerPortalState state)
+    : IPaymentCustomerPortalGateway
+  {
+    public Task<Result<PaymentCustomerPortalSessionResult>> CreatePortalSessionAsync(
+      CreateCustomerPortalSessionRequest request,
+      CancellationToken cancellationToken = default)
+    {
+      state.LastRequest = request;
+      return Task.FromResult(state.Responder(request));
+    }
+  }
+
+  /// <summary>
+  /// Estado configurável do gateway de reconciliação de assinaturas nos testes de integração.
+  /// </summary>
+  public sealed class TestSubscriptionReconciliationState
+  {
+    /// <summary>
+    /// Próximo resultado retornado ao consultar uma assinatura externa.
+    /// </summary>
+    public Result<ReconciledSubscriptionSnapshot> Next { get; set; } =
+      Result.Failure<ReconciledSubscriptionSnapshot>(SubscriptionErrors.ProviderUnavailable);
+  }
+
+  private sealed class TestSubscriptionReconciliationGateway(TestSubscriptionReconciliationState state)
+    : ISubscriptionReconciliationGateway
+  {
+    public Task<Result<ReconciledSubscriptionSnapshot>> FetchSubscriptionAsync(
+      SubscriptionProvider provider,
+      ExternalSubscriptionId externalSubscriptionId,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(state.Next);
+  }
+
+  /// <summary>
+  /// Estado configurável do enriquecedor de webhooks de cobrança/disputa nos testes de integração.
+  /// </summary>
+  public sealed class TestSubscriptionWebhookEnricherState
+  {
+    /// <summary>
+    /// Próximo resultado retornado ao resolver contexto de cobrança ou disputa.
+    /// </summary>
+    public Result<ResolvedWebhookChargeContext> Next { get; set; } =
+      Result.Success(new ResolvedWebhookChargeContext(null, null));
+  }
+
+  private sealed class TestSubscriptionWebhookEnricher(TestSubscriptionWebhookEnricherState state)
+    : ISubscriptionWebhookEnricher
+  {
+    public Task<Result<ResolvedWebhookChargeContext>> ResolveChargeContextAsync(
+      SubscriptionProvider provider,
+      string? externalInvoiceId,
+      string? externalChargeId,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(state.Next);
+  }
+
+  /// <summary>
+  /// Estado configurável do cliente de chat falso nos testes de integração do Assistente.
+  /// </summary>
+  public sealed class TestAssistantChatState
+  {
+    /// <summary>
+    /// Fragmentos emitidos em streaming na próxima chamada ao Assistente.
+    /// </summary>
+    public IReadOnlyList<string> StreamChunks { get; set; } =
+      ["A Eucaristia é ", "fonte e cume de toda a vida cristã (cf. CIC, n. 1324)."];
+
+    /// <summary>
+    /// Total de tokens reportados ao final do stream.
+    /// </summary>
+    public long TotalTokens { get; set; } = 140;
+
+    /// <summary>
+    /// Atraso opcional entre fragmentos para testar cancelamento cooperativo.
+    /// </summary>
+    public TimeSpan DelayPerChunk { get; set; } = TimeSpan.Zero;
+  }
+
+  /// <summary>
+  /// Estado configurável do gerador de embeddings falso nos testes de integração do Assistente.
+  /// </summary>
+  public sealed class TestAssistantEmbeddingState
+  {
+    /// <summary>
+    /// Dimensão do vetor gerado (padrão 1536 conforme ADR-0033).
+    /// </summary>
+    public int Dimensions { get; set; } = 1536;
+
+    /// <summary>
+    /// Índice ativo do vetor unitário gerado.
+    /// </summary>
+    public int HotIndex { get; set; } = 0;
+  }
+
+  private sealed class TestAssistantChatClient(TestAssistantChatState state) : IChatClient
+  {
+    public Task<ChatResponse> GetResponseAsync(
+      IEnumerable<AiChatMessage> messages,
+      ChatOptions? options = null,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(new ChatResponse(new AiChatMessage(AiChatRole.Assistant, messages.LastOrDefault()?.Text ?? "consulta")));
+
+    public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+      IEnumerable<AiChatMessage> messages,
+      ChatOptions? options = null,
+      [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+      foreach (var chunk in state.StreamChunks)
+      {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (state.DelayPerChunk > TimeSpan.Zero)
+        {
+          await Task.Delay(state.DelayPerChunk, cancellationToken);
+        }
+
+        yield return new ChatResponseUpdate(AiChatRole.Assistant, chunk);
+      }
+
+      yield return new ChatResponseUpdate
+      {
+        Contents = [new UsageContent(new UsageDetails { TotalTokenCount = state.TotalTokens })]
+      };
+    }
+
+    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+    public void Dispose()
+    {
+    }
+  }
+
+  private sealed class TestAssistantEmbeddingGenerator(TestAssistantEmbeddingState state) : IEmbeddingGenerator<string, Embedding<float>>
+  {
+    public Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
+      IEnumerable<string> values,
+      EmbeddingGenerationOptions? options = null,
+      CancellationToken cancellationToken = default)
+    {
+      var dims = options?.Dimensions ?? state.Dimensions;
+      var items = values.Select(_ =>
+      {
+        var vector = new float[dims];
+        var idx = Math.Clamp(state.HotIndex, 0, dims - 1);
+        vector[idx] = 1.0f;
+        return new Embedding<float>(vector);
+      }).ToList();
+
+      return Task.FromResult(new GeneratedEmbeddings<Embedding<float>>(items));
+    }
+
+    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+    public void Dispose()
+    {
+    }
   }
 }

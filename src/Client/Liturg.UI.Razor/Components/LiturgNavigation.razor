@@ -26,6 +26,14 @@
         </span>
         <span class="liturg-nav-label">Orações</span>
     </a>
+    <a class="liturg-nav-item @(Selected == NavigationDestination.Assistente ? "liturg-nav-item-selected" : "")"
+       data-destination="assistente"
+       href="/assistente">
+        <span class="liturg-nav-icon-wrap">
+            <LiturgIcon Name="@(Selected == NavigationDestination.Assistente ? LiturgIconKind.Forum : LiturgIconKind.ForumOutlined)" Size="22" />
+        </span>
+        <span class="liturg-nav-label">Assistente</span>
+    </a>
     <a class="liturg-nav-item @(Selected == NavigationDestination.Conta ? "liturg-nav-item-selected" : "")"
        data-destination="conta"
        href="/conta">

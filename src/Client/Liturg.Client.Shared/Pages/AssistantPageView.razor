@@ -1,0 +1,569 @@
+@using System.Globalization
+@using Liturg.Client.Shared.Abstractions
+@using Liturg.Client.Shared.Services
+@using Liturg.UI.Razor.Models
+@using Liturg.UI.Razor.Screens
+@inject AccountSessionService AccountSession
+@inject SubscriptionStateService SubscriptionState
+@inject AssistantChatService ChatService
+@inject SettingsPanelService SettingsPanel
+@inject NavigationManager Navigation
+@implements IDisposable
+
+<AssistantScreen Model="BuildModel()"
+                 OnSendMessage="HandleSendMessageAsync"
+                 OnCancelStreaming="HandleCancelStreaming"
+                 OnNewSession="HandleNewSessionAsync"
+                 OnSelectSession="HandleSelectSessionAsync"
+                 OnDeleteSession="HandleDeleteSessionAsync"
+                 OnPlanSelected="HandlePlanSelected"
+                 OnStartSubscription="HandleStartSubscriptionAsync"
+                 OnRetryCheckoutVerification="HandleRetryCheckoutVerificationAsync"
+                 OnManageSubscription="HandleManageSubscriptionAsync"
+                 OnRestoreSubscription="HandleRestoreSubscriptionAsync"
+                 OnRetryConnection="HandleRetryConnectionAsync"
+                 OnOpenSettings="SettingsPanel.Open" />
+
+@code {
+  private readonly CancellationTokenSource _lifetimeCts = new();
+  private bool _isInitializing;
+  private bool _isProcessingSubscription;
+  private bool _isVerifyingCheckout;
+  private string? _pendingCheckoutSessionId;
+  private string? _selectedPlanCode;
+  private string? _errorMessage;
+  private string? _noticeMessage;
+
+  /// <inheritdoc />
+  protected override async Task OnInitializedAsync()
+  {
+    AccountSession.Changed += OnAccountSessionChanged;
+    SubscriptionState.Changed += OnStateChanged;
+    ChatService.Changed += OnStateChanged;
+
+    await InitializeAssistantStateAsync();
+  }
+
+  private async Task InitializeAssistantStateAsync()
+  {
+    if (_isInitializing || _lifetimeCts.IsCancellationRequested)
+    {
+      return;
+    }
+
+    _isInitializing = true;
+    try
+    {
+      _errorMessage = null;
+      _noticeMessage = null;
+
+      await AccountSession.InitializeAsync();
+      if (_lifetimeCts.IsCancellationRequested)
+      {
+        return;
+      }
+
+      if (SubscriptionState.UsesServerPlanCatalog && !SubscriptionState.IsPlansLoaded)
+      {
+        await SubscriptionState.LoadPlansAsync(_lifetimeCts.Token);
+        EnsureDefaultPlanSelected();
+      }
+
+      if (!AccountSession.IsAuthenticated)
+      {
+        ChatService.Reset();
+        return;
+      }
+
+      // Caso o usuário tenha retornado do checkout Web (Stripe) com session_id na URL,
+      // valida o recibo sincronamente no backend (ADR-0034 / ADR-0050) para liberar o acesso na hora.
+      var checkoutSessionId = TryExtractQueryParam(Navigation.Uri, "session_id");
+      var checkoutStatus = TryExtractQueryParam(Navigation.Uri, "checkout");
+      if (!string.IsNullOrWhiteSpace(checkoutSessionId))
+      {
+        _isVerifyingCheckout = true;
+        _isProcessingSubscription = true;
+        _pendingCheckoutSessionId = checkoutSessionId;
+        StateHasChanged();
+
+        var verifyResult = await SubscriptionState.VerifyReceiptAndRefreshAsync(
+          "stripe",
+          checkoutSessionId,
+          productId: null,
+          _lifetimeCts.Token);
+
+        _isVerifyingCheckout = false;
+        _isProcessingSubscription = false;
+        if (verifyResult.IsSuccess && verifyResult.Value.HasActiveAccess)
+        {
+          _pendingCheckoutSessionId = null;
+          _noticeMessage = "Assinatura confirmada! Seu acesso ao Assistente já está ativo.";
+        }
+        else if (verifyResult.IsSuccess)
+        {
+          _noticeMessage = "Pagamento recebido e ainda em processamento. Aguarde alguns instantes e clique em Verificar novamente.";
+        }
+        else
+        {
+          _errorMessage = verifyResult.Error.Message;
+        }
+
+        Navigation.NavigateTo("/assistente", replace: true);
+      }
+      else
+      {
+        if (string.Equals(checkoutStatus, "canceled", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(checkoutStatus, "cancelado", StringComparison.OrdinalIgnoreCase))
+        {
+          _noticeMessage = "Assinatura não concluída. Você pode tentar novamente quando desejar.";
+          Navigation.NavigateTo("/assistente", replace: true);
+        }
+
+        var refreshResult = await SubscriptionState.RefreshAsync(_lifetimeCts.Token);
+        if (refreshResult.IsFailure && !SubscriptionState.IsOffline)
+        {
+          _errorMessage = refreshResult.Error.Message;
+        }
+      }
+
+      if (SubscriptionState.HasActiveAccess)
+      {
+        var loadResult = await ChatService.LoadSessionsAsync(_lifetimeCts.Token);
+        if (loadResult.IsFailure && !ChatService.IsOffline)
+        {
+          _errorMessage = loadResult.Error.Message;
+        }
+      }
+    }
+    finally
+    {
+      _isInitializing = false;
+    }
+  }
+
+  private AssistantScreenModel BuildModel()
+  {
+    var isOffline = SubscriptionState.IsOffline || ChatService.IsOffline;
+    AssistantAccessState accessState;
+    if (isOffline)
+    {
+      accessState = AssistantAccessState.Offline;
+    }
+    else if (!AccountSession.IsAuthenticated)
+    {
+      accessState = AssistantAccessState.Unauthenticated;
+    }
+    else if (_isVerifyingCheckout)
+    {
+      accessState = AssistantAccessState.Paywall;
+    }
+    else if (!SubscriptionState.IsLoaded)
+    {
+      accessState = AssistantAccessState.Loading;
+    }
+    else if (SubscriptionState.LastError is not null && !SubscriptionState.HasActiveAccess)
+    {
+      accessState = AssistantAccessState.Error;
+    }
+    else if (!SubscriptionState.HasActiveAccess)
+    {
+      accessState = AssistantAccessState.Paywall;
+    }
+    else
+    {
+      accessState = AssistantAccessState.Active;
+    }
+
+    var sessions = ChatService.Sessions
+      .Select(s => new AssistantSessionItemModel(
+        s.Id,
+        s.Title,
+        FormatRelativeTimestamp(s.LastMessageAtUtc),
+        s.MessageCount,
+        IsSelected: s.Id == ChatService.ActiveSessionId))
+      .ToArray();
+
+    var messages = ChatService.Messages
+      .Select((m, idx) => new AssistantMessageModel(
+        m.Id,
+        IsUser: string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase),
+        m.Content,
+        m.Citations
+          .Select(c => new AssistantCitationModel(
+            c.ChunkId,
+            c.SourceType,
+            c.CanonicalReference,
+            c.Excerpt,
+            c.RelevanceScore))
+          .ToArray(),
+        IsStreaming: ChatService.IsStreaming
+          && idx == ChatService.Messages.Count - 1
+          && !string.Equals(m.Role, "user", StringComparison.OrdinalIgnoreCase),
+        CreatedAtText: m.CreatedAtUtc.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)))
+      .ToArray();
+
+    EnsureDefaultPlanSelected();
+    var availablePlans = BuildPlanOptions();
+
+    return new AssistantScreenModel
+    {
+      AccessState = accessState,
+      IsOffline = isOffline,
+      SubscriptionPlanLabel = SubscriptionState.HasActiveAccess
+        ? (string.IsNullOrWhiteSpace(SubscriptionState.PlanCode) ? "Assinante LITURG" : $"Plano {SubscriptionState.PlanCode}")
+        : null,
+      SubscriptionPeriodEndText = SubscriptionState.CurrentPeriodEndUtc is { } endUtc
+        ? endUtc.ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+        : null,
+      CanStartSubscription = SubscriptionState.CanStartSubscription,
+      IsProcessingSubscription = _isProcessingSubscription,
+      AvailablePlans = availablePlans,
+      SelectedPlanCode = _selectedPlanCode,
+      IsVerifyingCheckout = _isVerifyingCheckout,
+      CanRetryCheckoutVerification = !string.IsNullOrWhiteSpace(_pendingCheckoutSessionId) && !SubscriptionState.HasActiveAccess,
+      IsGracePeriod = SubscriptionState.IsGracePeriod,
+      CanManageSubscription = string.Equals(SubscriptionState.Provider, "Stripe", StringComparison.OrdinalIgnoreCase),
+      ActiveSessionId = ChatService.ActiveSessionId,
+      ActiveSessionTitle = ChatService.ActiveSessionTitle,
+      Sessions = sessions,
+      Messages = messages,
+      IsLoadingSession = ChatService.IsLoading,
+      IsStreaming = ChatService.IsStreaming,
+      ErrorMessage = _errorMessage ?? SubscriptionState.LastError?.Message,
+      NoticeMessage = _noticeMessage
+    };
+  }
+
+  private async Task HandleSendMessageAsync(string content)
+  {
+    _errorMessage = null;
+    _noticeMessage = null;
+
+    var result = await ChatService.SendMessageAsync(content, _lifetimeCts.Token);
+    if (result.IsFailure && result.Error.Code != "assistant.cancelled")
+    {
+      _errorMessage = result.Error.Message;
+    }
+  }
+
+  private void HandleCancelStreaming()
+  {
+    ChatService.CancelStreaming();
+    _noticeMessage = "Geração interrompida.";
+  }
+
+  private async Task HandleNewSessionAsync()
+  {
+    _errorMessage = null;
+    _noticeMessage = null;
+
+    var result = await ChatService.CreateNewSessionAsync(_lifetimeCts.Token);
+    if (result.IsFailure)
+    {
+      _errorMessage = result.Error.Message;
+    }
+  }
+
+  private async Task HandleSelectSessionAsync(Guid sessionId)
+  {
+    _errorMessage = null;
+    _noticeMessage = null;
+
+    var result = await ChatService.SelectSessionAsync(sessionId, _lifetimeCts.Token);
+    if (result.IsFailure)
+    {
+      _errorMessage = result.Error.Message;
+    }
+  }
+
+  private async Task HandleDeleteSessionAsync(Guid sessionId)
+  {
+    _errorMessage = null;
+    _noticeMessage = null;
+
+    var result = await ChatService.DeleteSessionAsync(sessionId, _lifetimeCts.Token);
+    if (result.IsFailure)
+    {
+      _errorMessage = result.Error.Message;
+    }
+    else
+    {
+      _noticeMessage = "Conversa excluída do histórico.";
+    }
+  }
+
+  private void HandlePlanSelected(string planCode)
+  {
+    _selectedPlanCode = planCode;
+    _errorMessage = null;
+    StateHasChanged();
+  }
+
+  private async Task HandleStartSubscriptionAsync()
+  {
+    _errorMessage = null;
+    _noticeMessage = null;
+    _isProcessingSubscription = true;
+    StateHasChanged();
+
+    try
+    {
+      var result = await SubscriptionState.StartPurchaseAsync(
+        _selectedPlanCode,
+        "/assistente",
+        _lifetimeCts.Token);
+      if (result.IsFailure)
+      {
+        _errorMessage = result.Error.Message;
+        return;
+      }
+
+      if (result.Value == SubscriptionPurchaseOutcomeKind.ReceiptAcquired && SubscriptionState.HasActiveAccess)
+      {
+        _noticeMessage = "Assinatura ativada! Bem-vindo ao Assistente Bíblico e Catequético.";
+        await ChatService.LoadSessionsAsync(_lifetimeCts.Token);
+      }
+    }
+    finally
+    {
+      _isProcessingSubscription = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task HandleRetryCheckoutVerificationAsync()
+  {
+    _errorMessage = null;
+    _noticeMessage = null;
+    _isVerifyingCheckout = true;
+    _isProcessingSubscription = true;
+    StateHasChanged();
+
+    try
+    {
+      var result = !string.IsNullOrWhiteSpace(_pendingCheckoutSessionId)
+        ? await SubscriptionState.VerifyReceiptAndRefreshAsync(
+            "stripe",
+            _pendingCheckoutSessionId,
+            productId: null,
+            _lifetimeCts.Token)
+        : await SubscriptionState.RefreshAsync(_lifetimeCts.Token);
+
+      if (result.IsSuccess && result.Value.HasActiveAccess)
+      {
+        _pendingCheckoutSessionId = null;
+        _noticeMessage = "Assinatura confirmada! Seu acesso ao Assistente já está ativo.";
+        await ChatService.LoadSessionsAsync(_lifetimeCts.Token);
+      }
+      else if (result.IsSuccess)
+      {
+        _noticeMessage = "Pagamento ainda em confirmação. Aguarde mais alguns instantes e tente novamente.";
+      }
+      else
+      {
+        _errorMessage = result.Error.Message;
+      }
+    }
+    finally
+    {
+      _isVerifyingCheckout = false;
+      _isProcessingSubscription = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task HandleManageSubscriptionAsync()
+  {
+    _errorMessage = null;
+    _noticeMessage = null;
+    _isProcessingSubscription = true;
+    StateHasChanged();
+
+    try
+    {
+      var result = await SubscriptionState.CreatePortalSessionAsync("/assistente", _lifetimeCts.Token);
+      if (result.IsFailure)
+      {
+        _errorMessage = result.Error.Message;
+        return;
+      }
+
+      Navigation.NavigateTo(result.Value, forceLoad: true);
+    }
+    finally
+    {
+      _isProcessingSubscription = false;
+      StateHasChanged();
+    }
+  }
+
+  private void EnsureDefaultPlanSelected()
+  {
+    if (SubscriptionState.Plans.Count == 0)
+    {
+      return;
+    }
+
+    if (!string.IsNullOrWhiteSpace(_selectedPlanCode)
+        && SubscriptionState.Plans.Any(p => string.Equals(p.PlanCode, _selectedPlanCode, StringComparison.OrdinalIgnoreCase)))
+    {
+      return;
+    }
+
+    var preferred = SubscriptionState.Plans.FirstOrDefault(p => p.IsHighlighted)
+      ?? SubscriptionState.Plans[0];
+    _selectedPlanCode = preferred.PlanCode;
+  }
+
+  private SubscriptionPlanOptionModel[] BuildPlanOptions()
+  {
+    if (SubscriptionState.Plans.Count == 0)
+    {
+      return [];
+    }
+
+    var monthlyPlan = SubscriptionState.Plans
+      .FirstOrDefault(p => string.Equals(p.BillingInterval, "month", StringComparison.OrdinalIgnoreCase));
+
+    return SubscriptionState.Plans
+      .Select(plan =>
+      {
+        var isAnnual = string.Equals(plan.BillingInterval, "year", StringComparison.OrdinalIgnoreCase);
+        var suffix = isAnnual ? "/ano" : "/mês";
+        string? savingsLabel = null;
+        if (isAnnual && monthlyPlan is not null && monthlyPlan.AmountCents > 0 && plan.AmountCents > 0)
+        {
+          var annualizedMonthly = monthlyPlan.AmountCents * 12;
+          if (plan.AmountCents < annualizedMonthly)
+          {
+            var pct = (int)Math.Round((1.0 - ((double)plan.AmountCents / annualizedMonthly)) * 100.0);
+            if (pct >= 5)
+            {
+              savingsLabel = $"Economize {pct}%";
+            }
+          }
+        }
+
+        return new SubscriptionPlanOptionModel(
+          plan.PlanCode,
+          plan.DisplayName,
+          plan.BillingInterval,
+          plan.FormattedPrice,
+          suffix,
+          plan.TrialDays,
+          plan.IsHighlighted,
+          savingsLabel);
+      })
+      .ToArray();
+  }
+
+  private async Task HandleRestoreSubscriptionAsync()
+  {
+    _errorMessage = null;
+    _noticeMessage = null;
+    _isProcessingSubscription = true;
+    StateHasChanged();
+
+    try
+    {
+      var result = await SubscriptionState.RestoreOrRefreshAsync(_lifetimeCts.Token);
+      if (result.IsFailure)
+      {
+        _errorMessage = result.Error.Message;
+        return;
+      }
+
+      if (result.Value.HasActiveAccess)
+      {
+        _noticeMessage = "Assinatura ativa localizada!";
+        await ChatService.LoadSessionsAsync(_lifetimeCts.Token);
+      }
+      else
+      {
+        _noticeMessage = "Nenhuma assinatura ativa encontrada para esta conta.";
+      }
+    }
+    finally
+    {
+      _isProcessingSubscription = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task HandleRetryConnectionAsync()
+  {
+    await InitializeAssistantStateAsync();
+    StateHasChanged();
+  }
+
+  private void OnAccountSessionChanged() => InvokeAsync(async () =>
+  {
+    if (_lifetimeCts.IsCancellationRequested)
+    {
+      return;
+    }
+
+    if (!AccountSession.IsAuthenticated)
+    {
+      ChatService.Reset();
+      StateHasChanged();
+      return;
+    }
+
+    if (!SubscriptionState.IsLoaded)
+    {
+      await InitializeAssistantStateAsync();
+    }
+
+    StateHasChanged();
+  });
+
+  private void OnStateChanged() => InvokeAsync(StateHasChanged);
+
+  private static string FormatRelativeTimestamp(DateTimeOffset utc)
+  {
+    var local = utc.ToLocalTime();
+    var today = DateTimeOffset.Now.Date;
+    if (local.Date == today)
+    {
+      return $"Hoje às {local:HH:mm}";
+    }
+
+    if (local.Date == today.AddDays(-1))
+    {
+      return $"Ontem às {local:HH:mm}";
+    }
+
+    return local.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+  }
+
+  private static string? TryExtractQueryParam(string uriString, string key)
+  {
+    if (!Uri.TryCreate(uriString, UriKind.Absolute, out var uri) || string.IsNullOrWhiteSpace(uri.Query))
+    {
+      return null;
+    }
+
+    foreach (var pair in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+    {
+      var parts = pair.Split('=', 2);
+      if (parts.Length == 2 && parts[0].Equals(key, StringComparison.OrdinalIgnoreCase))
+      {
+        return Uri.UnescapeDataString(parts[1]);
+      }
+    }
+
+    return null;
+  }
+
+  /// <inheritdoc />
+  public void Dispose()
+  {
+    AccountSession.Changed -= OnAccountSessionChanged;
+    SubscriptionState.Changed -= OnStateChanged;
+    ChatService.Changed -= OnStateChanged;
+    ChatService.CancelStreaming();
+    _lifetimeCts.Cancel();
+    _lifetimeCts.Dispose();
+  }
+}

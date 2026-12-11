@@ -151,6 +151,7 @@ public sealed class SharedHttpClientRegressionTests
     public string? Email => null;
     public string? DisplayName => null;
     public string? AccessToken => null;
+    public string? RefreshToken => null;
     public bool IsAuthenticated => false;
     public Task LoadAsync() => Task.CompletedTask;
     public Task SaveSessionAsync(string accessToken, string refreshToken, string email, string displayName) => Task.CompletedTask;

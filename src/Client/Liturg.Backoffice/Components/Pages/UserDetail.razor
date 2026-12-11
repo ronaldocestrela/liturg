@@ -1,0 +1,621 @@
+@page "/usuarios/{Id:guid}"
+@inject IBackofficeApiClient Api
+@inject BackofficeSessionService Session
+
+<PageTitle>Detalhe do Usuário • LITURG Backoffice</PageTitle>
+
+<div class="bo-page-header">
+  <div>
+    <div class="bo-kicker">
+      <a href="/usuarios">← Voltar para Usuários</a>
+    </div>
+    <h1>@(_detail?.Account.DisplayName ?? "Visão 360° do Usuário")</h1>
+    @if (_detail is not null)
+    {
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px;">
+        <span class="bo-muted">@_detail.Account.Email</span>
+        <StatusBadge Text="@(_detail.Account.Status == "Suspended" ? "Suspensa" : "Ativa")"
+                     Variant="@(_detail.Account.Status == "Suspended" ? "danger" : "success")" />
+        <StatusBadge Text="@BackofficeFormatters.FormatRoleLabel(_detail.Account.Role)" Variant="primary" />
+      </div>
+    }
+  </div>
+
+  <button type="button" class="bo-btn" disabled="@_isLoading" @onclick="LoadAsync">
+    Atualizar
+  </button>
+</div>
+
+<div class="bo-alert bo-alert-info" data-bo-lgpd-notice="true">
+  <span>
+    Privacidade (LGPD): esta visão exibe apenas metadados operacionais, assinaturas e métricas agregadas — o conteúdo textual das conversas do Assistente nunca é exposto no Backoffice.
+  </span>
+  @if (BackofficePermissions.IsReadOnly(ActorRole))
+  {
+    <StatusBadge Text="Modo somente leitura (Analista)" Variant="warning" />
+  }
+</div>
+
+<ProblemBanner Error="_error" OnRetry="LoadAsync" />
+
+@if (!string.IsNullOrWhiteSpace(_successMessage))
+{
+  <div class="bo-alert bo-alert-success" role="status" data-bo-success-banner="true">
+    <span>@_successMessage</span>
+    <button type="button" class="bo-btn bo-btn-chip" @onclick="() => _successMessage = null">Fechar</button>
+  </div>
+}
+
+@if (_isLoading && _detail is null)
+{
+  <div class="bo-card">
+    <p class="bo-muted" style="margin: 0;">Carregando visão 360°...</p>
+  </div>
+}
+else if (_detail is not null)
+{
+  <div class="bo-tabs" role="tablist" aria-label="Abas do detalhe do usuário">
+    <button type="button"
+            role="tab"
+            aria-selected="@(_activeTab == TabAccount)"
+            class="bo-btn bo-btn-chip @(_activeTab == TabAccount ? "active" : "")"
+            data-bo-tab-account="true"
+            @onclick="() => _activeTab = TabAccount">
+      Conta &amp; Sessões
+    </button>
+    <button type="button"
+            role="tab"
+            aria-selected="@(_activeTab == TabSubscription)"
+            class="bo-btn bo-btn-chip @(_activeTab == TabSubscription ? "active" : "")"
+            data-bo-tab-subscription="true"
+            @onclick="() => _activeTab = TabSubscription">
+      Assinatura
+    </button>
+    <button type="button"
+            role="tab"
+            aria-selected="@(_activeTab == TabLlm)"
+            class="bo-btn bo-btn-chip @(_activeTab == TabLlm ? "active" : "")"
+            data-bo-tab-llm="true"
+            @onclick="() => _activeTab = TabLlm">
+      Consumo LLM &amp; Cotas
+    </button>
+  </div>
+
+  @if (_activeTab == TabAccount)
+  {
+    <section class="bo-card" data-bo-panel-account="true">
+      <div class="bo-card-header">
+        <h2>Metadados da Conta e Atividade Devocional</h2>
+      </div>
+
+      <div class="bo-detail-grid">
+        <div class="bo-detail-item">
+          <span class="bo-label">ID da Conta</span>
+          <span class="bo-code">@_detail.Account.UserId</span>
+        </div>
+        <div class="bo-detail-item">
+          <span class="bo-label">Cadastro</span>
+          <span>@BackofficeFormatters.FormatUtc(_detail.Account.CreatedAtUtc)</span>
+        </div>
+        <div class="bo-detail-item">
+          <span class="bo-label">Último Login</span>
+          <span>@BackofficeFormatters.FormatUtc(_detail.Account.LastLoginAtUtc)</span>
+        </div>
+        <div class="bo-detail-item">
+          <span class="bo-label">Autenticação</span>
+          <span>
+            @(_detail.Account.HasPassword ? "Senha local" : "Sem senha local")
+            @if (_detail.Account.LinkedProviders.Count > 0)
+            {
+              @($" • {string.Join(", ", _detail.Account.LinkedProviders)}")
+            }
+          </span>
+        </div>
+        <div class="bo-detail-item">
+          <span class="bo-label">Sessões Ativas (Refresh Tokens)</span>
+          <span>@BackofficeFormatters.FormatInteger(_detail.Account.ActiveRefreshTokenCount)</span>
+        </div>
+        <div class="bo-detail-item">
+          <span class="bo-label">Favoritos / Terços / Atividades</span>
+          <span>
+            @_detail.Account.FavoritesCount favoritos • @_detail.Account.RosaryCompletionsCount terços • @_detail.Account.DevotionalActivitiesCount atividades
+          </span>
+        </div>
+      </div>
+
+      @if (_detail.Account.Status == "Suspended")
+      {
+        <div class="bo-alert bo-alert-error">
+          <div>
+            <strong>Conta suspensa em @BackofficeFormatters.FormatUtc(_detail.Account.SuspendedAtUtc)</strong>
+            @if (!string.IsNullOrWhiteSpace(_detail.Account.SuspensionReason))
+            {
+              <div style="margin-top: 4px;">Motivo: @_detail.Account.SuspensionReason</div>
+            }
+          </div>
+        </div>
+      }
+
+      @if (BackofficePermissions.CanPerformSupportActions(ActorRole))
+      {
+        <div style="display: flex; flex-wrap: wrap; gap: 10px; padding-top: 8px; border-top: 1px solid var(--bo-border);">
+          @if (BackofficePermissions.CanSuspendUser(ActorRole, ActorUserId, _detail.Account.UserId, _detail.Account.Status))
+          {
+            <button type="button" class="bo-btn bo-btn-danger" data-bo-action-suspend="true" @onclick="() => OpenModal(ModalKind.Suspend)">
+              Suspender conta
+            </button>
+          }
+          else if (BackofficePermissions.CanReactivateUser(ActorRole, _detail.Account.Status))
+          {
+            <button type="button" class="bo-btn bo-btn-primary" data-bo-action-reactivate="true" @onclick="() => OpenModal(ModalKind.Reactivate)">
+              Reativar conta
+            </button>
+          }
+
+          <button type="button" class="bo-btn" data-bo-action-revoke-sessions="true" @onclick="() => OpenModal(ModalKind.RevokeSessions)">
+            Revogar todas as sessões
+          </button>
+
+          @if (BackofficePermissions.CanChangeUserRole(ActorRole, ActorUserId, _detail.Account.UserId))
+          {
+            <button type="button" class="bo-btn" data-bo-action-change-role="true" @onclick="OpenChangeRoleModal">
+              Alterar papel
+            </button>
+          }
+        </div>
+      }
+    </section>
+  }
+  else if (_activeTab == TabSubscription)
+  {
+    <section class="bo-card" data-bo-panel-subscription="true">
+      <div class="bo-card-header">
+        <h2>Assinatura Atual</h2>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+          @if (BackofficePermissions.CanReconcileSubscription(ActorRole, _detail.Subscription.CurrentSubscription?.Provider))
+          {
+            <button type="button" class="bo-btn" data-bo-action-subscription-reconcile="true" @onclick="() => OpenModal(ModalKind.SubscriptionReconcile)">
+              Reconciliar com Stripe
+            </button>
+          }
+          @if (BackofficePermissions.CanPerformAdminActions(ActorRole))
+          {
+            <button type="button" class="bo-btn bo-btn-primary" data-bo-action-subscription-override="true" @onclick="OpenSubscriptionModal">
+              Conceder / Ajustar assinatura manual
+            </button>
+          }
+        </div>
+      </div>
+
+      @if (_detail.Subscription.CurrentSubscription is null)
+      {
+        <p class="bo-muted" style="margin: 0;">Esta conta não possui registro de assinatura ativa ou histórica.</p>
+        @if (!string.IsNullOrWhiteSpace(_detail.Subscription.ExternalCustomerId))
+        {
+          <div class="bo-detail-grid" style="margin-top: 12px;">
+            <div class="bo-detail-item">
+              <span class="bo-label">Cliente no Gateway (Stripe)</span>
+              <span class="bo-code" data-bo-external-customer-id="true">@_detail.Subscription.ExternalCustomerId</span>
+            </div>
+          </div>
+        }
+      }
+      else
+      {
+        var sub = _detail.Subscription.CurrentSubscription;
+        <div class="bo-detail-grid">
+          <div class="bo-detail-item">
+            <span class="bo-label">Status</span>
+            <span><StatusBadge Text="@sub.Status" Variant="@(sub.HasActiveAccess ? "success" : "warning")" /></span>
+          </div>
+          <div class="bo-detail-item">
+            <span class="bo-label">Plano</span>
+            <span>@sub.PlanCode</span>
+          </div>
+          <div class="bo-detail-item">
+            <span class="bo-label">Provedor</span>
+            <span>@sub.Provider</span>
+          </div>
+          <div class="bo-detail-item">
+            <span class="bo-label">Vigência até</span>
+            <span>@BackofficeFormatters.FormatUtc(sub.CurrentPeriodEndUtc)</span>
+          </div>
+          <div class="bo-detail-item">
+            <span class="bo-label">Cliente no Gateway</span>
+            @if (!string.IsNullOrWhiteSpace(_detail.Subscription.ExternalCustomerId))
+            {
+              <span class="bo-code" data-bo-external-customer-id="true">@_detail.Subscription.ExternalCustomerId</span>
+            }
+            else
+            {
+              <span class="bo-muted" data-bo-external-customer-id="true">Não vinculado</span>
+            }
+          </div>
+          <div class="bo-detail-item">
+            <span class="bo-label">Referência Externa</span>
+            <span class="bo-code">@sub.ExternalSubscriptionId</span>
+          </div>
+          <div class="bo-detail-item">
+            <span class="bo-label">Atualizado em</span>
+            <span>@BackofficeFormatters.FormatUtc(sub.UpdatedAtUtc)</span>
+          </div>
+        </div>
+      }
+
+      <div style="margin-top: 8px;">
+        <h3 style="margin-bottom: 10px;">Webhooks Recentes</h3>
+        <div class="bo-table-wrap">
+          <table class="bo-table">
+            <thead>
+              <tr>
+                <th>Processado em</th>
+                <th>Provedor</th>
+                <th>Evento</th>
+                <th>ID Externo</th>
+              </tr>
+            </thead>
+            <tbody>
+              @if (_detail.Subscription.RecentWebhooks.Count == 0)
+              {
+                <tr><td colspan="4" class="bo-muted">Nenhum evento de webhook vinculado a esta conta.</td></tr>
+              }
+              else
+              {
+                @foreach (var wh in _detail.Subscription.RecentWebhooks)
+                {
+                  <tr>
+                    <td>@BackofficeFormatters.FormatUtc(wh.ProcessedAtUtc)</td>
+                    <td>@wh.Provider</td>
+                    <td>@wh.EventType</td>
+                    <td><span class="bo-code">@wh.ExternalEventId</span></td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  }
+  else if (_activeTab == TabLlm)
+  {
+    var llm = _detail.Assistant;
+    var monthlyPct = llm.EffectiveMonthlyTokenQuota > 0
+      ? (llm.MonthlyTokensUsed * 100d) / llm.EffectiveMonthlyTokenQuota
+      : 0d;
+
+    <section class="bo-card" data-bo-panel-llm="true">
+      <div class="bo-card-header">
+        <h2>Consumo do Assistente &amp; Cotas Efetivas</h2>
+        @if (BackofficePermissions.CanPerformSupportActions(ActorRole))
+        {
+          <button type="button" class="bo-btn bo-btn-primary" data-bo-action-quota-override="true" @onclick="OpenQuotaModal">
+            Configurar override de cota
+          </button>
+        }
+      </div>
+
+      <div class="bo-kpi-grid">
+        <article class="bo-kpi-card">
+          <span class="bo-kpi-label">Mensagens Hoje</span>
+          <span class="bo-kpi-value">@llm.DailyMessageCount / @llm.EffectiveDailyMessageQuota</span>
+          <span class="bo-kpi-sub">Padrão global: @llm.DefaultDailyMessageQuota / dia</span>
+        </article>
+
+        <article class="bo-kpi-card">
+          <span class="bo-kpi-label">Tokens no Mês</span>
+          <span class="bo-kpi-value">@BackofficeFormatters.FormatInteger(llm.MonthlyTokensUsed)</span>
+          <span class="bo-kpi-sub">
+            Cota efetiva: @BackofficeFormatters.FormatInteger(llm.EffectiveMonthlyTokenQuota) (@BackofficeFormatters.FormatPercent(monthlyPct))
+          </span>
+        </article>
+
+        <article class="bo-kpi-card">
+          <span class="bo-kpi-label">Custo Mensal Estimado</span>
+          <span class="bo-kpi-value">@BackofficeFormatters.FormatUsd(llm.MonthlyEstimatedCostUsd)</span>
+          <span class="bo-kpi-sub">@llm.SessionCount sessões registradas</span>
+        </article>
+      </div>
+
+      @if (llm.ActiveOverride is not null)
+      {
+        <div class="bo-alert bo-alert-info">
+          <div>
+            <strong>Override temporário ativo</strong>
+            <div style="margin-top: 4px;">
+              Diária: @(llm.ActiveOverride.DailyMessageQuota?.ToString() ?? "Padrão") •
+              Mensal: @(llm.ActiveOverride.MonthlyTokenQuota.HasValue ? BackofficeFormatters.FormatInteger(llm.ActiveOverride.MonthlyTokenQuota.Value) : "Padrão") •
+              Expira em: @BackofficeFormatters.FormatUtc(llm.ActiveOverride.ExpiresAtUtc)
+            </div>
+            <div class="bo-muted" style="margin-top: 2px;">Motivo: @llm.ActiveOverride.Reason</div>
+          </div>
+        </div>
+      }
+    </section>
+  }
+}
+
+<AdminReasonModal IsOpen="@(_modalKind != ModalKind.None)"
+                  Title="@ModalTitle"
+                  Description="@ModalDescription"
+                  ConfirmLabel="@ModalConfirmLabel"
+                  IsDestructive="@(_modalKind is ModalKind.Suspend or ModalKind.RevokeSessions)"
+                  IsSubmitting="@_isSubmittingModal"
+                  Error="@_modalError"
+                  @bind-Reason="_modalReason"
+                  OnConfirm="ExecuteModalActionAsync"
+                  OnCancel="CloseModal">
+  @if (_modalKind == ModalKind.ChangeRole)
+  {
+    <div class="bo-field">
+      <label class="bo-label" for="bo-role-select">Novo papel operacional</label>
+      <select id="bo-role-select" class="bo-select" @bind="_selectedRole">
+        <option value="User">Usuário</option>
+        <option value="Analyst">Analista</option>
+        <option value="Support">Suporte</option>
+        <option value="Admin">Administrador</option>
+      </select>
+    </div>
+  }
+  else if (_modalKind == ModalKind.SubscriptionOverride)
+  {
+    <div class="bo-field">
+      <label class="bo-label" for="bo-sub-status">Status da assinatura</label>
+      <select id="bo-sub-status" class="bo-select" @bind="_subStatus">
+        <option value="Active">Ativa (concede acesso)</option>
+        <option value="GracePeriod">Período de carência</option>
+        <option value="Revoked">Revogada (remove acesso)</option>
+        <option value="Canceled">Cancelada</option>
+        <option value="Expired">Expirada</option>
+      </select>
+    </div>
+    <div class="bo-field">
+      <label class="bo-label" for="bo-sub-plan">Código do plano</label>
+      <input id="bo-sub-plan" class="bo-input" @bind="_subPlanCode" placeholder="manual_courtesy" />
+    </div>
+    <div class="bo-field">
+      <label class="bo-label" for="bo-sub-days">Validade em dias (a partir de agora, para status ativo)</label>
+      <input id="bo-sub-days" type="number" min="1" max="3650" class="bo-input" @bind="_subDurationDays" />
+    </div>
+  }
+  else if (_modalKind == ModalKind.QuotaOverride)
+  {
+    <div class="bo-field">
+      <label class="bo-label" for="bo-quota-daily">Cota diária de mensagens (vazio = padrão)</label>
+      <input id="bo-quota-daily" type="number" min="1" class="bo-input" @bind="_quotaDaily" />
+    </div>
+    <div class="bo-field">
+      <label class="bo-label" for="bo-quota-monthly">Cota mensal de tokens (vazio = padrão)</label>
+      <input id="bo-quota-monthly" type="number" min="1000" class="bo-input" @bind="_quotaMonthly" />
+    </div>
+    <div class="bo-field">
+      <label class="bo-label" for="bo-quota-days">Expiração do override em dias (opcional)</label>
+      <input id="bo-quota-days" type="number" min="1" max="365" class="bo-input" @bind="_quotaExpireDays" />
+    </div>
+  }
+</AdminReasonModal>
+
+@code {
+  private const string TabAccount = "account";
+  private const string TabSubscription = "subscription";
+  private const string TabLlm = "llm";
+
+  private enum ModalKind
+  {
+    None,
+    Suspend,
+    Reactivate,
+    RevokeSessions,
+    ChangeRole,
+    SubscriptionOverride,
+    SubscriptionReconcile,
+    QuotaOverride
+  }
+
+  /// <summary>Identificador único do usuário exibido na visão 360°.</summary>
+  [Parameter]
+  public Guid Id { get; set; }
+
+  private AdminUser360Model? _detail;
+  private string _activeTab = TabAccount;
+  private bool _isLoading;
+  private Error? _error;
+  private string? _successMessage;
+
+  private ModalKind _modalKind = ModalKind.None;
+  private string _modalReason = string.Empty;
+  private bool _isSubmittingModal;
+  private Error? _modalError;
+
+  private string _selectedRole = "User";
+  private string _subStatus = "Active";
+  private string _subPlanCode = "manual_courtesy";
+  private int _subDurationDays = 30;
+  private int? _quotaDaily;
+  private long? _quotaMonthly;
+  private int? _quotaExpireDays = 30;
+
+  private string? ActorRole => Session.Operator?.Role;
+  private Guid ActorUserId => Session.Operator?.UserId ?? Guid.Empty;
+
+  private string ModalTitle => _modalKind switch
+  {
+    ModalKind.Suspend => "Suspender conta do usuário",
+    ModalKind.Reactivate => "Reativar conta do usuário",
+    ModalKind.RevokeSessions => "Revogar todas as sessões",
+    ModalKind.ChangeRole => "Alterar papel operacional",
+    ModalKind.SubscriptionOverride => "Override manual de assinatura",
+    ModalKind.SubscriptionReconcile => "Reconciliar assinatura com a Stripe",
+    ModalKind.QuotaOverride => "Override temporário de cota LLM",
+    _ => string.Empty
+  };
+
+  private string ModalDescription => _modalKind switch
+  {
+    ModalKind.Suspend => "A conta terá o acesso bloqueado imediatamente e todos os seus refresh tokens serão revogados.",
+    ModalKind.Reactivate => "Restaura o status Active permitindo novos logins e renovações de sessão.",
+    ModalKind.RevokeSessions => "Força logout global revogando todos os refresh tokens do aplicativo público e do Backoffice.",
+    ModalKind.ChangeRole => "Altera o nível de acesso da conta no sistema.",
+    ModalKind.SubscriptionOverride => "Concede, ajusta ou revoga manualmente a assinatura (provedor Manual) com auditoria obrigatória.",
+    ModalKind.SubscriptionReconcile => "Consulta o estado autoritativo diretamente na API da Stripe e sincroniza plano, vigência e status localmente com auditoria obrigatória.",
+    ModalKind.QuotaOverride => "Deixe ambos os campos de cota vazios para remover o override e restaurar os limites globais.",
+    _ => string.Empty
+  };
+
+  private string ModalConfirmLabel => _modalKind switch
+  {
+    ModalKind.Suspend => "Confirmar suspensão",
+    ModalKind.Reactivate => "Confirmar reativação",
+    ModalKind.RevokeSessions => "Revogar sessões",
+    ModalKind.ChangeRole => "Salvar papel",
+    ModalKind.SubscriptionOverride => "Aplicar assinatura",
+    ModalKind.SubscriptionReconcile => "Reconciliar agora",
+    ModalKind.QuotaOverride => "Salvar cotas",
+    _ => "Confirmar"
+  };
+
+  /// <inheritdoc />
+  protected override async Task OnParametersSetAsync()
+  {
+    await LoadAsync();
+  }
+
+  private async Task LoadAsync()
+  {
+    _isLoading = true;
+    _error = null;
+
+    try
+    {
+      var res = await Api.GetUserDetailAsync(Id);
+      if (res.IsFailure)
+      {
+        _error = res.Error;
+        return;
+      }
+
+      _detail = res.Value;
+    }
+    finally
+    {
+      _isLoading = false;
+    }
+  }
+
+  private void OpenModal(ModalKind kind)
+  {
+    _modalKind = kind;
+    _modalReason = string.Empty;
+    _modalError = null;
+  }
+
+  private void OpenChangeRoleModal()
+  {
+    _selectedRole = _detail?.Account.Role ?? "User";
+    OpenModal(ModalKind.ChangeRole);
+  }
+
+  private void OpenSubscriptionModal()
+  {
+    _subStatus = "Active";
+    _subPlanCode = _detail?.Subscription.CurrentSubscription?.PlanCode ?? "manual_courtesy";
+    _subDurationDays = 30;
+    OpenModal(ModalKind.SubscriptionOverride);
+  }
+
+  private void OpenQuotaModal()
+  {
+    _quotaDaily = _detail?.Assistant.ActiveOverride?.DailyMessageQuota;
+    _quotaMonthly = _detail?.Assistant.ActiveOverride?.MonthlyTokenQuota;
+    _quotaExpireDays = 30;
+    OpenModal(ModalKind.QuotaOverride);
+  }
+
+  private void CloseModal()
+  {
+    _modalKind = ModalKind.None;
+    _modalError = null;
+    _modalReason = string.Empty;
+  }
+
+  private async Task ExecuteModalActionAsync(string reason)
+  {
+    _isSubmittingModal = true;
+    _modalError = null;
+
+    try
+    {
+      switch (_modalKind)
+      {
+        case ModalKind.Suspend:
+        {
+          var res = await Api.SuspendUserAsync(Id, reason);
+          if (res.IsFailure) { _modalError = res.Error; return; }
+          _successMessage = $"Conta suspensa com sucesso ({res.Value.RevokedClientRefreshTokens} sessões revogadas).";
+          break;
+        }
+        case ModalKind.Reactivate:
+        {
+          var res = await Api.ReactivateUserAsync(Id, reason);
+          if (res.IsFailure) { _modalError = res.Error; return; }
+          _successMessage = "Conta reativada com sucesso.";
+          break;
+        }
+        case ModalKind.RevokeSessions:
+        {
+          var res = await Api.RevokeUserSessionsAsync(Id, reason);
+          if (res.IsFailure) { _modalError = res.Error; return; }
+          _successMessage = $"Sessões revogadas: {res.Value.RevokedClientRefreshTokens} no app e {res.Value.RevokedBackofficeRefreshTokens} no Backoffice.";
+          break;
+        }
+        case ModalKind.ChangeRole:
+        {
+          var res = await Api.ChangeUserRoleAsync(Id, _selectedRole, reason);
+          if (res.IsFailure) { _modalError = res.Error; return; }
+          _successMessage = $"Papel alterado de {res.Value.PreviousRole} para {res.Value.NewRole}.";
+          break;
+        }
+        case ModalKind.SubscriptionOverride:
+        {
+          DateTimeOffset? periodEnd = _subStatus is "Active" or "GracePeriod"
+            ? DateTimeOffset.UtcNow.AddDays(Math.Max(1, _subDurationDays))
+            : null;
+          var req = new AdminSubscriptionOverrideRequest(
+            _subStatus,
+            string.IsNullOrWhiteSpace(_subPlanCode) ? null : _subPlanCode.Trim(),
+            periodEnd,
+            reason);
+          var res = await Api.OverrideUserSubscriptionAsync(Id, req);
+          if (res.IsFailure) { _modalError = res.Error; return; }
+          _successMessage = $"Assinatura atualizada para {res.Value.Status} ({res.Value.PlanCode}).";
+          break;
+        }
+        case ModalKind.SubscriptionReconcile:
+        {
+          var res = await Api.ReconcileUserSubscriptionAsync(Id, reason);
+          if (res.IsFailure) { _modalError = res.Error; return; }
+          _successMessage = $"Assinatura reconciliada com a Stripe: {res.Value.Status} ({res.Value.PlanCode}).";
+          break;
+        }
+        case ModalKind.QuotaOverride:
+        {
+          DateTimeOffset? expiresAt = _quotaExpireDays.HasValue && _quotaExpireDays.Value > 0 && (_quotaDaily.HasValue || _quotaMonthly.HasValue)
+            ? DateTimeOffset.UtcNow.AddDays(_quotaExpireDays.Value)
+            : null;
+          var req = new AdminLlmQuotaOverrideRequest(_quotaDaily, _quotaMonthly, expiresAt, reason);
+          var res = await Api.SetUserLlmQuotaAsync(Id, req);
+          if (res.IsFailure) { _modalError = res.Error; return; }
+          _successMessage = "Cotas de LLM atualizadas com sucesso.";
+          break;
+        }
+      }
+
+      CloseModal();
+      await LoadAsync();
+    }
+    finally
+    {
+      _isSubmittingModal = false;
+    }
+  }
+}

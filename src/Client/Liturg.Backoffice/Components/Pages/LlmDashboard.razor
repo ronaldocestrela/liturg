@@ -1,0 +1,417 @@
+@page "/llm"
+@implements IDisposable
+@inject IBackofficeApiClient Api
+@inject BackofficeDateRangeState DateRange
+@inject IBackofficeFileDownloadService FileDownload
+
+<PageTitle>Dashboard LLM • LITURG Backoffice</PageTitle>
+
+<div class="bo-page-header">
+  <div>
+    <div class="bo-kicker">Observabilidade Financeira &amp; Guardrails</div>
+    <h1>Consumo, Custos e Anomalias de LLM</h1>
+    <p class="bo-muted" style="margin: 4px 0 0;">
+      Janela ativa: @BackofficeFormatters.FormatUtc(DateRange.FromUtc) — @BackofficeFormatters.FormatUtc(DateRange.ToUtc)
+    </p>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+    <button type="button" class="bo-btn" disabled="@_isLoading" @onclick="ReloadAllAsync">
+      Atualizar
+    </button>
+    <button type="button"
+            class="bo-btn bo-btn-primary"
+            data-bo-export-csv="true"
+            disabled="@(_isExporting || _isLoading)"
+            @onclick="ExportCsvAsync">
+      @(_isExporting ? "Exportando CSV..." : "Exportar CSV")
+    </button>
+  </div>
+</div>
+
+<ProblemBanner Error="_error" OnRetry="ReloadAllAsync" />
+
+@if (_overview is not null)
+{
+  <section class="bo-kpi-grid" aria-label="Indicadores consolidados de LLM" data-bo-llm-kpis="true">
+    <article class="bo-kpi-card">
+      <span class="bo-kpi-label">Custo Estimado (USD)</span>
+      <span class="bo-kpi-value" data-bo-kpi-cost="true">@BackofficeFormatters.FormatUsd(_overview.TotalEstimatedCostUsd)</span>
+      <span class="bo-kpi-sub">@BackofficeFormatters.FormatInteger(_overview.TotalRequests) requisições no período</span>
+    </article>
+
+    <article class="bo-kpi-card">
+      <span class="bo-kpi-label">Tokens Totais</span>
+      <span class="bo-kpi-value" data-bo-kpi-tokens="true">@BackofficeFormatters.FormatInteger(_overview.TotalTokens)</span>
+      <span class="bo-kpi-sub">
+        In: @BackofficeFormatters.FormatInteger(_overview.InputTokens) • Out: @BackofficeFormatters.FormatInteger(_overview.OutputTokens) • Emb: @BackofficeFormatters.FormatInteger(_overview.EmbeddingTokens)
+      </span>
+    </article>
+
+    <article class="bo-kpi-card">
+      <span class="bo-kpi-label">Guardrails &amp; Erros</span>
+      <span class="bo-kpi-value" data-bo-kpi-guardrails="true">@BackofficeFormatters.FormatInteger(_overview.PromptInjectionBlockedCount)</span>
+      <span class="bo-kpi-sub">
+        Bloqueios injection • @_overview.ProviderErrorCount erros provedor • Abstenção @BackofficeFormatters.FormatRatePercent(_overview.AbstentionRate)
+      </span>
+    </article>
+
+    <article class="bo-kpi-card">
+      <span class="bo-kpi-label">TTFT p95</span>
+      <span class="bo-kpi-value" data-bo-kpi-ttft="true">@BackofficeFormatters.FormatMilliseconds(_overview.P95TtftMs)</span>
+      <span class="bo-kpi-sub">
+        Média: @BackofficeFormatters.FormatMilliseconds(_overview.AvgTtftMs) • Retrieval p95: @BackofficeFormatters.FormatMilliseconds(_overview.P95RetrievalMs)
+      </span>
+    </article>
+  </section>
+}
+else if (_isLoading)
+{
+  <div class="bo-card">
+    <p class="bo-muted" style="margin: 0;">Carregando métricas de consumo de LLM...</p>
+  </div>
+}
+
+<section class="bo-card">
+  <div class="bo-card-header">
+    <div>
+      <h2>Série Temporal</h2>
+      <span class="bo-muted">Evolução cronológica de custos, tokens e volume</span>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+      <button type="button" class="bo-btn bo-btn-chip @(_chartMetric == "cost" ? "active" : "")" @onclick='() => _chartMetric = "cost"'>Custo USD</button>
+      <button type="button" class="bo-btn bo-btn-chip @(_chartMetric == "tokens" ? "active" : "")" @onclick='() => _chartMetric = "tokens"'>Tokens</button>
+      <button type="button" class="bo-btn bo-btn-chip @(_chartMetric == "requests" ? "active" : "")" @onclick='() => _chartMetric = "requests"'>Requisições</button>
+      <span style="width: 8px;"></span>
+      <button type="button" class="bo-btn bo-btn-chip @(_granularity == "day" ? "active" : "")" @onclick='() => ChangeGranularityAsync("day")'>Por dia</button>
+      <button type="button" class="bo-btn bo-btn-chip @(_granularity == "hour" ? "active" : "")" @onclick='() => ChangeGranularityAsync("hour")'>Por hora</button>
+    </div>
+  </div>
+
+  <LlmTimeseriesChart Buckets="_timeseries?.Buckets" Granularity="@_granularity" Metric="@_chartMetric" />
+</section>
+
+<div class="bo-two-col">
+  <section class="bo-card">
+    <div class="bo-card-header">
+      <h2>Quebra por Modelo &amp; Provedor</h2>
+    </div>
+    <div class="bo-table-wrap">
+      <table class="bo-table" data-bo-by-model-table="true">
+        <thead>
+          <tr>
+            <th>Provedor / Modelo</th>
+            <th class="bo-num">Req.</th>
+            <th class="bo-num">Erros</th>
+            <th class="bo-num">Tokens</th>
+            <th class="bo-num">Custo USD</th>
+            <th class="bo-num">Latência Méd.</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (_byModel is null || _byModel.Items.Count == 0)
+          {
+            <tr><td colspan="6" class="bo-muted">Sem registros na janela selecionada.</td></tr>
+          }
+          else
+          {
+            @foreach (var item in _byModel.Items)
+            {
+              <tr>
+                <td>
+                  <strong>@(item.Provider ?? "—")</strong>
+                  <div class="bo-muted">@(item.ChatModel ?? "—")</div>
+                  @if (!string.IsNullOrWhiteSpace(item.EmbeddingModel))
+                  {
+                    <div class="bo-muted" style="font-size: 0.75rem;">Emb: @item.EmbeddingModel</div>
+                  }
+                </td>
+                <td class="bo-num">@BackofficeFormatters.FormatInteger(item.RequestCount)</td>
+                <td class="bo-num">@BackofficeFormatters.FormatInteger(item.ErrorCount)</td>
+                <td class="bo-num">@BackofficeFormatters.FormatInteger(item.TotalTokens)</td>
+                <td class="bo-num">@BackofficeFormatters.FormatUsd(item.EstimatedCostUsd)</td>
+                <td class="bo-num">@BackofficeFormatters.FormatMilliseconds(item.AvgTotalMs)</td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="bo-card">
+    <div class="bo-card-header">
+      <h2>Top Consumidores</h2>
+      <span class="bo-muted">Ordenado por custo estimado</span>
+    </div>
+    <div class="bo-table-wrap">
+      <table class="bo-table" data-bo-top-users-table="true">
+        <thead>
+          <tr>
+            <th>Usuário</th>
+            <th class="bo-num">Tokens</th>
+            <th class="bo-num">Custo</th>
+            <th>Cota Mensal</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (_topUsers is null || _topUsers.Items.Count == 0)
+          {
+            <tr><td colspan="4" class="bo-muted">Sem consumo registrado na janela.</td></tr>
+          }
+          else
+          {
+            @foreach (var user in _topUsers.Items)
+            {
+              var barClass = user.MonthlyQuotaUsagePercent >= 90 ? "danger" : user.MonthlyQuotaUsagePercent >= 75 ? "warn" : "";
+              var widthPct = Math.Min(100, Math.Max(0, user.MonthlyQuotaUsagePercent));
+              <tr>
+                <td>
+                  <a href="/usuarios/@user.UserId">@(user.DisplayName ?? user.Email ?? user.UserId.ToString("D"))</a>
+                  @if (!string.IsNullOrWhiteSpace(user.Email))
+                  {
+                    <div class="bo-muted" style="font-size: 0.78rem;">@user.Email</div>
+                  }
+                </td>
+                <td class="bo-num">@BackofficeFormatters.FormatInteger(user.PeriodTotalTokens)</td>
+                <td class="bo-num">@BackofficeFormatters.FormatUsd(user.PeriodEstimatedCostUsd)</td>
+                <td>
+                  <div style="font-size: 0.78rem; margin-bottom: 4px;">
+                    @BackofficeFormatters.FormatPercent(user.MonthlyQuotaUsagePercent)
+                  </div>
+                  <div class="bo-quota-bar">
+                    <div class="bo-quota-fill @barClass" style="width: @widthPct.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                  </div>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<section class="bo-card">
+  <div class="bo-card-header">
+    <div>
+      <h2>Anomalias, Erros de Provedor e Bloqueios</h2>
+      <span class="bo-muted">Eventos técnicos e de segurança — sem texto de conversas</span>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+      <select class="bo-select" style="width: auto;" @bind="_anomalyOutcome" @bind:after="() => LoadAnomaliesAsync(1)">
+        <option value="">Todos os desfechos</option>
+        <option value="provider_error">Erro do provedor</option>
+        <option value="rejected_injection">Prompt injection</option>
+        <option value="rejected_quota">Cota excedida</option>
+        <option value="abstention">Abstenção</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="bo-table-wrap">
+    <table class="bo-table" data-bo-anomalies-table="true">
+      <thead>
+        <tr>
+          <th>Data/Hora</th>
+          <th>Usuário</th>
+          <th>Desfecho</th>
+          <th>Modelo</th>
+          <th class="bo-num">Tokens</th>
+          <th class="bo-num">Total ms</th>
+          <th>Flags / Código</th>
+        </tr>
+      </thead>
+      <tbody>
+        @if (_anomalies is null || _anomalies.Items.Count == 0)
+        {
+          <tr><td colspan="7" class="bo-muted">Nenhuma anomalia encontrada nos filtros atuais.</td></tr>
+        }
+        else
+        {
+          @foreach (var ev in _anomalies.Items)
+          {
+            var variant = ev.Outcome is "rejected_injection" or "provider_error" ? "danger" : "warning";
+            <tr>
+              <td>@BackofficeFormatters.FormatUtc(ev.OccurredAtUtc)</td>
+              <td><a href="/usuarios/@ev.UserId">@ev.UserId.ToString("D")[..8]…</a></td>
+              <td><StatusBadge Text="@BackofficeFormatters.FormatOutcomeLabel(ev.Outcome)" Variant="@variant" /></td>
+              <td>@(ev.ChatModel ?? ev.Provider ?? "—")</td>
+              <td class="bo-num">@BackofficeFormatters.FormatInteger(ev.TotalTokens)</td>
+              <td class="bo-num">@BackofficeFormatters.FormatMilliseconds(ev.TotalMs)</td>
+              <td>
+                @if (!string.IsNullOrWhiteSpace(ev.AnomalyFlags))
+                {
+                  <span class="bo-code">@ev.AnomalyFlags</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(ev.ErrorCode))
+                {
+                  <span class="bo-code" style="margin-left: 4px;">@ev.ErrorCode</span>
+                }
+              </td>
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+
+  @if (_anomalies is not null)
+  {
+    <PaginationBar Page="_anomalies.Page"
+                   PageSize="_anomalies.PageSize"
+                   TotalCount="_anomalies.TotalCount"
+                   IsLoading="_isLoading"
+                   OnPageChanged="LoadAnomaliesAsync" />
+  }
+</section>
+
+@code {
+  private AdminLlmOverviewModel? _overview;
+  private AdminLlmTimeseriesModel? _timeseries;
+  private AdminLlmByModelModel? _byModel;
+  private AdminLlmTopUsersModel? _topUsers;
+  private AdminLlmAnomaliesPageModel? _anomalies;
+
+  private string _granularity = "day";
+  private string _chartMetric = "cost";
+  private string _anomalyOutcome = string.Empty;
+  private int _anomaliesPage = 1;
+  private bool _isLoading;
+  private bool _isExporting;
+  private Error? _error;
+
+  /// <inheritdoc />
+  protected override async Task OnInitializedAsync()
+  {
+    _granularity = DateRange.RecommendedGranularity;
+    DateRange.Changed += OnDateRangeChanged;
+    await ReloadAllAsync();
+  }
+
+  private void OnDateRangeChanged()
+  {
+    _granularity = DateRange.RecommendedGranularity;
+    _ = InvokeAsync(ReloadAllAsync);
+  }
+
+  private async Task ReloadAllAsync()
+  {
+    _isLoading = true;
+    _error = null;
+    StateHasChanged();
+
+    try
+    {
+      var from = DateRange.FromUtc;
+      var to = DateRange.ToUtc;
+
+      var overviewTask = Api.GetLlmOverviewAsync(from, to);
+      var timeseriesTask = Api.GetLlmTimeseriesAsync(from, to, _granularity);
+      var byModelTask = Api.GetLlmByModelAsync(from, to);
+      var topUsersTask = Api.GetLlmTopUsersAsync(from, to, 20);
+      var anomaliesTask = Api.ListLlmAnomaliesAsync(
+        from,
+        to,
+        outcome: string.IsNullOrWhiteSpace(_anomalyOutcome) ? null : _anomalyOutcome,
+        page: 1,
+        pageSize: 20);
+
+      await Task.WhenAll(overviewTask, timeseriesTask, byModelTask, topUsersTask, anomaliesTask);
+
+      var overviewRes = await overviewTask;
+      var timeseriesRes = await timeseriesTask;
+      var byModelRes = await byModelTask;
+      var topUsersRes = await topUsersTask;
+      var anomaliesRes = await anomaliesTask;
+
+      if (overviewRes.IsFailure)
+      {
+        _error = overviewRes.Error;
+        return;
+      }
+
+      _overview = overviewRes.Value;
+      _timeseries = timeseriesRes.IsSuccess ? timeseriesRes.Value : null;
+      _byModel = byModelRes.IsSuccess ? byModelRes.Value : null;
+      _topUsers = topUsersRes.IsSuccess ? topUsersRes.Value : null;
+      _anomalies = anomaliesRes.IsSuccess ? anomaliesRes.Value : null;
+      _anomaliesPage = 1;
+
+      if (timeseriesRes.IsFailure)
+      {
+        _error = timeseriesRes.Error;
+      }
+    }
+    finally
+    {
+      _isLoading = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task ChangeGranularityAsync(string granularity)
+  {
+    _granularity = granularity;
+    var res = await Api.GetLlmTimeseriesAsync(DateRange.FromUtc, DateRange.ToUtc, _granularity);
+    if (res.IsSuccess)
+    {
+      _timeseries = res.Value;
+      _error = null;
+    }
+    else
+    {
+      _error = res.Error;
+    }
+  }
+
+  private async Task LoadAnomaliesAsync(int page)
+  {
+    _anomaliesPage = page;
+    var res = await Api.ListLlmAnomaliesAsync(
+      DateRange.FromUtc,
+      DateRange.ToUtc,
+      outcome: string.IsNullOrWhiteSpace(_anomalyOutcome) ? null : _anomalyOutcome,
+      page: _anomaliesPage,
+      pageSize: 20);
+
+    if (res.IsSuccess)
+    {
+      _anomalies = res.Value;
+      _error = null;
+    }
+    else
+    {
+      _error = res.Error;
+    }
+  }
+
+  private async Task ExportCsvAsync()
+  {
+    _isExporting = true;
+    _error = null;
+    try
+    {
+      var res = await Api.ExportLlmCsvAsync(DateRange.FromUtc, DateRange.ToUtc);
+      if (res.IsFailure)
+      {
+        _error = res.Error;
+        return;
+      }
+
+      await FileDownload.DownloadAsync(res.Value);
+    }
+    finally
+    {
+      _isExporting = false;
+    }
+  }
+
+  /// <inheritdoc />
+  public void Dispose()
+  {
+    DateRange.Changed -= OnDateRangeChanged;
+  }
+}

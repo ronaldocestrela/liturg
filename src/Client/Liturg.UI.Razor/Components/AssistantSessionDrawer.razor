@@ -1,0 +1,109 @@
+@namespace Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+
+@if (IsOpen)
+{
+    <div class="assistant-drawer-backdrop" @onclick="OnClose">
+        <aside class="assistant-drawer"
+               role="dialog"
+               aria-modal="true"
+               aria-label="Histórico de conversas"
+               data-assistant-drawer="true"
+               @onclick:stopPropagation="true">
+            <header class="assistant-drawer-header">
+                <h2 class="headline-small assistant-drawer-title">Conversas</h2>
+                <button type="button"
+                        class="icon-btn-surface"
+                        aria-label="Fechar histórico"
+                        @onclick="OnClose">
+                    <LiturgIcon Name="LiturgIconKind.Close" Size="20" />
+                </button>
+            </header>
+
+            <button type="button"
+                    class="assistant-btn assistant-btn-primary assistant-drawer-new"
+                    data-assistant-new-session="true"
+                    disabled="@IsBusy"
+                    @onclick="OnNewSession">
+                <LiturgIcon Name="LiturgIconKind.Add" Size="18" />
+                <span>Nova conversa</span>
+            </button>
+
+            @if (Sessions.Count == 0)
+            {
+                <p class="assistant-drawer-empty">
+                    Nenhuma conversa salva ainda. Faça sua primeira pergunta para iniciar o histórico.
+                </p>
+            }
+            else
+            {
+                <ul class="assistant-session-list">
+                    @foreach (var session in Sessions)
+                    {
+                        <li class="assistant-session-row @(session.IsSelected ? "assistant-session-row-active" : "")">
+                            <button type="button"
+                                    class="assistant-session-select"
+                                    data-session-id="@session.Id"
+                                    @onclick="() => OnSelectSession.InvokeAsync(session.Id)">
+                                <span class="assistant-session-title">@session.Title</span>
+                                <span class="assistant-session-sub">@session.LastActivityText</span>
+                            </button>
+                            <button type="button"
+                                    class="assistant-session-delete"
+                                    aria-label="@($"Excluir conversa {session.Title}")"
+                                    data-delete-session-id="@session.Id"
+                                    disabled="@IsBusy"
+                                    @onclick="() => OnDeleteSession.InvokeAsync(session.Id)">
+                                <LiturgIcon Name="LiturgIconKind.DeleteOutline" Size="18" />
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+        </aside>
+    </div>
+}
+
+@code {
+  /// <summary>
+  /// Controla a visibilidade da gaveta de histórico.
+  /// </summary>
+  [Parameter]
+  public bool IsOpen { get; set; }
+
+  /// <summary>
+  /// Indica se há operação em andamento que deve desabilitar ações destrutivas.
+  /// </summary>
+  [Parameter]
+  public bool IsBusy { get; set; }
+
+  /// <summary>
+  /// Sessões disponíveis no histórico do assinante.
+  /// </summary>
+  [Parameter]
+  public IReadOnlyList<AssistantSessionItemModel> Sessions { get; set; } = [];
+
+  /// <summary>
+  /// Evento acionado ao fechar a gaveta.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnClose { get; set; }
+
+  /// <summary>
+  /// Evento acionado ao solicitar uma nova conversa.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnNewSession { get; set; }
+
+  /// <summary>
+  /// Evento acionado ao selecionar uma conversa existente.
+  /// </summary>
+  [Parameter]
+  public EventCallback<Guid> OnSelectSession { get; set; }
+
+  /// <summary>
+  /// Evento acionado ao excluir uma conversa existente.
+  /// </summary>
+  [Parameter]
+  public EventCallback<Guid> OnDeleteSession { get; set; }
+}

@@ -1,0 +1,45 @@
+@if (TotalCount > 0)
+{
+  var totalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)Math.Max(1, PageSize)));
+  <div class="bo-pagination" data-bo-pagination="true">
+    <span class="bo-muted">
+      Página @Page de @totalPages • @BackofficeFormatters.FormatInteger(TotalCount) registros
+    </span>
+    <div style="display: flex; gap: 8px;">
+      <button type="button"
+              class="bo-btn bo-btn-chip"
+              disabled="@(Page <= 1 || IsLoading)"
+              @onclick="() => OnPageChanged.InvokeAsync(Page - 1)">
+        Anterior
+      </button>
+      <button type="button"
+              class="bo-btn bo-btn-chip"
+              disabled="@(Page >= totalPages || IsLoading)"
+              @onclick="() => OnPageChanged.InvokeAsync(Page + 1)">
+        Próxima
+      </button>
+    </div>
+  </div>
+}
+
+@code {
+  /// <summary>Página atual (base 1).</summary>
+  [Parameter]
+  public int Page { get; set; } = 1;
+
+  /// <summary>Tamanho da página.</summary>
+  [Parameter]
+  public int PageSize { get; set; } = 20;
+
+  /// <summary>Total geral de registros.</summary>
+  [Parameter]
+  public int TotalCount { get; set; }
+
+  /// <summary>Indica se uma nova página está sendo carregada.</summary>
+  [Parameter]
+  public bool IsLoading { get; set; }
+
+  /// <summary>Callback disparado ao navegar para outra página.</summary>
+  [Parameter]
+  public EventCallback<int> OnPageChanged { get; set; }
+}

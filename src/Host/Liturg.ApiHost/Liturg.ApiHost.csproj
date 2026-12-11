@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.0" />
-    <PackageReference Include="Scalar.AspNetCore" Version="2.3.1" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Scalar.AspNetCore" />
   </ItemGroup>
 
   <ItemGroup>
@@ -19,6 +19,12 @@
     <ProjectReference Include="..\..\Modules\Prayers\Liturg.Modules.Prayers.Infrastructure\Liturg.Modules.Prayers.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Account\Liturg.Modules.Account.Api\Liturg.Modules.Account.Api.csproj" />
     <ProjectReference Include="..\..\Modules\Account\Liturg.Modules.Account.Infrastructure\Liturg.Modules.Account.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Subscriptions\Liturg.Modules.Subscriptions.Api\Liturg.Modules.Subscriptions.Api.csproj" />
+    <ProjectReference Include="..\..\Modules\Subscriptions\Liturg.Modules.Subscriptions.Infrastructure\Liturg.Modules.Subscriptions.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Assistant\Liturg.Modules.Assistant.Api\Liturg.Modules.Assistant.Api.csproj" />
+    <ProjectReference Include="..\..\Modules\Assistant\Liturg.Modules.Assistant.Infrastructure\Liturg.Modules.Assistant.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Backoffice\Liturg.Modules.Backoffice.Api\Liturg.Modules.Backoffice.Api.csproj" />
+    <ProjectReference Include="..\..\Modules\Backoffice\Liturg.Modules.Backoffice.Infrastructure\Liturg.Modules.Backoffice.Infrastructure.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

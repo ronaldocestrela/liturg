@@ -1,0 +1,248 @@
+@namespace Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+
+<section class="assistant-paywall" data-assistant-paywall="true" aria-label="Apresentação do Assistente Bíblico e Catequético">
+    <div class="assistant-paywall-card">
+        <div class="assistant-paywall-badge">
+            <LiturgIcon Name="LiturgIconKind.LockOutlined" Size="16" />
+            <span>EXCLUSIVO PARA ASSINANTES</span>
+        </div>
+
+        <h2 class="headline-medium assistant-paywall-title">Assistente Bíblico e Catequético</h2>
+        <p class="assistant-paywall-lead">
+            Tire dúvidas sobre a fé católica com respostas fundamentadas exclusivamente na
+            <strong>Bíblia Católica Apostólica Romana</strong> e no
+            <strong>Catecismo da Igreja Católica</strong>, sempre acompanhadas de citações verificáveis.
+        </p>
+
+        <SacredOrnamentDivider />
+
+        <div class="assistant-paywall-sources" aria-label="Fontes oficiais consultadas">
+            <div class="assistant-source-pill">
+                <LiturgIcon Name="LiturgIconKind.MenuBook" Size="16" />
+                <span>Bíblia Católica (com deuterocanônicos)</span>
+            </div>
+            <div class="assistant-source-pill">
+                <LiturgIcon Name="LiturgIconKind.Shield" Size="16" />
+                <span>Catecismo da Igreja Católica (CIC)</span>
+            </div>
+        </div>
+
+        <div class="assistant-paywall-examples">
+            <p class="assistant-section-kicker">EXEMPLOS DE PERGUNTAS</p>
+            <ul class="assistant-example-list">
+                <li>“O que o Catecismo ensina sobre a presença real na Eucaristia?”</li>
+                <li>“Qual o sentido de Mateus 16,18 na tradição apostólica?”</li>
+                <li>“Como a Igreja compreende o sacramento da Reconciliação?”</li>
+            </ul>
+        </div>
+
+        @if (IsVerifyingCheckout)
+        {
+            <div class="assistant-verifying-box" data-assistant-verifying-checkout="true" role="status" aria-live="polite">
+                <p class="assistant-verifying-title">Confirmando sua assinatura...</p>
+                <p class="assistant-verifying-sub">
+                    Estamos validando o pagamento junto ao servidor. Isso leva apenas alguns instantes.
+                </p>
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+        {
+            <div class="assistant-alert assistant-alert-error" role="alert">@ErrorMessage</div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(NoticeMessage))
+        {
+            <div class="assistant-alert assistant-alert-notice" role="status">@NoticeMessage</div>
+        }
+
+        @if (Plans.Count > 0 && CanStartSubscription && !IsVerifyingCheckout)
+        {
+            <div class="assistant-plan-selector" data-assistant-plans="true">
+                <p class="assistant-section-kicker">ESCOLHA SEU PLANO</p>
+                <div class="assistant-plan-grid" role="radiogroup" aria-label="Planos de assinatura LITURG">
+                    @foreach (var plan in Plans)
+                    {
+                        var isSelected = string.Equals(plan.PlanCode, SelectedPlanCode, StringComparison.OrdinalIgnoreCase);
+                        <button type="button"
+                                role="radio"
+                                aria-checked="@(isSelected ? "true" : "false")"
+                                class="assistant-plan-card @(isSelected ? "assistant-plan-card-selected" : "")"
+                                data-plan-option="@plan.PlanCode"
+                                disabled="@IsProcessing"
+                                @onclick="() => SelectPlanAsync(plan.PlanCode)">
+                            <div class="assistant-plan-card-header">
+                                <span class="assistant-plan-name">@plan.DisplayName</span>
+                                @if (!string.IsNullOrWhiteSpace(plan.SavingsLabel))
+                                {
+                                    <span class="assistant-plan-savings" data-plan-savings="@plan.PlanCode">@plan.SavingsLabel</span>
+                                }
+                                else if (plan.IsHighlighted)
+                                {
+                                    <span class="assistant-plan-savings">Recomendado</span>
+                                }
+                            </div>
+                            <div class="assistant-plan-price">
+                                <strong class="assistant-plan-amount">@plan.FormattedPrice</strong>
+                                <span class="assistant-plan-interval">@plan.IntervalSuffix</span>
+                            </div>
+                            @if (plan.TrialDays > 0)
+                            {
+                                <span class="assistant-plan-trial">@plan.TrialDays dias gratuitos para experimentar</span>
+                            }
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="assistant-paywall-actions">
+            @if (IsVerifyingCheckout)
+            {
+                <button type="button" class="assistant-btn assistant-btn-primary" disabled="true">
+                    <LiturgIcon Name="LiturgIconKind.Refresh" Size="18" />
+                    <span>Confirmando sua assinatura...</span>
+                </button>
+            }
+            else if (IsUnauthenticated)
+            {
+                <a class="assistant-btn assistant-btn-primary" href="/conta" data-assistant-signin-cta="true">
+                    <LiturgIcon Name="LiturgIconKind.Person" Size="18" />
+                    <span>Entrar na conta para assinar</span>
+                </a>
+            }
+            else
+            {
+                @if (CanRetryVerification && OnRetryVerification.HasDelegate)
+                {
+                    <button type="button"
+                            class="assistant-btn assistant-btn-primary"
+                            data-assistant-retry-verification="true"
+                            disabled="@IsProcessing"
+                            @onclick="OnRetryVerification">
+                        <LiturgIcon Name="LiturgIconKind.Refresh" Size="18" />
+                        <span>@(IsProcessing ? "Verificando..." : "Verificar novamente")</span>
+                    </button>
+                }
+
+                @if (CanStartSubscription)
+                {
+                    <button type="button"
+                            class="assistant-btn @(CanRetryVerification ? "assistant-btn-secondary" : "assistant-btn-primary")"
+                            data-assistant-subscribe-cta="true"
+                            disabled="@(!CanStartSubscription || IsProcessing || (Plans.Count > 0 && string.IsNullOrWhiteSpace(SelectedPlanCode)))"
+                            @onclick="OnStartSubscription">
+                        <LiturgIcon Name="LiturgIconKind.AutoAwesome" Size="18" />
+                        <span>@(IsProcessing ? "Iniciando assinatura..." : "Assinar plano LITURG")</span>
+                    </button>
+                }
+                else
+                {
+                    <p class="assistant-paywall-unavailable" data-assistant-purchase-unavailable="true">
+                        Novas assinaturas por este dispositivo estarão disponíveis em breve. Se você já assinou na Web com a mesma conta LITURG, toque abaixo para sincronizar seu acesso.
+                    </p>
+                }
+
+                @if (OnRestoreSubscription.HasDelegate)
+                {
+                    <button type="button"
+                            class="assistant-btn assistant-btn-secondary"
+                            data-assistant-restore-cta="true"
+                            disabled="@IsProcessing"
+                            @onclick="OnRestoreSubscription">
+                        <LiturgIcon Name="LiturgIconKind.Refresh" Size="18" />
+                        <span>Já assinei — verificar acesso</span>
+                    </button>
+                }
+            }
+        </div>
+
+        <p class="assistant-disclaimer" data-assistant-disclaimer="true">
+            Ferramenta de apoio ao estudo da Bíblia Católica e do Catecismo da Igreja Católica. Não substitui direção espiritual ou acompanhamento pastoral presencial.
+        </p>
+    </div>
+</section>
+
+@code {
+  /// <summary>
+  /// Indica se o usuário ainda não está autenticado na conta LITURG.
+  /// </summary>
+  [Parameter]
+  public bool IsUnauthenticated { get; set; }
+
+  /// <summary>
+  /// Indica se o host atual suporta iniciar o fluxo de assinatura.
+  /// </summary>
+  [Parameter]
+  public bool CanStartSubscription { get; set; } = true;
+
+  /// <summary>
+  /// Indica operação de compra ou verificação em andamento.
+  /// </summary>
+  [Parameter]
+  public bool IsProcessing { get; set; }
+
+  /// <summary>
+  /// Indica que o retorno pós-checkout está em verificação síncrona no servidor.
+  /// </summary>
+  [Parameter]
+  public bool IsVerifyingCheckout { get; set; }
+
+  /// <summary>
+  /// Indica se deve oferecer botão para tentar confirmar novamente uma sessão pendente.
+  /// </summary>
+  [Parameter]
+  public bool CanRetryVerification { get; set; }
+
+  /// <summary>
+  /// Lista de planos disponíveis para seleção antes do checkout.
+  /// </summary>
+  [Parameter]
+  public IReadOnlyList<SubscriptionPlanOptionModel> Plans { get; set; } = [];
+
+  /// <summary>
+  /// Código do plano atualmente selecionado.
+  /// </summary>
+  [Parameter]
+  public string? SelectedPlanCode { get; set; }
+
+  /// <summary>
+  /// Mensagem de erro amigável, quando houver.
+  /// </summary>
+  [Parameter]
+  public string? ErrorMessage { get; set; }
+
+  /// <summary>
+  /// Mensagem informativa opcional.
+  /// </summary>
+  [Parameter]
+  public string? NoticeMessage { get; set; }
+
+  /// <summary>
+  /// Evento acionado quando o usuário seleciona um plano no paywall.
+  /// </summary>
+  [Parameter]
+  public EventCallback<string> OnPlanSelected { get; set; }
+
+  /// <summary>
+  /// Evento acionado quando o usuário solicita iniciar a assinatura.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnStartSubscription { get; set; }
+
+  /// <summary>
+  /// Evento acionado quando o usuário solicita verificar novamente uma sessão de checkout pendente.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnRetryVerification { get; set; }
+
+  /// <summary>
+  /// Evento acionado quando o usuário solicita verificar ou restaurar uma assinatura já contratada.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnRestoreSubscription { get; set; }
+
+  private Task SelectPlanAsync(string planCode) =>
+    OnPlanSelected.HasDelegate ? OnPlanSelected.InvokeAsync(planCode) : Task.CompletedTask;
+}

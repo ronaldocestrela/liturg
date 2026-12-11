@@ -11,14 +11,25 @@ public sealed class ClientUiBoundaryTests
 {
     private static readonly string RepositoryRoot = FindRepositoryRoot();
 
+    private static readonly string BuildConfiguration =
+        typeof(ClientUiBoundaryTests).Assembly
+            .GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration
+        ??
+#if DEBUG
+        "Debug";
+#else
+        "Release";
+#endif
+
     private static readonly (string Name, string CsprojRelativePath, string? AssemblyRelativePath)[] ClientProjects =
     [
-        ("Liturg.UI.Razor", "src/Client/Liturg.UI.Razor/Liturg.UI.Razor.csproj", "src/Client/Liturg.UI.Razor/bin/Debug/net10.0/Liturg.UI.Razor.dll"),
-        ("Liturg.Client.Shared", "src/Client/Liturg.Client.Shared/Liturg.Client.Shared.csproj", "src/Client/Liturg.Client.Shared/bin/Debug/net10.0/Liturg.Client.Shared.dll"),
-        ("Liturg.Client.Device", "src/Client/Liturg.Client.Device/Liturg.Client.Device.csproj", "src/Client/Liturg.Client.Device/bin/Debug/net10.0/Liturg.Client.Device.dll"),
-        ("Liturg.Web", "src/Client/Liturg.Web/Liturg.Web.csproj", "src/Client/Liturg.Web/bin/Debug/net10.0/Liturg.Web.dll"),
-        ("Liturg.Web.Client", "src/Client/Liturg.Web.Client/Liturg.Web.Client.csproj", "src/Client/Liturg.Web.Client/bin/Debug/net10.0/Liturg.Web.Client.dll"),
-        ("Liturg.Mobile", "src/Client/Liturg.Mobile/Liturg.Mobile.csproj", "src/Client/Liturg.Mobile/bin/Debug/net10.0-android/Liturg.Mobile.dll"),
+        ("Liturg.Backoffice", "src/Client/Liturg.Backoffice/Liturg.Backoffice.csproj", $"src/Client/Liturg.Backoffice/bin/{BuildConfiguration}/net10.0/Liturg.Backoffice.dll"),
+        ("Liturg.UI.Razor", "src/Client/Liturg.UI.Razor/Liturg.UI.Razor.csproj", $"src/Client/Liturg.UI.Razor/bin/{BuildConfiguration}/net10.0/Liturg.UI.Razor.dll"),
+        ("Liturg.Client.Shared", "src/Client/Liturg.Client.Shared/Liturg.Client.Shared.csproj", $"src/Client/Liturg.Client.Shared/bin/{BuildConfiguration}/net10.0/Liturg.Client.Shared.dll"),
+        ("Liturg.Client.Device", "src/Client/Liturg.Client.Device/Liturg.Client.Device.csproj", $"src/Client/Liturg.Client.Device/bin/{BuildConfiguration}/net10.0/Liturg.Client.Device.dll"),
+        ("Liturg.Web", "src/Client/Liturg.Web/Liturg.Web.csproj", $"src/Client/Liturg.Web/bin/{BuildConfiguration}/net10.0/Liturg.Web.dll"),
+        ("Liturg.Web.Client", "src/Client/Liturg.Web.Client/Liturg.Web.Client.csproj", $"src/Client/Liturg.Web.Client/bin/{BuildConfiguration}/net10.0/Liturg.Web.Client.dll"),
+        ("Liturg.Mobile", "src/Client/Liturg.Mobile/Liturg.Mobile.csproj", $"src/Client/Liturg.Mobile/bin/{BuildConfiguration}/net10.0-android/Liturg.Mobile.dll"),
     ];
 
     /// <summary>
@@ -83,6 +94,40 @@ public sealed class ClientUiBoundaryTests
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
     }
 
+    /// <summary>
+    /// Garante que o Backoffice web permanece desacoplado do aplicativo devocional público (Liturg.Web, Liturg.UI.Razor, Liturg.Mobile).
+    /// </summary>
+    [Fact]
+    public void Backoffice_client_must_not_reference_public_devotional_clients()
+    {
+        var csprojPath = Path.Combine(RepositoryRoot, "src/Client/Liturg.Backoffice/Liturg.Backoffice.csproj");
+        Assert.True(File.Exists(csprojPath), $"Csproj ausente: {csprojPath}");
+
+        var document = XDocument.Load(csprojPath);
+        XNamespace msbuild = document.Root?.Name.Namespace ?? XNamespace.None;
+        string[] forbiddenClients =
+        [
+            "Liturg.Web",
+            "Liturg.Web.Client",
+            "Liturg.UI.Razor",
+            "Liturg.Client.Shared",
+            "Liturg.Client.Device",
+            "Liturg.Mobile"
+        ];
+
+        var violations = new List<string>();
+        foreach (var reference in document.Descendants(msbuild + "ProjectReference"))
+        {
+            var include = reference.Attribute("Include")?.Value ?? string.Empty;
+            if (forbiddenClients.Any(f => include.Contains(f, StringComparison.OrdinalIgnoreCase)))
+            {
+                violations.Add($"Liturg.Backoffice não pode referenciar cliente devocional '{include}'.");
+            }
+        }
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
     private static IEnumerable<string> GetAssemblyReferenceViolations(string projectName, string assemblyPath)
     {
         var runtimeAssemblies = Directory.GetFiles(RuntimeEnvironment.GetRuntimeDirectory(), "*.dll");
@@ -103,7 +148,9 @@ public sealed class ClientUiBoundaryTests
 
     private static bool IsForbiddenPackage(string name) =>
         name.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("Microsoft.Data.SqlClient", StringComparison.OrdinalIgnoreCase);
+        || name.Equals("Microsoft.Data.SqlClient", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("Stripe.net", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("Stripe", StringComparison.OrdinalIgnoreCase);
 
     private static string FindRepositoryRoot()
     {
