@@ -22,6 +22,12 @@ public sealed class BackofficeDeploymentGuardTests
     Assert.Contains("FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final", content);
     Assert.Contains("src/Client/Liturg.Backoffice/Liturg.Backoffice.csproj", content);
     Assert.Contains("USER $APP_UID", content);
+    Assert.Contains("/home/app/.aspnet/DataProtection-Keys", content);
+    Assert.Contains("chown -R \"$APP_UID:$APP_UID\" /home/app/.aspnet", content);
+    Assert.True(
+      content.IndexOf("/home/app/.aspnet/DataProtection-Keys", StringComparison.Ordinal)
+      < content.IndexOf("USER $APP_UID", StringComparison.Ordinal),
+      "O diretório de chaves DataProtection deve ser criado com chown para $APP_UID antes de USER $APP_UID.");
     Assert.Contains("EXPOSE 8080", content);
     Assert.Contains("ENTRYPOINT [\"dotnet\", \"Liturg.Backoffice.dll\"]", content);
     Assert.DoesNotContain("Liturg.Web", content, StringComparison.OrdinalIgnoreCase);

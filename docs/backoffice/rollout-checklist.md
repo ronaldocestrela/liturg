@@ -75,6 +75,13 @@ docker compose --env-file .env -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.prod.yml ps
 ```
 
+> **Troubleshooting (volume de DataProtection criado anteriormente como `root`):** se o volume `liturg-prod_liturg-prod-backoffice-keys` já tiver sido criado antes da imagem pré-criar `/home/app/.aspnet/DataProtection-Keys` com `$APP_UID`, o Docker não sobrescreve as permissões de um volume existente. Recrie o volume vazio (ou ajuste o dono com `chown 1654:1654`):
+> ```bash
+> docker compose --env-file .env -f docker-compose.prod.yml rm -sf backoffice
+> docker volume rm liturg-prod_liturg-prod-backoffice-keys
+> docker compose --env-file .env -f docker-compose.prod.yml up -d --build backoffice
+> ```
+
 ---
 
 ## 4. Critérios Objetivos de Go / No-Go

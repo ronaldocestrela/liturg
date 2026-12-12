@@ -12,6 +12,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/publish .
+RUN mkdir -p /home/app/.aspnet/DataProtection-Keys \
+    && chown -R "$APP_UID:$APP_UID" /home/app/.aspnet \
+    && chmod 700 /home/app/.aspnet/DataProtection-Keys
 USER $APP_UID
 EXPOSE 8080
 ENTRYPOINT ["dotnet", "Liturg.Backoffice.dll"]
