@@ -266,7 +266,7 @@ public sealed class AssistantScreenTests
       SelectedPlanCode = "liturg_anual",
       AvailablePlans =
       [
-        new SubscriptionPlanOptionModel("liturg_mensal", "LITURG Mensal", "month", "R$ 14,90", "/mês"),
+        new SubscriptionPlanOptionModel("liturg_mensal", "LITURG Mensal", "month", "R$ 17,90", "/mês"),
         new SubscriptionPlanOptionModel("liturg_anual", "LITURG Anual", "year", "R$ 142,80", "/ano", TrialDays: 7, IsHighlighted: true, SavingsLabel: "Economize 20%")
       ]
     };

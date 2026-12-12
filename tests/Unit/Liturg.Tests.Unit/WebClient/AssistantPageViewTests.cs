@@ -126,7 +126,7 @@ public sealed class AssistantPageViewTests
       if (path == "/assinaturas/planos")
       {
         return Task.FromResult(JsonResponse(
-          """{"isWebCheckoutEnabled":true,"provider":"stripe","plans":[{"planCode":"liturg_mensal","displayName":"LITURG Mensal","billingInterval":"month","amountCents":1490,"currency":"BRL","formattedPrice":"R$ 14,90","trialDays":0,"isHighlighted":false},{"planCode":"liturg_anual","displayName":"LITURG Anual","billingInterval":"year","amountCents":14280,"currency":"BRL","formattedPrice":"R$ 142,80","trialDays":0,"isHighlighted":true}]}"""));
+          """{"isWebCheckoutEnabled":true,"provider":"stripe","plans":[{"planCode":"liturg_mensal","displayName":"LITURG Mensal","billingInterval":"month","amountCents":1790,"currency":"BRL","formattedPrice":"R$ 17,90","trialDays":0,"isHighlighted":false},{"planCode":"liturg_anual","displayName":"LITURG Anual","billingInterval":"year","amountCents":14280,"currency":"BRL","formattedPrice":"R$ 142,80","trialDays":0,"isHighlighted":true}]}"""));
       }
 
       if (path == "/assinaturas/atual")

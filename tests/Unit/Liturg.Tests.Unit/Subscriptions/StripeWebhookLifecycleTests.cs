@@ -307,8 +307,8 @@ public sealed class StripeWebhookLifecycleTests
             "id": "ch_dahlia_01",
             "customer": "cus_ref_01",
             "invoice": "in_ref_01",
-            "amount": 1490,
-            "amount_refunded": 1490,
+            "amount": 1790,
+            "amount_refunded": 1790,
             "refunded": true
           }
         }
@@ -333,7 +333,7 @@ public sealed class StripeWebhookLifecycleTests
             "id": "ch_dahlia_02",
             "customer": "cus_ref_01",
             "invoice": "in_ref_01",
-            "amount": 1490,
+            "amount": 1790,
             "amount_refunded": 500,
             "refunded": false
           }
@@ -357,7 +357,7 @@ public sealed class StripeWebhookLifecycleTests
           "object": {
             "id": "dp_dahlia_01",
             "charge": "ch_disputed_01",
-            "amount": 1490,
+            "amount": 1790,
             "reason": "fraudulent"
           }
         }
@@ -692,7 +692,7 @@ public sealed class StripeWebhookLifecycleTests
             PlanCode = "liturg_mensal",
             DisplayName = "Plano Mensal",
             BillingInterval = "month",
-            AmountCents = 1490,
+            AmountCents = 1790,
             Currency = "BRL"
           },
           new StripePlanCatalogItemOptions
@@ -700,7 +700,7 @@ public sealed class StripeWebhookLifecycleTests
             PlanCode = "liturg_anual",
             DisplayName = "Plano Anual",
             BillingInterval = "year",
-            AmountCents = 14900,
+            AmountCents = 17900,
             Currency = "BRL"
           }
         ]

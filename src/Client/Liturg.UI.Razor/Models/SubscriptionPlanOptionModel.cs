@@ -6,7 +6,7 @@ namespace Liturg.UI.Razor.Models;
 /// <param name="PlanCode">Código interno do plano (ex.: <c>liturg_mensal</c> ou <c>liturg_anual</c>).</param>
 /// <param name="DisplayName">Nome editorial em Português do plano.</param>
 /// <param name="BillingInterval">Periodicidade da cobrança (<c>month</c> ou <c>year</c>).</param>
-/// <param name="FormattedPrice">Preço formatado para exibição ao usuário (ex.: <c>R$ 14,90</c>).</param>
+/// <param name="FormattedPrice">Preço formatado para exibição ao usuário (ex.: <c>R$ 17,90</c>).</param>
 /// <param name="IntervalSuffix">Sufixo editorial da periodicidade (ex.: <c>/mês</c> ou <c>/ano</c>).</param>
 /// <param name="TrialDays">Quantidade de dias de degustação gratuita (<c>0</c> quando não houver).</param>
 /// <param name="IsHighlighted">Indica se o plano possui destaque visual discreto.</param>

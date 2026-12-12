@@ -27,7 +27,7 @@ public sealed class ConfiguredPaymentPlanCatalogTests
             PlanCode = "liturg_mensal",
             DisplayName = "Plano Mensal",
             BillingInterval = "month",
-            AmountCents = 1490,
+            AmountCents = 1790,
             Currency = "BRL",
             IsHighlighted = false,
             Enabled = true
@@ -37,7 +37,7 @@ public sealed class ConfiguredPaymentPlanCatalogTests
             PlanCode = "liturg_anual",
             DisplayName = "Plano Anual",
             BillingInterval = "year",
-            AmountCents = 14900,
+            AmountCents = 17900,
             Currency = "brl",
             PriceId = "price_annual_override",
             TrialDays = 14,
@@ -78,7 +78,7 @@ public sealed class ConfiguredPaymentPlanCatalogTests
     var monthly = plans[0];
     Assert.Equal("liturg_mensal", monthly.PlanCode.Value);
     Assert.Equal(SubscriptionBillingInterval.Month, monthly.BillingInterval);
-    Assert.Equal(1490, monthly.AmountCents);
+    Assert.Equal(1790, monthly.AmountCents);
     Assert.Equal("BRL", monthly.Currency);
     Assert.Equal(7, monthly.TrialDays);
     Assert.False(monthly.IsHighlighted);
@@ -86,7 +86,7 @@ public sealed class ConfiguredPaymentPlanCatalogTests
     var annual = plans[1];
     Assert.Equal("liturg_anual", annual.PlanCode.Value);
     Assert.Equal(SubscriptionBillingInterval.Year, annual.BillingInterval);
-    Assert.Equal(14900, annual.AmountCents);
+    Assert.Equal(17900, annual.AmountCents);
     Assert.Equal("BRL", annual.Currency);
     Assert.Equal(14, annual.TrialDays);
     Assert.True(annual.IsHighlighted);
@@ -120,7 +120,7 @@ public sealed class ConfiguredPaymentPlanCatalogTests
             PlanCode = "liturg_mensal",
             DisplayName = "Plano Mensal",
             BillingInterval = "month",
-            AmountCents = 1490,
+            AmountCents = 1790,
             Currency = "BRL",
             Enabled = true
           }

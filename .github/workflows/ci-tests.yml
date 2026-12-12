@@ -161,3 +161,12 @@ jobs:
 
       - name: Build Backoffice Docker image
         run: docker build -f src/Client/Liturg.Backoffice/Dockerfile -t liturg-backoffice:ci .
+
+      - name: Verify Backoffice DataProtection-Keys volume permissions
+        run: |
+          docker volume create liturg-ci-backoffice-keys
+          trap 'docker volume rm -f liturg-ci-backoffice-keys' EXIT
+          docker run --rm --entrypoint sh \
+            -v liturg-ci-backoffice-keys:/home/app/.aspnet/DataProtection-Keys \
+            liturg-backoffice:ci \
+            -c 'touch /home/app/.aspnet/DataProtection-Keys/.write-test && rm /home/app/.aspnet/DataProtection-Keys/.write-test'
