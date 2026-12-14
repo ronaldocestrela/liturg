@@ -145,7 +145,7 @@ public sealed class AssistantPageViewTests
     {
       Assert.NotNull(cut.Find("[data-plan-option=\"liturg_mensal\"]"));
       Assert.NotNull(cut.Find("[data-plan-option=\"liturg_anual\"]"));
-      Assert.Contains("Economize 20%", cut.Find("[data-plan-savings=\"liturg_anual\"]").TextContent, StringComparison.Ordinal);
+      Assert.Contains("Economize 34%", cut.Find("[data-plan-savings=\"liturg_anual\"]").TextContent, StringComparison.Ordinal);
     });
 
     cut.Find("[data-plan-option=\"liturg_mensal\"]").Click();
