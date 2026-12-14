@@ -149,7 +149,8 @@ public static class LiturgyUiMapper
           "ORAÇÃO DO DIA",
           "Coleta",
           GetCollect(source),
-          UseCapitular: false),
+          UseCapitular: false,
+          FormatVerseNumbers: false),
         null),
       _ => (
         new ReadingBlockModel(
