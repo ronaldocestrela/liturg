@@ -168,7 +168,7 @@ public sealed class CreateSubscriptionCheckoutCommandTests
     Assert.Equal(7, result.Value.Plans[0].TrialDays);
     Assert.Equal("liturg_anual", result.Value.Plans[1].PlanCode);
     Assert.Equal("year", result.Value.Plans[1].BillingInterval);
-    Assert.Equal("R$ 149,00", result.Value.Plans[1].FormattedPrice);
+    Assert.Equal("R$ 179,00", result.Value.Plans[1].FormattedPrice);
     Assert.True(result.Value.Plans[1].IsHighlighted);
   }
 

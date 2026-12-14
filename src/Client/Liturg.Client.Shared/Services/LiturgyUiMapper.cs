@@ -143,13 +143,14 @@ public static class LiturgyUiMapper
           GetGospelTitle(source),
           GetGospelText(source),
           ShowGospelHonorific: true),
-        new AcclamationModel("Palavra do Senhor.", "Graças a Deus.")),
+        new AcclamationModel("Palavra da Salvação.", "Glória a vós, Senhor.")),
       "oracoes" => (
         new ReadingBlockModel(
           "ORAÇÃO DO DIA",
           "Coleta",
           GetCollect(source),
-          UseCapitular: false),
+          UseCapitular: false,
+          FormatVerseNumbers: false),
         null),
       _ => (
         new ReadingBlockModel(

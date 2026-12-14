@@ -161,6 +161,23 @@ body:has(.liturg-aparencia-vigilia) {
   color: var(--liturg-primary);
 }
 
+.reading-verse-number {
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  font-size: 0.65em;
+  font-weight: 600;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+  top: -0.45em;
+  color: var(--liturg-secondary);
+  margin-inline: 0.18em 0.22em;
+  user-select: none;
+}
+
+.reading-verse-number:first-child {
+  margin-inline-start: 0;
+}
+
 .reading-card,
 .list-card {
   background: var(--liturg-surface-low);

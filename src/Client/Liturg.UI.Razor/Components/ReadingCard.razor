@@ -1,4 +1,5 @@
 @namespace Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Formatting
 @using Liturg.UI.Razor.Models
 
 <article class="reading-card">
@@ -27,10 +28,29 @@
     }
     <SacredOrnamentDivider />
     <p class="reading-body">
-        @if (Block.UseCapitular && !string.IsNullOrEmpty(Block.Body))
+        @if (Block.FormatVerseNumbers && !string.IsNullOrEmpty(Block.Body))
         {
-            <span class="reading-capitular" aria-hidden="true">@Block.Body[0]</span>
-            <span>@Block.Body[1..]</span>
+            var capitularApplied = !Block.UseCapitular;
+            @foreach (var segment in _segments)
+            {
+                if (segment.IsVerseNumber)
+                {
+                    <sup class="reading-verse-number">@segment.Text</sup>
+                }
+                else if (!capitularApplied && !string.IsNullOrEmpty(segment.Text))
+                {
+                    capitularApplied = true;
+                    <span class="reading-capitular" aria-hidden="true">@segment.Text[0]</span><span>@segment.Text[1..]</span>
+                }
+                else
+                {
+                    @segment.Text
+                }
+            }
+        }
+        else if (Block.UseCapitular && !string.IsNullOrEmpty(Block.Body))
+        {
+            <span class="reading-capitular" aria-hidden="true">@Block.Body[0]</span><span>@Block.Body[1..]</span>
         }
         else
         {
@@ -40,6 +60,10 @@
 </article>
 
 @code {
+  private string? _cachedBody;
+  private bool _cachedFormatVerseNumbers;
+  private IReadOnlyList<ScriptureTextSegment> _segments = [];
+
   /// <summary>
   /// Bloco de leitura com kicker, título e corpo.
   /// </summary>
@@ -51,4 +75,23 @@
   /// </summary>
   [Parameter]
   public EventCallback OnShare { get; set; }
+
+  /// <inheritdoc />
+  protected override void OnParametersSet()
+  {
+    if (Block is null || !Block.FormatVerseNumbers || string.IsNullOrEmpty(Block.Body))
+    {
+      _cachedBody = null;
+      _cachedFormatVerseNumbers = false;
+      _segments = [];
+      return;
+    }
+
+    if (!_cachedFormatVerseNumbers || !string.Equals(_cachedBody, Block.Body, StringComparison.Ordinal))
+    {
+      _cachedBody = Block.Body;
+      _cachedFormatVerseNumbers = true;
+      _segments = ScriptureVerseParser.Parse(Block.Body);
+    }
+  }
 }
