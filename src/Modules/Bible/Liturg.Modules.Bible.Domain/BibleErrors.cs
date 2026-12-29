@@ -142,4 +142,100 @@ public static class BibleErrors
     "Bible.BookNotFound",
     "O livro bíblico solicitado não foi encontrado.",
     ErrorType.NotFound);
+
+  /// <summary>
+  /// Identificador de usuário inválido ou vazio para operação do desafio bíblico.
+  /// </summary>
+  public static readonly Error InvalidUserId = new(
+    "BibleChallenge.InvalidUserId",
+    "O identificador do usuário autenticado é obrigatório.",
+    ErrorType.Validation);
+
+  /// <summary>
+  /// O usuário já possui um ciclo ativo do Desafio da Bíblia em 1 Ano.
+  /// </summary>
+  public static readonly Error ActiveCycleAlreadyExists = new(
+    "BibleChallenge.ActiveCycleAlreadyExists",
+    "Já existe um ciclo ativo do Desafio da Bíblia em 1 Ano para esta conta. Utilize o fluxo de reinício para arquivar o ciclo atual.",
+    ErrorType.Conflict);
+
+  /// <summary>
+  /// O usuário não possui um ciclo ativo do Desafio da Bíblia em 1 Ano.
+  /// </summary>
+  public static readonly Error ActiveCycleNotFound = new(
+    "BibleChallenge.ActiveCycleNotFound",
+    "Não há um ciclo ativo do Desafio da Bíblia em 1 Ano para esta conta.",
+    ErrorType.NotFound);
+
+  /// <summary>
+  /// A operação exige que o ciclo do desafio esteja no status ativo.
+  /// </summary>
+  public static readonly Error ChallengeNotActive = new(
+    "BibleChallenge.NotActive",
+    "Este ciclo do Desafio da Bíblia não está ativo e não pode ser alterado.",
+    ErrorType.Conflict);
+
+  /// <summary>
+  /// Índice canônico de capítulo fora do intervalo oficial (1 a 1.301).
+  /// </summary>
+  public static readonly Error InvalidCanonicalChapterIndex = new(
+    "BibleChallenge.InvalidCanonicalChapterIndex",
+    "O índice canônico do capítulo deve estar entre 1 e 1.301.",
+    ErrorType.Validation);
+
+  /// <summary>
+  /// Número do dia do cronograma menor ou igual a zero.
+  /// </summary>
+  public static readonly Error InvalidDayNumber = new(
+    "BibleChallenge.InvalidDayNumber",
+    "O número do dia do cronograma deve ser maior ou igual a 1.",
+    ErrorType.Validation);
+
+  /// <summary>
+  /// Dia solicitado não existe no cronograma atual do ciclo.
+  /// </summary>
+  public static readonly Error ScheduleDayNotFound = new(
+    "BibleChallenge.ScheduleDayNotFound",
+    "O dia informado não foi encontrado no cronograma atual do desafio.",
+    ErrorType.NotFound);
+
+  /// <summary>
+  /// O prazo original do desafio já venceu e exige uma nova data final para recálculo do ritmo.
+  /// </summary>
+  public static readonly Error DeadlineExpired = new(
+    "BibleChallenge.DeadlineExpired",
+    "O prazo original do desafio já venceu. Informe uma nova data final para recalcular o ritmo.",
+    ErrorType.Validation);
+
+  /// <summary>
+  /// Nova data final informada para recálculo é anterior à data de referência.
+  /// </summary>
+  public static readonly Error InvalidTargetEndDate = new(
+    "BibleChallenge.InvalidTargetEndDate",
+    "A nova data final deve ser igual ou posterior à data de referência.",
+    ErrorType.Validation);
+
+  /// <summary>
+  /// Não há capítulos pendentes para redistribuir no cronograma do ciclo.
+  /// </summary>
+  public static readonly Error NoRemainingChaptersToRecalculate = new(
+    "BibleChallenge.NoRemainingChapters",
+    "Todos os capítulos do ciclo já foram concluídos; não há capítulos pendentes para recalcular.",
+    ErrorType.Conflict);
+
+  /// <summary>
+  /// O catálogo canônico de 1.301 capítulos ainda não foi ingerido no banco de dados.
+  /// </summary>
+  public static readonly Error BibleCatalogNotIngested = new(
+    "BibleChallenge.CatalogNotIngested",
+    "O texto canônico da Bíblia Católica (1.301 capítulos) ainda não está disponível para iniciar ou recalcular o desafio.",
+    ErrorType.Conflict);
+
+  /// <summary>
+  /// Conflito de concorrência ao atualizar o ciclo do desafio bíblico.
+  /// </summary>
+  public static readonly Error ConcurrencyConflict = new(
+    "BibleChallenge.ConcurrencyConflict",
+    "O ciclo do desafio foi atualizado por outra requisição simultânea. Recarregue os dados e tente novamente.",
+    ErrorType.Conflict);
 }

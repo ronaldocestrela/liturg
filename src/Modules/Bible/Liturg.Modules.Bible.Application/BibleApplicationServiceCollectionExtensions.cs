@@ -1,4 +1,6 @@
+using Liturg.Modules.Bible.Application.Challenge;
 using Liturg.Modules.Bible.Application.Ingestion;
+using Liturg.Modules.Bible.Application.Reading;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Liturg.Modules.Bible.Application;
@@ -16,7 +18,19 @@ public static class BibleApplicationServiceCollectionExtensions
   public static IServiceCollection AddBibleApplication(this IServiceCollection services)
   {
     ArgumentNullException.ThrowIfNull(services);
+
     services.AddScoped<IngestBibleCorpusCommand>();
+    services.AddScoped<StartBibleChallengeCommand>();
+    services.AddScoped<GetActiveBibleChallengeQuery>();
+    services.AddScoped<GetBibleChallengeScheduleQuery>();
+    services.AddScoped<GetBibleChapterTextQuery>();
+    services.AddScoped<GetBibleDayReadingQuery>();
+    services.AddScoped<SetChapterCompletionCommand>();
+    services.AddScoped<CompleteChallengeDayCommand>();
+    services.AddScoped<RecalculateBibleChallengePaceCommand>();
+    services.AddScoped<RestartBibleChallengeCommand>();
+    services.AddScoped<ListBibleChallengeCyclesQuery>();
+
     return services;
   }
 }

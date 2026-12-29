@@ -18,6 +18,21 @@ public sealed class BibleDbContext(DbContextOptions<BibleDbContext> options) : D
   /// </summary>
   public DbSet<BibleChapterEntity> Chapters => Set<BibleChapterEntity>();
 
+  /// <summary>
+  /// Ciclos do Desafio de Leitura da Bíblia em 1 Ano por usuário autenticado.
+  /// </summary>
+  public DbSet<BibleChallengeCycleEntity> ChallengeCycles => Set<BibleChallengeCycleEntity>();
+
+  /// <summary>
+  /// Dias alocados nos cronogramas dos ciclos do desafio bíblico.
+  /// </summary>
+  public DbSet<BibleChallengeScheduleDayEntity> ChallengeScheduleDays => Set<BibleChallengeScheduleDayEntity>();
+
+  /// <summary>
+  /// Conclusões individuais de capítulos registradas nos ciclos do desafio bíblico.
+  /// </summary>
+  public DbSet<BibleChapterCompletionEntity> ChallengeCompletions => Set<BibleChapterCompletionEntity>();
+
   /// <inheritdoc />
   protected override void OnModelCreating(ModelBuilder modelBuilder)
   {

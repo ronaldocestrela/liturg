@@ -39,6 +39,7 @@ public static class BibleInfrastructureServiceCollectionExtensions
 
     services.AddScoped<IBibleTextRepository, SqlBibleTextRepository>();
     services.AddScoped<IBibleIngestionRepository, SqlBibleIngestionRepository>();
+    services.AddScoped<IBibleChallengeRepository, SqlBibleChallengeRepository>();
     services.AddBibleApplication();
     return services;
   }

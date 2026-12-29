@@ -64,6 +64,112 @@ namespace Liturg.Modules.Bible.Infrastructure.Migrations
                     b.ToTable("BibleBooks", "bible");
                 });
 
+            modelBuilder.Entity("Liturg.Modules.Bible.Infrastructure.Persistence.BibleChallengeCycleEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ArchivedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("CurrentScheduleVersion")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RecalculationCount")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("StartedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("nvarchar(24)");
+
+                    b.Property<DateOnly>("TargetEndDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_BibleChallengeCycles_UserId_Active")
+                        .HasFilter("[Status] = N'Active'");
+
+                    b.HasIndex("UserId", "StartedAtUtc")
+                        .HasDatabaseName("IX_BibleChallengeCycles_UserId_StartedAtUtc");
+
+                    b.ToTable("BibleChallengeCycles", "bible");
+                });
+
+            modelBuilder.Entity("Liturg.Modules.Bible.Infrastructure.Persistence.BibleChallengeScheduleDayEntity", b =>
+                {
+                    b.Property<Guid>("CycleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("DayNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ChapterIndicesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateOnly>("ScheduledDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("TotalVerses")
+                        .HasColumnType("int");
+
+                    b.HasKey("CycleId", "DayNumber");
+
+                    b.HasIndex("CycleId", "ScheduledDate")
+                        .HasDatabaseName("IX_BibleChallengeScheduleDays_CycleId_ScheduledDate");
+
+                    b.ToTable("BibleChallengeScheduleDays", "bible");
+                });
+
+            modelBuilder.Entity("Liturg.Modules.Bible.Infrastructure.Persistence.BibleChapterCompletionEntity", b =>
+                {
+                    b.Property<Guid>("CycleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("CanonicalChapterIndex")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CompletedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly>("CompletedOnDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("CycleId", "CanonicalChapterIndex");
+
+                    b.HasIndex("CanonicalChapterIndex");
+
+                    b.HasIndex("CycleId", "CompletedOnDate")
+                        .HasDatabaseName("IX_BibleChapterCompletions_CycleId_CompletedOnDate");
+
+                    b.ToTable("BibleChapterCompletions", "bible");
+                });
+
             modelBuilder.Entity("Liturg.Modules.Bible.Infrastructure.Persistence.BibleChapterEntity", b =>
                 {
                     b.Property<int>("CanonicalIndex")
@@ -123,6 +229,30 @@ namespace Liturg.Modules.Bible.Infrastructure.Migrations
                     b.ToTable("BibleChapters", "bible");
                 });
 
+            modelBuilder.Entity("Liturg.Modules.Bible.Infrastructure.Persistence.BibleChallengeScheduleDayEntity", b =>
+                {
+                    b.HasOne("Liturg.Modules.Bible.Infrastructure.Persistence.BibleChallengeCycleEntity", null)
+                        .WithMany("ScheduleDays")
+                        .HasForeignKey("CycleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Liturg.Modules.Bible.Infrastructure.Persistence.BibleChapterCompletionEntity", b =>
+                {
+                    b.HasOne("Liturg.Modules.Bible.Infrastructure.Persistence.BibleChapterEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CanonicalChapterIndex")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Liturg.Modules.Bible.Infrastructure.Persistence.BibleChallengeCycleEntity", null)
+                        .WithMany("Completions")
+                        .HasForeignKey("CycleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Liturg.Modules.Bible.Infrastructure.Persistence.BibleChapterEntity", b =>
                 {
                     b.HasOne("Liturg.Modules.Bible.Infrastructure.Persistence.BibleBookEntity", null)
@@ -130,6 +260,13 @@ namespace Liturg.Modules.Bible.Infrastructure.Migrations
                         .HasForeignKey("BookOrder")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Liturg.Modules.Bible.Infrastructure.Persistence.BibleChallengeCycleEntity", b =>
+                {
+                    b.Navigation("Completions");
+
+                    b.Navigation("ScheduleDays");
                 });
 #pragma warning restore 612, 618
         }

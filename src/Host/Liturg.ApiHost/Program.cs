@@ -79,6 +79,7 @@ builder.Services.AddCors(options =>
 });
 
 var permitLimit = builder.Configuration.GetValue("RateLimiting:PermitLimit", 60);
+var authenticatedPermitLimit = builder.Configuration.GetValue("RateLimiting:AuthenticatedPermitLimit", 60);
 var assistantPermitLimit = builder.Configuration.GetValue("RateLimiting:AssistantPermitLimit", 15);
 var backofficePermitLimit = builder.Configuration.GetValue("RateLimiting:BackofficePermitLimit", 120);
 var backofficeAuthPermitLimit = builder.Configuration.GetValue("RateLimiting:BackofficeAuthPermitLimit", 10);
@@ -148,7 +149,7 @@ builder.Services.AddRateLimiter(options =>
         userId,
         _ => new FixedWindowRateLimiterOptions
         {
-          PermitLimit = 60,
+          PermitLimit = authenticatedPermitLimit,
           Window = TimeSpan.FromMinutes(1),
           QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
           QueueLimit = 0,

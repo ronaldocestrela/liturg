@@ -73,4 +73,11 @@ public interface IBibleTextRepository
   /// <param name="cancellationToken">Token de cancelamento.</param>
   /// <returns>Lista ordenada de <see cref="BibleChapterWeight"/>.</returns>
   Task<IReadOnlyList<BibleChapterWeight>> GetAllChapterWeightsAsync(CancellationToken cancellationToken = default);
+
+  /// <summary>
+  /// Obtém o catálogo leve (sem versículos) de todos os capítulos canônicos em ordem crescente de índice global.
+  /// </summary>
+  /// <param name="cancellationToken">Token de cancelamento.</param>
+  /// <returns>Lista ordenada de <see cref="BibleChapterCatalogEntry"/>.</returns>
+  Task<IReadOnlyList<BibleChapterCatalogEntry>> GetChapterCatalogAsync(CancellationToken cancellationToken = default);
 }

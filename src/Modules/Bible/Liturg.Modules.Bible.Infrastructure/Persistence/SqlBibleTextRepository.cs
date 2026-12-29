@@ -160,6 +160,45 @@ public sealed class SqlBibleTextRepository(BibleDbContext dbContext) : IBibleTex
     return rows;
   }
 
+  /// <inheritdoc />
+  public async Task<IReadOnlyList<BibleChapterCatalogEntry>> GetChapterCatalogAsync(
+    CancellationToken cancellationToken = default)
+  {
+    var rows = await dbContext.Chapters
+      .AsNoTracking()
+      .OrderBy(c => c.CanonicalIndex)
+      .Select(c => new
+      {
+        c.CanonicalIndex,
+        c.BookOrder,
+        c.BookAbbreviation,
+        c.BookName,
+        c.ChapterNumber,
+        c.VerseCount
+      })
+      .ToListAsync(cancellationToken);
+
+    var result = new BibleChapterCatalogEntry[rows.Count];
+    for (var i = 0; i < rows.Count; i++)
+    {
+      var row = rows[i];
+      var testament = row.BookOrder is >= 1 and <= BibleModule.ExpectedBookCount
+        ? CatholicBibleCanon.Books[row.BookOrder - 1].Testament
+        : Testament.OldTestament;
+
+      result[i] = new BibleChapterCatalogEntry(
+        row.CanonicalIndex,
+        row.BookOrder,
+        row.BookAbbreviation,
+        row.BookName,
+        testament,
+        row.ChapterNumber,
+        row.VerseCount);
+    }
+
+    return Array.AsReadOnly(result);
+  }
+
   private static BibleBook ToDomain(BibleBookEntity entity) =>
     new(
       entity.Order,
