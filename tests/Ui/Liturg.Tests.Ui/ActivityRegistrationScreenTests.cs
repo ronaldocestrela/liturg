@@ -66,4 +66,31 @@ public sealed class ActivityRegistrationScreenTests
     Assert.Contains("Rezada hoje", doneBtn.TextContent, StringComparison.Ordinal);
     Assert.True(doneBtn.HasAttribute("disabled"));
   }
+
+  /// <summary>
+  /// Quando ambas as ações estão visíveis, renderiza os botões de marcar como rezada e favoritar na barra de ações.
+  /// </summary>
+  [Fact]
+  public void PrayerDetailScreen_exibe_marcar_como_rezada_e_favoritar_em_prayer_detail_actions()
+  {
+    using var ctx = new BunitContext();
+
+    var cut = ctx.Render<PrayerDetailScreen>(parameters => parameters
+      .Add(p => p.Kicker, "EUCARÍSTICAS")
+      .Add(p => p.Title, "Alma de Cristo")
+      .Add(p => p.Text, "Alma de Cristo, santificai-me.")
+      .Add(p => p.ShowPrayedAction, true)
+      .Add(p => p.IsPrayedToday, false)
+      .Add(p => p.ShowFavoriteToggle, true)
+      .Add(p => p.IsFavorite, false));
+
+    var buttons = cut.FindAll(".prayer-detail-actions button");
+    Assert.Equal(2, buttons.Count);
+    Assert.Contains("Marcar como rezada", buttons[0].TextContent, StringComparison.Ordinal);
+    Assert.Contains("player-btn", buttons[0].ClassList);
+    Assert.Contains("player-btn-primary", buttons[0].ClassList);
+    Assert.Contains("Favoritar", buttons[1].TextContent, StringComparison.Ordinal);
+    Assert.Contains("player-btn", buttons[1].ClassList);
+    Assert.Contains("player-btn-outline", buttons[1].ClassList);
+  }
 }

@@ -103,6 +103,7 @@ body:has(.liturg-aparencia-vigilia) {
     --liturg-text-muted: #C4B8A8;
     --liturg-border: #332B24;
     --liturg-primary: #E5A1AD;
+    --liturg-on-primary: #4D0C19;
     --liturg-secondary: #E1BC6B;
     --liturg-tertiary: #91C9AC;
   }
@@ -620,10 +621,10 @@ body:has(.liturg-aparencia-vigilia) {
 
 .settings-chip-selected {
   background: var(--liturg-primary);
-  color: #FFFDF9;
+  color: var(--liturg-on-primary);
 }
 
-.liturg-theme-root button {
+:where(.liturg-theme-root) button {
   font: inherit;
   color: inherit;
   cursor: pointer;
@@ -723,15 +724,21 @@ body:has(.liturg-aparencia-vigilia) {
 
 .player-btn {
   flex: 1;
-  height: 52px;
+  min-height: 52px;
+  padding: 12px 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   border-radius: var(--liturg-radius-lg);
   font: inherit;
   font-weight: 600;
+  text-align: center;
 }
 
 .player-btn-primary {
   background: var(--liturg-primary);
-  color: #FFFDF9;
+  color: var(--liturg-on-primary);
   border: none;
 }
 
@@ -1395,6 +1402,21 @@ body:has(.liturg-aparencia-vigilia) {
 
 .prayer-detail-title {
   color: var(--liturg-primary);
+}
+
+.prayer-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0 24px;
+}
+
+.prayer-detail-actions .player-btn {
+  flex: 1 1 180px;
+}
+
+.prayer-detail-actions .player-btn:disabled {
+  cursor: default;
 }
 
 .settings-close-btn {
