@@ -23,6 +23,10 @@ public sealed class ModuleStructureAndIsolationTests
         "src/Modules/Backoffice/Liturg.Modules.Backoffice.Application/Liturg.Modules.Backoffice.Application.csproj",
         "src/Modules/Backoffice/Liturg.Modules.Backoffice.Infrastructure/Liturg.Modules.Backoffice.Infrastructure.csproj",
         "src/Modules/Backoffice/Liturg.Modules.Backoffice.Api/Liturg.Modules.Backoffice.Api.csproj",
+        "src/Modules/Bible/Liturg.Modules.Bible.Domain/Liturg.Modules.Bible.Domain.csproj",
+        "src/Modules/Bible/Liturg.Modules.Bible.Application/Liturg.Modules.Bible.Application.csproj",
+        "src/Modules/Bible/Liturg.Modules.Bible.Infrastructure/Liturg.Modules.Bible.Infrastructure.csproj",
+        "src/Modules/Bible/Liturg.Modules.Bible.Api/Liturg.Modules.Bible.Api.csproj",
     ];
 
     /// <summary>
@@ -148,6 +152,31 @@ public sealed class ModuleStructureAndIsolationTests
         AssertAllowedProjectReferences(
             "src/Modules/Backoffice/Liturg.Modules.Backoffice.Api/Liturg.Modules.Backoffice.Api.csproj",
             allowedProjectNames: ["Liturg.Modules.Backoffice.Application", "Liturg.Modules.Backoffice.Domain"],
+            forbidEfCore: true,
+            violations);
+
+        // ADR-0052: Módulo Bible permanece isolado, consumindo o cânon católico via Liturg.SharedKernel.
+        AssertAllowedProjectReferences(
+            "src/Modules/Bible/Liturg.Modules.Bible.Domain/Liturg.Modules.Bible.Domain.csproj",
+            allowedProjectNames: ["Liturg.SharedKernel"],
+            forbidEfCore: true,
+            violations);
+
+        AssertAllowedProjectReferences(
+            "src/Modules/Bible/Liturg.Modules.Bible.Application/Liturg.Modules.Bible.Application.csproj",
+            allowedProjectNames: ["Liturg.SharedKernel", "Liturg.Modules.Bible.Domain"],
+            forbidEfCore: true,
+            violations);
+
+        AssertAllowedProjectReferences(
+            "src/Modules/Bible/Liturg.Modules.Bible.Infrastructure/Liturg.Modules.Bible.Infrastructure.csproj",
+            allowedProjectNames: ["Liturg.Modules.Bible.Application", "Liturg.Modules.Bible.Domain"],
+            forbidEfCore: false,
+            violations);
+
+        AssertAllowedProjectReferences(
+            "src/Modules/Bible/Liturg.Modules.Bible.Api/Liturg.Modules.Bible.Api.csproj",
+            allowedProjectNames: ["Liturg.Modules.Bible.Application", "Liturg.Modules.Bible.Domain"],
             forbidEfCore: true,
             violations);
 

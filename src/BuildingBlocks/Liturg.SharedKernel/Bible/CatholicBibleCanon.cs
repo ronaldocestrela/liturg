@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace Liturg.Modules.Assistant.Domain.Knowledge;
+namespace Liturg.SharedKernel.Bible;
 
 /// <summary>
 /// Metadados canônicos de um livro da Bíblia Católica Apostólica Romana.
@@ -113,9 +113,9 @@ public static class CatholicBibleCanon
   public static IReadOnlyList<CatholicBibleBook> Books => AllBooks;
 
   /// <summary>
-  /// Tokens normalizados (nomes, abreviações e aliases) ordenados do mais longo para o mais curto para parsing.
+  /// Tokens normalizados (nomes, abreviações e aliases) ordenados do mais longo para o mais curto para parsing de referências.
   /// </summary>
-  internal static IReadOnlyList<string> OrderedNormalizedTokens { get; } =
+  public static IReadOnlyList<string> OrderedNormalizedTokens { get; } =
     LookupByNormalizedToken.Keys
       .OrderByDescending(k => k.Length)
       .ThenBy(k => k, StringComparer.Ordinal)
@@ -151,7 +151,7 @@ public static class CatholicBibleCanon
   /// </summary>
   /// <param name="value">Texto de entrada.</param>
   /// <returns>Texto normalizado em minúsculas sem acentos.</returns>
-  internal static string NormalizeToken(string value)
+  public static string NormalizeToken(string value)
   {
     var decomposed = value.Trim().Normalize(NormalizationForm.FormD);
     var sb = new StringBuilder(decomposed.Length);

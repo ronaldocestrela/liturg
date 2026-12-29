@@ -45,6 +45,9 @@
     <ProjectReference Include="..\..\..\src\Modules\Backoffice\Liturg.Modules.Backoffice.Domain\Liturg.Modules.Backoffice.Domain.csproj" />
     <ProjectReference Include="..\..\..\src\Modules\Backoffice\Liturg.Modules.Backoffice.Application\Liturg.Modules.Backoffice.Application.csproj" />
     <ProjectReference Include="..\..\..\src\Modules\Backoffice\Liturg.Modules.Backoffice.Infrastructure\Liturg.Modules.Backoffice.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Bible\Liturg.Modules.Bible.Domain\Liturg.Modules.Bible.Domain.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Bible\Liturg.Modules.Bible.Application\Liturg.Modules.Bible.Application.csproj" />
+    <ProjectReference Include="..\..\..\src\Modules\Bible\Liturg.Modules.Bible.Infrastructure\Liturg.Modules.Bible.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\src\Client\Liturg.Backoffice\Liturg.Backoffice.csproj" />
     <ProjectReference Include="..\..\..\src\Client\Liturg.UI.Razor\Liturg.UI.Razor.csproj" />
     <ProjectReference Include="..\..\..\src\Client\Liturg.Web\Liturg.Web.csproj" />

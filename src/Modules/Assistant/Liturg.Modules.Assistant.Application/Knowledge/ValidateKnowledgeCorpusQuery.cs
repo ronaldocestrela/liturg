@@ -1,5 +1,6 @@
 using Liturg.Modules.Assistant.Domain.Knowledge;
 using Liturg.SharedKernel;
+using Liturg.SharedKernel.Bible;
 
 namespace Liturg.Modules.Assistant.Application.Knowledge;
 
