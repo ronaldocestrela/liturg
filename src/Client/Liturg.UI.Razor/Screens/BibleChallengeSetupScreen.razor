@@ -1,0 +1,119 @@
+@namespace Liturg.UI.Razor.Screens
+@using System.Globalization
+@using Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+
+<section class="screen screen-bible" data-bible-view="setup">
+    <div class="liturg-read-width bible-container">
+        <header class="bible-header">
+            <div class="bible-header-titles">
+                <p class="bible-kicker">DESAFIO DA BÍBLIA EM 1 ANO</p>
+                <h1 class="display-small bible-page-title">Iniciar jornada</h1>
+            </div>
+            <div class="bible-header-actions">
+                <ThemeToggleButton Variant="surface" />
+                @if (OnOpenSettings.HasDelegate)
+                {
+                    <button type="button" class="icon-btn-surface" aria-label="Ajustes" @onclick="OnOpenSettings">
+                        <LiturgIcon Name="LiturgIconKind.Tune" Size="22" />
+                    </button>
+                }
+            </div>
+        </header>
+
+        <article class="bible-card bible-setup-card">
+            <p class="bible-kicker">PLANO CANÔNICO · 365 DIAS</p>
+            <h2 class="headline-medium bible-card-title">Escolha quando deseja começar</h2>
+            <p class="bible-lead">
+                Os 1.301 capítulos dos 73 livros católicos serão distribuídos de forma equilibrada por volume de versículos,
+                sem dividir capítulos ao meio.
+            </p>
+
+            <SacredOrnamentDivider />
+
+            <div class="bible-form-group">
+                <label class="bible-field-label" for="bible-start-date">Data de início</label>
+                <input id="bible-start-date"
+                       type="date"
+                       class="bible-date-input"
+                       data-bible-input="start-date"
+                       value="@Model.SelectedStartDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)"
+                       disabled="@Model.IsBusy"
+                       @onchange="HandleStartDateChangedAsync" />
+            </div>
+
+            <dl class="bible-summary-grid">
+                <div class="bible-summary-row">
+                    <dt class="bible-summary-label">Término previsto (365 dias)</dt>
+                    <dd class="bible-summary-value" data-bible-setup-end-date>@Model.EstimatedEndDateText</dd>
+                </div>
+                <div class="bible-summary-row">
+                    <dt class="bible-summary-label">Cânon completo</dt>
+                    <dd class="bible-summary-value">73 livros · 1.301 capítulos</dd>
+                </div>
+                @if (Model.PreviousCyclesCount > 0)
+                {
+                    <div class="bible-summary-row">
+                        <dt class="bible-summary-label">Histórico na conta</dt>
+                        <dd class="bible-summary-value">
+                            @Model.CompletedCyclesCount @(Model.CompletedCyclesCount == 1 ? "ciclo concluído" : "ciclos concluídos")
+                            (@Model.PreviousCyclesCount @(Model.PreviousCyclesCount == 1 ? "ciclo anterior" : "ciclos anteriores"))
+                        </dd>
+                    </div>
+                }
+            </dl>
+
+            @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+            {
+                <p class="bible-error-banner" role="alert" data-bible-error>@Model.ErrorMessage</p>
+            }
+
+            <div class="bible-setup-actions">
+                <button type="button"
+                        class="bible-btn-primary"
+                        data-bible-action="start-challenge"
+                        disabled="@Model.IsBusy"
+                        @onclick="() => OnStartChallenge.InvokeAsync()">
+                    @(Model.IsBusy ? "Preparando cronograma…" : "Iniciar desafio")
+                </button>
+            </div>
+        </article>
+    </div>
+</section>
+
+@code {
+  /// <summary>
+  /// Estado atual do formulário de configuração inicial do desafio.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public BibleChallengeSetupModel Model { get; set; } = default!;
+
+  /// <summary>
+  /// Callback acionado quando o usuário altera a data de início desejada.
+  /// </summary>
+  [Parameter]
+  public EventCallback<DateOnly> OnStartDateChanged { get; set; }
+
+  /// <summary>
+  /// Callback acionado quando o usuário confirma o início do desafio.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnStartChallenge { get; set; }
+
+  /// <summary>
+  /// Callback opcional para abrir o painel de ajustes.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnOpenSettings { get; set; }
+
+  private Task HandleStartDateChangedAsync(ChangeEventArgs e)
+  {
+    if (e.Value is string raw
+        && DateOnly.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+    {
+      return OnStartDateChanged.InvokeAsync(parsed);
+    }
+
+    return Task.CompletedTask;
+  }
+}

@@ -6,6 +6,7 @@
 @inject AccountSyncService AccountSync
 @inject SubscriptionStateService SubscriptionState
 @inject BibleChallengeAchievementsStateService BibleAchievements
+@inject BibleChallengeService BibleChallenge
 @inject IFavoritesStore Favorites
 @inject IRosaryCompletionStore Completions
 @inject IDevotionalActivityStore Activities
@@ -32,7 +33,8 @@
                OnCalendarDaySelected="SelectCalendarDay"
                OnManageSubscription="OpenCustomerPortalAsync"
                OnStartSubscription="StartSubscriptionAsync"
-               OnRefreshSubscription="RefreshSubscriptionAsync" />
+               OnRefreshSubscription="RefreshSubscriptionAsync"
+               OnOpenBibleChallenge="OpenBibleChallenge" />
 
 @code {
   private readonly CancellationTokenSource _disposeCts = new();
@@ -60,12 +62,17 @@
     AccountSession.Changed += OnStateChanged;
     SubscriptionState.Changed += OnStateChanged;
     BibleAchievements.Changed += OnStateChanged;
+    BibleChallenge.Changed += OnStateChanged;
     Navigation.LocationChanged += OnLocationChanged;
 
     if (AccountSession.IsAuthenticated)
     {
       await SubscriptionState.RefreshAsync(_disposeCts.Token);
       await BibleAchievements.RefreshAsync(_disposeCts.Token);
+      if (BibleChallenge.CurrentChallenge is null)
+      {
+        _ = BibleChallenge.RefreshChallengeAsync(_disposeCts.Token);
+      }
     }
     else
     {
@@ -115,7 +122,8 @@
       CompletedRosariesCount: Completions.Entries.Count,
       EnabledSocialProviders: _enabledSocialProviders,
       Calendar: calendar,
-      Subscription: BuildSubscriptionModel());
+      Subscription: BuildSubscriptionModel(),
+      BibleChallenge: BibleChallenge.BuildShortcutModel());
   }
 
   private AccountSubscriptionModel BuildSubscriptionModel() =>
@@ -183,6 +191,8 @@
     Navigation.NavigateTo($"/oracoes/{Uri.EscapeDataString(prayerId)}");
 
   private void ExplorePrayers() => Navigation.NavigateTo("/oracoes");
+
+  private void OpenBibleChallenge() => Navigation.NavigateTo("/biblia");
 
   private void PreviousCalendarMonth()
   {
@@ -417,6 +427,7 @@
     AccountSession.Changed -= OnStateChanged;
     SubscriptionState.Changed -= OnStateChanged;
     BibleAchievements.Changed -= OnStateChanged;
+    BibleChallenge.Changed -= OnStateChanged;
     Navigation.LocationChanged -= OnLocationChanged;
     _disposeCts.Cancel();
     _disposeCts.Dispose();

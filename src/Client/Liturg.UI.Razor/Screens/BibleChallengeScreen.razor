@@ -1,0 +1,696 @@
+@namespace Liturg.UI.Razor.Screens
+@using System.Globalization
+@using Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+
+<section class="screen screen-bible" data-bible-view="active">
+    <div class="liturg-read-width bible-container">
+        <header class="bible-header">
+            <div class="bible-header-titles">
+                <p class="bible-kicker">DESAFIO DA BÍBLIA EM 1 ANO</p>
+                <h1 class="display-small bible-page-title">Leitura da Escritura</h1>
+            </div>
+            <div class="bible-header-actions">
+                @if (Model.Origin == ContentOriginKind.CatalogoOffline)
+                {
+                    <OriginBadge Origin="ContentOriginKind.CatalogoOffline" />
+                }
+                <ThemeToggleButton Variant="surface" />
+                @if (OnOpenSettings.HasDelegate)
+                {
+                    <button type="button" class="icon-btn-surface" aria-label="Ajustes" @onclick="OnOpenSettings">
+                        <LiturgIcon Name="LiturgIconKind.Tune" Size="22" />
+                    </button>
+                }
+            </div>
+        </header>
+
+        <article class="bible-card bible-pace-card" aria-label="Ritmo e progresso do desafio">
+            <div class="bible-pace-top">
+                <div>
+                    <p class="bible-kicker">PROGRESSO DO CICLO</p>
+                    <p class="bible-progress-headline" data-bible-progress-summary>
+                        <strong>@Model.CompletedChapters</strong> de @Model.TotalChapters capítulos
+                        <span class="bible-progress-pct">(@($"{Model.CompletionPercentage:0.#}%"))</span>
+                    </p>
+                </div>
+                <span class="bible-pace-pill @PaceStatusCss(Model.PaceStatus)" data-bible-pace-status="@Model.PaceStatus">
+                    @Model.PaceStatusLabel
+                </span>
+            </div>
+
+            <div class="bible-progress-track" role="progressbar" aria-valuenow="@Math.Round(Model.CompletionPercentage)" aria-valuemin="0" aria-valuemax="100">
+                <div class="bible-progress-fill" style="@($"width:{Math.Clamp(Model.CompletionPercentage, 0, 100).ToString("0.##", CultureInfo.InvariantCulture)}%")"></div>
+            </div>
+
+            <div class="bible-pace-meta">
+                <span class="bible-pace-stat" data-bible-streak>
+                    <LiturgIcon Name="LiturgIconKind.AutoAwesome" Size="16" />
+                    <span>@StreakLabel(Model.CurrentStreakDays)</span>
+                </span>
+                <span class="bible-pace-stat">
+                    <LiturgIcon Name="LiturgIconKind.CalendarMonth" Size="16" />
+                    <span>Previsão: @Model.TargetEndDateText</span>
+                </span>
+                <button type="button"
+                        class="bible-btn-tonal bible-recalc-trigger"
+                        data-bible-action="open-recalculate"
+                        disabled="@Model.IsBusyAction"
+                        @onclick="() => OnOpenRecalculateModal.InvokeAsync()">
+                    <LiturgIcon Name="LiturgIconKind.Refresh" Size="16" />
+                    <span>Recalcular ritmo</span>
+                </button>
+            </div>
+        </article>
+
+        @if (!string.IsNullOrWhiteSpace(Model.StatusNotice))
+        {
+            <p class="bible-notice-banner" role="status" data-bible-notice>@Model.StatusNotice</p>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+        {
+            <p class="bible-error-banner" role="alert" data-bible-error>@Model.ErrorMessage</p>
+        }
+
+        <nav class="bible-tabs" role="tablist" aria-label="Seções do Desafio da Bíblia">
+            <button type="button"
+                    role="tab"
+                    id="bible-tab-hoje"
+                    aria-selected="@(Model.SelectedTab == BibleChallengeTabKind.Hoje ? "true" : "false")"
+                    data-bible-tab="hoje"
+                    class="bible-tab @(Model.SelectedTab == BibleChallengeTabKind.Hoje ? "bible-tab-selected" : "")"
+                    @onclick="() => OnTabSelected.InvokeAsync(BibleChallengeTabKind.Hoje)">
+                Leitura de Hoje
+            </button>
+            <button type="button"
+                    role="tab"
+                    id="bible-tab-dias"
+                    aria-selected="@(Model.SelectedTab == BibleChallengeTabKind.Dias ? "true" : "false")"
+                    data-bible-tab="dias"
+                    class="bible-tab @(Model.SelectedTab == BibleChallengeTabKind.Dias ? "bible-tab-selected" : "")"
+                    @onclick="() => OnTabSelected.InvokeAsync(BibleChallengeTabKind.Dias)">
+                Dias do Plano
+            </button>
+            <button type="button"
+                    role="tab"
+                    id="bible-tab-livros"
+                    aria-selected="@(Model.SelectedTab == BibleChallengeTabKind.Livros ? "true" : "false")"
+                    data-bible-tab="livros"
+                    class="bible-tab @(Model.SelectedTab == BibleChallengeTabKind.Livros ? "bible-tab-selected" : "")"
+                    @onclick="() => OnTabSelected.InvokeAsync(BibleChallengeTabKind.Livros)">
+                Livros (73)
+            </button>
+        </nav>
+
+        @if (Model.SelectedTab == BibleChallengeTabKind.Hoje)
+        {
+            <div role="tabpanel" aria-labelledby="bible-tab-hoje" class="bible-panel">
+                @if (Model.StandaloneChapter is { } standalone)
+                {
+                    <div class="bible-day-toolbar">
+                        <div>
+                            <p class="bible-kicker">LEITURA AVULSA</p>
+                            <h2 class="headline-small bible-day-heading">@standalone.BookName @standalone.ChapterNumber</h2>
+                        </div>
+                        <button type="button"
+                                class="bible-btn-tonal"
+                                data-bible-action="back-to-today"
+                                @onclick="() => OnBackToToday.InvokeAsync()">
+                            Voltar para hoje
+                        </button>
+                    </div>
+
+                    @RenderChapterCard(standalone)
+                }
+                else
+                {
+                    <div class="bible-day-toolbar">
+                        <div>
+                            <p class="bible-kicker">@(Model.ViewingDayNumber == Model.TodayDayNumber ? "LEITURA DE HOJE" : "LEITURA SELECIONADA")</p>
+                            <h2 class="headline-small bible-day-heading">
+                                @(Model.ViewingDayTitle ?? $"Dia {Model.ViewingDayNumber ?? 1}")
+                            </h2>
+                            @if (!string.IsNullOrWhiteSpace(Model.ViewingDayDateText))
+                            {
+                                <p class="bible-day-date">@Model.ViewingDayDateText</p>
+                            }
+                        </div>
+                        @if (Model.ViewingDayNumber.HasValue && Model.TodayDayNumber.HasValue && Model.ViewingDayNumber != Model.TodayDayNumber)
+                        {
+                            <button type="button"
+                                    class="bible-btn-tonal"
+                                    data-bible-action="back-to-today"
+                                    @onclick="() => OnBackToToday.InvokeAsync()">
+                                Ir para hoje (Dia @Model.TodayDayNumber)
+                            </button>
+                        }
+                    </div>
+
+                    @if (Model.IsLoadingReading)
+                    {
+                        <article class="bible-card bible-empty-card">
+                            <p class="bible-muted-note">Carregando capítulos da Sagrada Escritura…</p>
+                        </article>
+                    }
+                    else if (Model.Chapters.Count == 0)
+                    {
+                        <article class="bible-card bible-empty-card">
+                            <p class="bible-muted-note">Nenhum capítulo disponível para exibição neste momento.</p>
+                        </article>
+                    }
+                    else
+                    {
+                        @foreach (var chapter in Model.Chapters)
+                        {
+                            @RenderChapterCard(chapter)
+                        }
+
+                        <div class="bible-day-complete-bar">
+                            <button type="button"
+                                    class="bible-btn-primary @(Model.IsViewingDayCompleted ? "bible-btn-done" : "")"
+                                    data-bible-action="complete-day"
+                                    disabled="@(Model.IsViewingDayCompleted || Model.IsBusyAction || Model.Origin == ContentOriginKind.CatalogoOffline)"
+                                    @onclick="() => OnCompleteViewingDay.InvokeAsync()">
+                                <LiturgIcon Name="LiturgIconKind.CheckCircle" Size="20" />
+                                <span>@(Model.IsViewingDayCompleted ? "Leitura do dia concluída" : "Concluir leitura do dia")</span>
+                            </button>
+                        </div>
+                    }
+                }
+            </div>
+        }
+        else if (Model.SelectedTab == BibleChallengeTabKind.Dias)
+        {
+            <div role="tabpanel" aria-labelledby="bible-tab-dias" class="bible-panel">
+                <div class="bible-schedule-toolbar">
+                    <div class="bible-filter-chips" role="group" aria-label="Filtrar dias do plano">
+                        <button type="button"
+                                class="bible-chip @(Model.ScheduleFilter == BibleScheduleFilterKind.Todos ? "bible-chip-selected" : "")"
+                                data-bible-filter="todos"
+                                @onclick="() => OnScheduleFilterChanged.InvokeAsync(BibleScheduleFilterKind.Todos)">
+                            Todos
+                        </button>
+                        <button type="button"
+                                class="bible-chip @(Model.ScheduleFilter == BibleScheduleFilterKind.Pendentes ? "bible-chip-selected" : "")"
+                                data-bible-filter="pendentes"
+                                @onclick="() => OnScheduleFilterChanged.InvokeAsync(BibleScheduleFilterKind.Pendentes)">
+                            Pendentes
+                        </button>
+                        <button type="button"
+                                class="bible-chip @(Model.ScheduleFilter == BibleScheduleFilterKind.Concluidos ? "bible-chip-selected" : "")"
+                                data-bible-filter="concluidos"
+                                @onclick="() => OnScheduleFilterChanged.InvokeAsync(BibleScheduleFilterKind.Concluidos)">
+                            Concluídos
+                        </button>
+                    </div>
+                    @if (Model.TodayDayNumber.HasValue)
+                    {
+                        <button type="button"
+                                class="bible-btn-tonal"
+                                data-bible-action="jump-today"
+                                @onclick="() => OnOpenDay.InvokeAsync(Model.TodayDayNumber.Value)">
+                            Ir para hoje
+                        </button>
+                    }
+                </div>
+
+                @if (Model.IsLoadingSchedule)
+                {
+                    <article class="bible-card bible-empty-card">
+                        <p class="bible-muted-note">Carregando dias do cronograma…</p>
+                    </article>
+                }
+                else if (Model.ScheduleDays.Count == 0)
+                {
+                    <article class="bible-card bible-empty-card">
+                        <p class="bible-muted-note">Nenhum dia encontrado para este filtro.</p>
+                    </article>
+                }
+                else
+                {
+                    <ul class="bible-schedule-list" data-bible-schedule-list>
+                        @foreach (var day in Model.ScheduleDays)
+                        {
+                            <li>
+                                <button type="button"
+                                        class="bible-schedule-item @(day.IsToday ? "bible-schedule-item-today" : "") @(day.IsCompleted ? "bible-schedule-item-done" : "")"
+                                        data-bible-day-item="@day.DayNumber"
+                                        @onclick="() => OnOpenDay.InvokeAsync(day.DayNumber)">
+                                    <div class="bible-schedule-item-main">
+                                        <span class="bible-schedule-day-label">
+                                            Dia @day.DayNumber
+                                            @if (day.IsToday)
+                                            {
+                                                <span class="bible-today-tag">Hoje</span>
+                                            }
+                                        </span>
+                                        <span class="bible-schedule-range">@day.ChapterRangeText</span>
+                                        <span class="bible-schedule-date">@day.ScheduledDateText · @day.TotalVerses versículos</span>
+                                    </div>
+                                    <span class="bible-schedule-status">
+                                        @(day.IsCompleted ? "Concluído" : $"{day.CompletedChapters}/{day.TotalChapters}")
+                                    </span>
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+        else
+        {
+            <div role="tabpanel" aria-labelledby="bible-tab-livros" class="bible-panel">
+                <div class="bible-testament-grid">
+                    @foreach (var testament in Model.Testaments)
+                    {
+                        <article class="bible-card bible-testament-card" data-bible-testament="@testament.TestamentCode">
+                            <p class="bible-kicker">@testament.Label.ToUpperInvariant()</p>
+                            <p class="bible-testament-count">
+                                <strong>@testament.CompletedBooks</strong> / @testament.TotalBooks livros
+                            </p>
+                            <p class="bible-testament-chapters">
+                                @testament.CompletedChapters / @testament.TotalChapters capítulos (@($"{testament.CompletionPercentage:0.#}%"))
+                            </p>
+                            <div class="bible-progress-track">
+                                <div class="bible-progress-fill" style="@($"width:{Math.Clamp(testament.CompletionPercentage, 0, 100).ToString("0.##", CultureInfo.InvariantCulture)}%")"></div>
+                            </div>
+                        </article>
+                    }
+                </div>
+
+                @RenderTestamentSection("Antigo Testamento (46)", "OldTestament")
+                @RenderTestamentSection("Novo Testamento (27)", "NewTestament")
+
+                <article class="bible-card bible-history-card" data-bible-history>
+                    <p class="bible-kicker">HISTÓRICO DE CICLOS</p>
+                    <h3 class="headline-small bible-card-title">Ciclos anteriores e reinício</h3>
+
+                    @if (Model.CycleHistory.Count == 0)
+                    {
+                        <p class="bible-muted-note">Nenhum ciclo anterior arquivado ou concluído ainda.</p>
+                    }
+                    else
+                    {
+                        <ul class="bible-history-list">
+                            @foreach (var cycle in Model.CycleHistory)
+                            {
+                                <li class="bible-history-item" data-bible-cycle-item="@cycle.CycleId">
+                                    <div>
+                                        <strong class="bible-history-status">@cycle.StatusLabel</strong>
+                                        <p class="bible-history-period">@cycle.PeriodText</p>
+                                    </div>
+                                    <span class="bible-history-score">
+                                        @cycle.CompletedChapters/@cycle.TotalChapters (@($"{cycle.CompletionPercentage:0.#}%"))
+                                    </span>
+                                </li>
+                            }
+                        </ul>
+                    }
+
+                    <SacredOrnamentDivider />
+
+                    <div class="bible-restart-row">
+                        <p class="bible-muted-note">
+                            Deseja recomeçar do início? O ciclo atual será arquivado no histórico preservando suas conquistas e o Calendário Devocional.
+                        </p>
+                        <button type="button"
+                                class="bible-btn-secondary"
+                                data-bible-action="open-restart"
+                                disabled="@Model.IsBusyAction"
+                                @onclick="() => OnOpenRestartModal.InvokeAsync()">
+                            Reiniciar desafio
+                        </button>
+                    </div>
+                </article>
+            </div>
+        }
+    </div>
+
+    @if (Model.RecalculateModal.IsOpen)
+    {
+        <div class="bible-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="bible-recalc-title" data-bible-modal="recalculate">
+            <div class="bible-modal-sheet">
+                <div class="bible-modal-head">
+                    <div>
+                        <p class="bible-kicker">AJUSTE DE RITMO</p>
+                        <h2 id="bible-recalc-title" class="headline-small bible-card-title">
+                            @(Model.RecalculateModal.RequiresNewEndDate ? "Definir nova data final" : "Recalcular ritmo por compressão")
+                        </h2>
+                    </div>
+                    <button type="button"
+                            class="icon-btn-surface"
+                            aria-label="Fechar"
+                            @onclick="() => OnCloseRecalculateModal.InvokeAsync()">
+                        <LiturgIcon Name="LiturgIconKind.Close" Size="20" />
+                    </button>
+                </div>
+
+                <SacredOrnamentDivider />
+
+                @if (Model.RecalculateModal.RequiresNewEndDate)
+                {
+                    <p class="bible-lead">
+                        O prazo original deste ciclo já foi encerrado. Escolha uma nova data final para redistribuir os capítulos restantes de forma equilibrada.
+                    </p>
+                    <div class="bible-form-group">
+                        <label class="bible-field-label" for="bible-new-end-date">Nova data final</label>
+                        <input id="bible-new-end-date"
+                               type="date"
+                               class="bible-date-input"
+                               data-bible-input="new-end-date"
+                               value="@((Model.RecalculateModal.SelectedNewEndDate ?? DateOnly.FromDateTime(DateTime.Today.AddDays(30))).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))"
+                               disabled="@Model.RecalculateModal.IsLoading"
+                               @onchange="HandleNewEndDateChangedAsync" />
+                    </div>
+                }
+
+                @if (Model.RecalculateModal.IsLoading)
+                {
+                    <p class="bible-muted-note">Calculando nova distribuição equilibrada…</p>
+                }
+                else if (Model.RecalculateModal.RemainingDays > 0)
+                {
+                    <dl class="bible-summary-grid" data-bible-recalc-preview>
+                        <div class="bible-summary-row">
+                            <dt class="bible-summary-label">Capítulos restantes</dt>
+                            <dd class="bible-summary-value">@Model.RecalculateModal.RemainingChapters</dd>
+                        </div>
+                        <div class="bible-summary-row">
+                            <dt class="bible-summary-label">Dias disponíveis</dt>
+                            <dd class="bible-summary-value">@Model.RecalculateModal.RemainingDays</dd>
+                        </div>
+                        <div class="bible-summary-row">
+                            <dt class="bible-summary-label">Nova média diária</dt>
+                            <dd class="bible-summary-value">@($"{Model.RecalculateModal.AverageChaptersPerDay:0.0}") capítulos/dia (máx. @Model.RecalculateModal.MaxChaptersInSingleDay)</dd>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(Model.RecalculateModal.EffectiveEndDateText))
+                        {
+                            <div class="bible-summary-row">
+                                <dt class="bible-summary-label">Término previsto</dt>
+                                <dd class="bible-summary-value">@Model.RecalculateModal.EffectiveEndDateText</dd>
+                            </div>
+                        }
+                    </dl>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(Model.RecalculateModal.ErrorMessage))
+                {
+                    <p class="bible-error-banner" role="alert">@Model.RecalculateModal.ErrorMessage</p>
+                }
+
+                <div class="bible-modal-actions">
+                    <button type="button"
+                            class="bible-btn-secondary"
+                            @onclick="() => OnCloseRecalculateModal.InvokeAsync()">
+                        Cancelar
+                    </button>
+                    <button type="button"
+                            class="bible-btn-primary"
+                            data-bible-action="confirm-recalculate"
+                            disabled="@(Model.RecalculateModal.IsLoading || Model.RecalculateModal.RemainingDays <= 0)"
+                            @onclick="() => OnConfirmRecalculate.InvokeAsync()">
+                        Aplicar novo ritmo
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (Model.IsRestartModalOpen)
+    {
+        <div class="bible-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="bible-restart-title" data-bible-modal="restart">
+            <div class="bible-modal-sheet">
+                <div class="bible-modal-head">
+                    <div>
+                        <p class="bible-kicker">NOVO CICLO</p>
+                        <h2 id="bible-restart-title" class="headline-small bible-card-title">Reiniciar Desafio da Bíblia</h2>
+                    </div>
+                    <button type="button"
+                            class="icon-btn-surface"
+                            aria-label="Fechar"
+                            @onclick="() => OnCloseRestartModal.InvokeAsync()">
+                        <LiturgIcon Name="LiturgIconKind.Close" Size="20" />
+                    </button>
+                </div>
+
+                <SacredOrnamentDivider />
+
+                <p class="bible-lead">
+                    O ciclo atual será arquivado no histórico da conta, preservando suas conquistas e os registros do Calendário Devocional.
+                </p>
+
+                <div class="bible-form-group">
+                    <label class="bible-field-label" for="bible-restart-date">Data de início do novo ciclo</label>
+                    <input id="bible-restart-date"
+                           type="date"
+                           class="bible-date-input"
+                           data-bible-input="restart-start-date"
+                           value="@((Model.RestartStartDate ?? DateOnly.FromDateTime(DateTime.Today)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))"
+                           disabled="@Model.IsBusyAction"
+                           @onchange="HandleRestartDateChangedAsync" />
+                </div>
+
+                <div class="bible-modal-actions">
+                    <button type="button"
+                            class="bible-btn-secondary"
+                            @onclick="() => OnCloseRestartModal.InvokeAsync()">
+                        Cancelar
+                    </button>
+                    <button type="button"
+                            class="bible-btn-primary"
+                            data-bible-action="confirm-restart"
+                            disabled="@Model.IsBusyAction"
+                            @onclick="() => OnConfirmRestart.InvokeAsync()">
+                        Arquivar e iniciar novo ciclo
+                    </button>
+                </div>
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+  /// <summary>
+  /// Estado completo da tela ativa do Desafio da Bíblia.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public BibleChallengeScreenModel Model { get; set; } = default!;
+
+  /// <summary>
+  /// Callback de troca de sub-aba interna.
+  /// </summary>
+  [Parameter]
+  public EventCallback<BibleChallengeTabKind> OnTabSelected { get; set; }
+
+  /// <summary>
+  /// Callback para marcar ou desmarcar um capítulo individual (<c>CanonicalIndex</c>, <c>IsCompleted</c>).
+  /// </summary>
+  [Parameter]
+  public EventCallback<(int CanonicalIndex, bool IsCompleted)> OnToggleChapter { get; set; }
+
+  /// <summary>
+  /// Callback para concluir em lote todos os capítulos pendentes do dia exibido.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnCompleteViewingDay { get; set; }
+
+  /// <summary>
+  /// Callback para retornar à leitura recomendada de hoje.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnBackToToday { get; set; }
+
+  /// <summary>
+  /// Callback para abrir a leitura de um dia específico do cronograma.
+  /// </summary>
+  [Parameter]
+  public EventCallback<int> OnOpenDay { get; set; }
+
+  /// <summary>
+  /// Callback para alterar o filtro da sub-aba <i>Dias do Plano</i>.
+  /// </summary>
+  [Parameter]
+  public EventCallback<BibleScheduleFilterKind> OnScheduleFilterChanged { get; set; }
+
+  /// <summary>
+  /// Callback para abrir um capítulo específico (ex.: a partir da aba <i>Livros</i>).
+  /// </summary>
+  [Parameter]
+  public EventCallback<int> OnOpenChapter { get; set; }
+
+  /// <summary>
+  /// Callback para abrir o modal de recálculo de ritmo.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnOpenRecalculateModal { get; set; }
+
+  /// <summary>
+  /// Callback para fechar o modal de recálculo de ritmo.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnCloseRecalculateModal { get; set; }
+
+  /// <summary>
+  /// Callback quando o usuário seleciona nova data final no modal de prazo vencido.
+  /// </summary>
+  [Parameter]
+  public EventCallback<DateOnly> OnRecalculateNewEndDateChanged { get; set; }
+
+  /// <summary>
+  /// Callback para confirmar a aplicação do recálculo de ritmo.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnConfirmRecalculate { get; set; }
+
+  /// <summary>
+  /// Callback para abrir o modal de reinício de ciclo.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnOpenRestartModal { get; set; }
+
+  /// <summary>
+  /// Callback para fechar o modal de reinício de ciclo.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnCloseRestartModal { get; set; }
+
+  /// <summary>
+  /// Callback quando o usuário altera a data de início do novo ciclo no modal de reinício.
+  /// </summary>
+  [Parameter]
+  public EventCallback<DateOnly> OnRestartStartDateChanged { get; set; }
+
+  /// <summary>
+  /// Callback para confirmar o reinício do desafio.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnConfirmRestart { get; set; }
+
+  /// <summary>
+  /// Callback opcional para abrir o painel de ajustes.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnOpenSettings { get; set; }
+
+  private RenderFragment RenderChapterCard(BibleDayChapterViewModel chapter) => __builder =>
+  {
+    <article class="bible-card bible-chapter-card" data-bible-chapter="@chapter.CanonicalIndex">
+        <div class="bible-chapter-header">
+            <div>
+                <p class="bible-kicker">@chapter.BookAbbreviation.ToUpperInvariant() · @chapter.VerseCount VERSÍCULOS</p>
+                <h3 class="headline-medium bible-chapter-title">@chapter.BookName @chapter.ChapterNumber</h3>
+            </div>
+            <label class="bible-chapter-check">
+                <input type="checkbox"
+                       checked="@chapter.IsCompleted"
+                       disabled="@(Model.IsBusyAction || Model.Origin == ContentOriginKind.CatalogoOffline)"
+                       data-bible-chapter-toggle="@chapter.CanonicalIndex"
+                       @onchange="@(e => HandleChapterCheckboxAsync(chapter.CanonicalIndex, e))" />
+                <span>@(chapter.IsCompleted ? "Lido" : "Marcar lido")</span>
+            </label>
+        </div>
+
+        <SacredOrnamentDivider />
+
+        <div class="bible-verses-body reading-body">
+            @for (var i = 0; i < chapter.Verses.Count; i++)
+            {
+                var verse = chapter.Verses[i];
+                <span class="bible-verse-segment">
+                    <sup class="reading-verse-number">@verse.Number</sup>
+                    @if (i == 0 && !string.IsNullOrEmpty(verse.Text))
+                    {
+                        <span class="reading-capitular" aria-hidden="true">@verse.Text[0]</span><span>@verse.Text[1..]</span>
+                    }
+                    else
+                    {
+                        @verse.Text
+                    }
+                </span>
+                @(" ")
+            }
+        </div>
+    </article>
+  };
+
+  private RenderFragment RenderTestamentSection(string heading, string testamentCode) => __builder =>
+  {
+    var books = Model.Books.Where(b => string.Equals(b.TestamentCode, testamentCode, StringComparison.OrdinalIgnoreCase)).ToList();
+    if (books.Count == 0)
+    {
+      return;
+    }
+
+    <section class="bible-books-section" data-bible-books-group="@testamentCode">
+        <h3 class="headline-small bible-books-heading">@heading</h3>
+        <div class="bible-books-grid">
+            @foreach (var book in books)
+            {
+                <button type="button"
+                        class="bible-book-card @(book.IsCompleted ? "bible-book-card-done" : "")"
+                        data-bible-book="@book.BookOrder"
+                        @onclick="() => OnOpenChapter.InvokeAsync(book.FirstCanonicalIndex)">
+                    <div class="bible-book-top">
+                        <span class="bible-book-name">@book.CanonicalName</span>
+                        <span class="bible-book-abbr">@book.Abbreviation</span>
+                    </div>
+                    <div class="bible-book-meta">
+                        <span>@book.CompletedChapters/@book.TotalChapters cap.</span>
+                        @if (book.IsDeuterocanonical)
+                        {
+                            <span class="bible-deutero-tag">Deuterocanônico</span>
+                        }
+                    </div>
+                    <div class="bible-progress-track bible-progress-track-thin">
+                        <div class="bible-progress-fill" style="@($"width:{Math.Clamp(book.CompletionPercentage, 0, 100).ToString("0.##", CultureInfo.InvariantCulture)}%")"></div>
+                    </div>
+                </button>
+            }
+        </div>
+    </section>
+  };
+
+  private Task HandleChapterCheckboxAsync(int canonicalIndex, ChangeEventArgs e)
+  {
+    var isChecked = e.Value is bool b && b;
+    return OnToggleChapter.InvokeAsync((canonicalIndex, isChecked));
+  }
+
+  private Task HandleNewEndDateChangedAsync(ChangeEventArgs e)
+  {
+    if (e.Value is string raw
+        && DateOnly.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+    {
+      return OnRecalculateNewEndDateChanged.InvokeAsync(parsed);
+    }
+
+    return Task.CompletedTask;
+  }
+
+  private Task HandleRestartDateChangedAsync(ChangeEventArgs e)
+  {
+    if (e.Value is string raw
+        && DateOnly.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+    {
+      return OnRestartStartDateChanged.InvokeAsync(parsed);
+    }
+
+    return Task.CompletedTask;
+  }
+
+  private static string PaceStatusCss(BiblePaceStatusKind status) => status switch
+  {
+    BiblePaceStatusKind.Adiantado => "bible-pace-ahead",
+    BiblePaceStatusKind.Atrasado => "bible-pace-behind",
+    BiblePaceStatusKind.PrazoVencido => "bible-pace-expired",
+    _ => "bible-pace-ontrack"
+  };
+
+  private static string StreakLabel(int days) => days switch
+  {
+    <= 0 => "Comece sua sequência hoje",
+    1 => "1 dia seguido",
+    _ => $"{days} dias seguidos"
+  };
+}

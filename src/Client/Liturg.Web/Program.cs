@@ -41,8 +41,11 @@ builder.Services.AddScoped<AccountApiClient>();
 builder.Services.AddScoped<AccountSyncService>();
 builder.Services.AddScoped<AccountSessionService>();
 builder.Services.AddScoped<BibleChallengeApiClient>();
+builder.Services.AddScoped<IBibleChallengeApiClient>(sp => sp.GetRequiredService<BibleChallengeApiClient>());
+builder.Services.AddSingleton<IBibleChapterCacheStore, NullBibleChapterCacheStore>();
 builder.Services.AddScoped<BibleChallengeAchievementsStateService>();
 builder.Services.AddScoped<AchievementCelebrationService>();
+builder.Services.AddScoped<BibleChallengeService>();
 builder.Services.AddScoped(sp =>
 {
   var config = sp.GetRequiredService<IConfiguration>();

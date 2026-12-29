@@ -111,6 +111,24 @@
                         </div>
                     </article>
 
+                    @if (Model.BibleChallenge is { } bibleShortcut && OnOpenBibleChallenge.HasDelegate)
+                    {
+                        <button type="button"
+                                class="bible-quick-card"
+                                data-account-bible-shortcut
+                                @onclick="() => OnOpenBibleChallenge.InvokeAsync()">
+                            <span class="bible-quick-icon" aria-hidden="true">
+                                <LiturgIcon Name="LiturgIconKind.MenuBook" Size="22" />
+                            </span>
+                            <span class="bible-quick-copy">
+                                <span class="bible-quick-kicker">@bibleShortcut.Kicker</span>
+                                <span class="bible-quick-title">@bibleShortcut.Title</span>
+                                <span class="bible-quick-subtitle">@bibleShortcut.Subtitle</span>
+                            </span>
+                            <LiturgIcon Name="LiturgIconKind.KeyboardArrowRight" Size="22" CssClass="rosary-quick-chevron" />
+                        </button>
+                    }
+
                     @if (Model.Subscription is { } sub)
                     {
                         var normalizedStatus = NormalizeSubscriptionStatus(sub.Status);
@@ -831,6 +849,12 @@
   /// </summary>
   [Parameter]
   public EventCallback OnExplorePrayers { get; set; }
+
+  /// <summary>
+  /// Callback acionado no atalho do Desafio da Bíblia na aba Informações.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnOpenBibleChallenge { get; set; }
 
   /// <summary>
   /// Callback acionado ao navegar para o mês anterior na aba Calendário.

@@ -57,6 +57,15 @@ public static class PageMetadataResolver
     return root switch
     {
       "liturgia" => ResolveLiturgy(segments),
+      "biblia" => new PageMetadata(
+        $"{ProductMark.Name} — Desafio da Bíblia em 1 Ano",
+        "Leia integralmente os 73 livros da Bíblia Católica em 365 dias, em ordem canônica, com ritmo equilibrado por versículos, acompanhamento por livro e integração ao Calendário Devocional.",
+        "/biblia",
+        "website",
+        IndexFollow,
+        DefaultImagePath,
+        DefaultImageAlt,
+        "WebApplication"),
       "tercos" => ResolveRosary(segments, mysterySetQuery),
       "oracoes" => ResolvePrayers(segments),
       "assistente" => CreateInternalMetadata(

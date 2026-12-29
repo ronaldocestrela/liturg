@@ -1,0 +1,89 @@
+@namespace Liturg.UI.Razor.Screens
+@using Liturg.UI.Razor.Components
+
+<section class="screen screen-bible" data-bible-view="guest">
+    <div class="liturg-read-width bible-container">
+        <header class="bible-header">
+            <div class="bible-header-titles">
+                <p class="bible-kicker">DESAFIO DA BÍBLIA EM 1 ANO</p>
+                <h1 class="display-small bible-page-title">A Palavra ao longo do ano</h1>
+            </div>
+            <div class="bible-header-actions">
+                <ThemeToggleButton Variant="surface" />
+                @if (OnOpenSettings.HasDelegate)
+                {
+                    <button type="button" class="icon-btn-surface" aria-label="Ajustes" @onclick="OnOpenSettings">
+                        <LiturgIcon Name="LiturgIconKind.Tune" Size="22" />
+                    </button>
+                }
+            </div>
+        </header>
+
+        <article class="bible-card bible-guest-card">
+            <p class="bible-kicker">JORNADA GRATUITA · CÂNON CATÓLICO</p>
+            <h2 class="headline-medium bible-card-title">Leia os 73 livros da Sagrada Escritura em 365 dias</h2>
+            <p class="bible-lead">
+                Uma caminhada diária em ordem canônica — de Gênesis ao Apocalipse — com leitura integrada no aplicativo,
+                distribuição equilibrada por volume de versículos e acompanhamento sereno do seu ritmo.
+            </p>
+
+            <SacredOrnamentDivider />
+
+            <ul class="bible-feature-list">
+                <li class="bible-feature-item">
+                    <span class="bible-feature-icon" aria-hidden="true">
+                        <LiturgIcon Name="LiturgIconKind.MenuBook" Size="20" />
+                    </span>
+                    <div>
+                        <strong class="bible-feature-title">Bíblia Católica integral</strong>
+                        <p class="bible-feature-desc">Todos os 73 livros (46 do Antigo Testamento e 27 do Novo Testamento), 1.301 capítulos completos.</p>
+                    </div>
+                </li>
+                <li class="bible-feature-item">
+                    <span class="bible-feature-icon" aria-hidden="true">
+                        <LiturgIcon Name="LiturgIconKind.CalendarMonth" Size="20" />
+                    </span>
+                    <div>
+                        <strong class="bible-feature-title">Ritmo equilibrado e flexível</strong>
+                        <p class="bible-feature-desc">Escolha a data de início, marque cada capítulo lido e recalcule o ritmo sempre que precisar.</p>
+                    </div>
+                </li>
+                <li class="bible-feature-item">
+                    <span class="bible-feature-icon" aria-hidden="true">
+                        <LiturgIcon Name="LiturgIconKind.AutoAwesome" Size="20" />
+                    </span>
+                    <div>
+                        <strong class="bible-feature-title">Integrado ao Calendário Devocional</strong>
+                        <p class="bible-feature-desc">Cada dia concluído fica registrado na sua conta junto às conquistas e ao histórico de ciclos.</p>
+                    </div>
+                </li>
+            </ul>
+
+            <div class="bible-guest-cta-box">
+                <button type="button"
+                        class="bible-btn-primary"
+                        data-bible-action="guest-sign-in"
+                        @onclick="() => OnSignInRequested.InvokeAsync()">
+                    Entrar ou criar conta gratuita
+                </button>
+                <p class="bible-guest-footnote">
+                    O acesso ao desafio é gratuito. A conta permite salvar seu progresso, sincronizar entre dispositivos e manter seu histórico.
+                </p>
+            </div>
+        </article>
+    </div>
+</section>
+
+@code {
+  /// <summary>
+  /// Callback acionado quando o visitante escolhe entrar ou criar sua conta gratuita.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnSignInRequested { get; set; }
+
+  /// <summary>
+  /// Callback opcional para abrir o painel de ajustes de aparência e leitura.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnOpenSettings { get; set; }
+}

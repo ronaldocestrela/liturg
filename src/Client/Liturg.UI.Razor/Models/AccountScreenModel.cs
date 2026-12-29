@@ -17,6 +17,7 @@ namespace Liturg.UI.Razor.Models;
 /// <param name="EnabledSocialProviders">Provedores de login social habilitados no servidor (<c>google</c>, <c>microsoft</c> ou <c>apple</c>).</param>
 /// <param name="Calendar">Estado da aba Calendário com atividades devocionais por dia e mês.</param>
 /// <param name="Subscription">Estado da assinatura exibido na seção Assinatura da tela de Conta.</param>
+/// <param name="BibleChallenge">Resumo opcional para o atalho do Desafio da Bíblia em 1 Ano na aba Informações.</param>
 public sealed record AccountScreenModel(
   bool IsAuthenticated,
   string? DisplayName = null,
@@ -31,4 +32,5 @@ public sealed record AccountScreenModel(
   int CompletedRosariesCount = 0,
   IReadOnlyList<string>? EnabledSocialProviders = null,
   AccountCalendarModel? Calendar = null,
-  AccountSubscriptionModel? Subscription = null);
+  AccountSubscriptionModel? Subscription = null,
+  BibleChallengeShortcutModel? BibleChallenge = null);

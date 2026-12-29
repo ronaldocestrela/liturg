@@ -84,7 +84,11 @@ public static class MauiProgram
     builder.Services.AddSingleton<AccountSyncService>();
     builder.Services.AddSingleton<AccountSessionService>();
     builder.Services.AddSingleton<BibleChallengeApiClient>();
+    builder.Services.AddSingleton<IBibleChallengeApiClient>(sp => sp.GetRequiredService<BibleChallengeApiClient>());
+    builder.Services.AddSingleton<IBibleChapterCacheStore>(sp =>
+      new SqliteBibleChapterCacheStore(sp.GetRequiredService<LiturgSqliteDatabase>()));
     builder.Services.AddSingleton<BibleChallengeAchievementsStateService>();
+    builder.Services.AddSingleton<BibleChallengeService>();
     builder.Services.AddSingleton(sp =>
     {
       var innerHandler = new HttpClientHandler();

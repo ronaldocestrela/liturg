@@ -10,7 +10,7 @@ namespace Liturg.Client.Shared.Services;
 public sealed class BibleChallengeAchievementsStateService : IDisposable
 {
   private readonly AccountSessionService _accountSession;
-  private readonly BibleChallengeApiClient _api;
+  private readonly IBibleChallengeApiClient _api;
   private readonly IDevotionalActivityStore _activities;
   private readonly AccountSyncService _accountSync;
   private Task<Result<BibleChallengeAchievementsSnapshot>>? _inFlightRefresh;
@@ -29,7 +29,7 @@ public sealed class BibleChallengeAchievementsStateService : IDisposable
   /// <param name="accountSync">Serviço de sincronização da conta.</param>
   public BibleChallengeAchievementsStateService(
     AccountSessionService accountSession,
-    BibleChallengeApiClient api,
+    IBibleChallengeApiClient api,
     IDevotionalActivityStore activities,
     AccountSyncService accountSync)
   {
