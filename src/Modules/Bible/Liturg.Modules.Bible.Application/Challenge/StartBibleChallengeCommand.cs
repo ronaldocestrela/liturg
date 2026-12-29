@@ -65,13 +65,19 @@ public sealed class StartBibleChallengeCommand(
     var books = await textRepository.GetAllBooksAsync(cancellationToken);
     var catalog = await textRepository.GetChapterCatalogAsync(cancellationToken);
     var userCycles = await challengeRepository.ListCyclesByUserIdAsync(userId, cancellationToken);
+    var allCyclesDetailed = await challengeRepository.ListCyclesWithDetailsByUserIdAsync(userId, cancellationToken);
+    var allTimeAchievements = BibleChallengeMetricsCalculator.CalculateAllTimeAchievements(
+      allCyclesDetailed,
+      books,
+      catalog);
 
     var snapshot = BibleChallengeSnapshotBuilder.BuildActiveChallengeDto(
       cycleResult.Value,
       resolvedReferenceDate,
       books,
       catalog,
-      userCycles);
+      userCycles,
+      allTimeAchievements);
 
     return Result.Success(snapshot);
   }

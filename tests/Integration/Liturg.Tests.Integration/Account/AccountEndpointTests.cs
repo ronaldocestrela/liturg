@@ -263,6 +263,38 @@ public sealed class AccountEndpointTests(SqlServerFixture sql)
         }
       });
     Assert.Equal(HttpStatusCode.UnprocessableEntity, conflict.StatusCode);
+
+    // Persiste e sincroniza atividade DESAFIO_BIBLIA de forma idempotente pelo mesmo Guid determinístico.
+    var bibleActivityId = Guid.NewGuid();
+    var biblePost = await clientA.PostAsJsonAsync(
+      "/conta/atividades",
+      new
+      {
+        Version = 1L,
+        Entries = new[]
+        {
+          new
+          {
+            Id = bibleActivityId,
+            ActivityKind = "DESAFIO_BIBLIA",
+            ReferenceDate = "2026-12-29",
+            ReferenceId = "biblia:11111111-1111-1111-1111-111111111111:dia-12",
+            Title = "Desafio da Bíblia — Dia 12 (Gn 37–40)",
+            CompletedAtUtc = new DateTimeOffset(2026, 12, 29, 15, 0, 0, TimeSpan.Zero)
+          }
+        }
+      });
+    biblePost.EnsureSuccessStatusCode();
+    var savedBible = await biblePost.Content.ReadFromJsonAsync<DevotionalActivitiesDto>();
+    Assert.NotNull(savedBible);
+    Assert.Equal(2, savedBible!.Version);
+    Assert.Single(savedBible.Entries, e => e.Id == bibleActivityId && e.ActivityKind == "DESAFIO_BIBLIA");
+
+    var bibleReadB = await clientB.GetAsync("/conta/atividades");
+    bibleReadB.EnsureSuccessStatusCode();
+    var syncedBible = await bibleReadB.Content.ReadFromJsonAsync<DevotionalActivitiesDto>();
+    Assert.NotNull(syncedBible);
+    Assert.Single(syncedBible!.Entries, e => e.Id == bibleActivityId && e.ActivityKind == "DESAFIO_BIBLIA");
   }
 
   /// <summary>

@@ -105,4 +105,44 @@ public sealed class AccountCalendarBuilderTests
     Assert.Equal(0, model.ActiveDaysCount);
     Assert.Empty(model.SelectedDayActivities);
   }
+
+  /// <summary>
+  /// Mapeia atividades DESAFIO_BIBLIA no calendário, contabiliza o 4º indicador mensal e deduplica pelo Guid determinístico.
+  /// </summary>
+  [Fact]
+  public void Build_inclui_desafio_da_biblia_e_deduplica_por_id_deterministico()
+  {
+    var today = new DateOnly(2026, 12, 29);
+    var cycleId = new Guid("22222222-3333-4444-5555-666666666666");
+    var entry = BibleDevotionalActivityFactory.CreateEntry(
+      cycleId,
+      12,
+      today,
+      [new BibleDayChapterLabel("Gn", 37), new BibleDayChapterLabel("Gn", 40)],
+      new DateTimeOffset(2026, 12, 29, 15, 45, 0, TimeSpan.Zero));
+
+    // Mesmo dia repetido com o mesmo Guid determinístico deve aparecer uma única vez.
+    var model = AccountCalendarBuilder.Build(
+      year: 2026,
+      month: 12,
+      selectedDate: today,
+      today: today,
+      rosaryCompletions: [],
+      devotionalActivities: [entry, entry],
+      timeZone: TimeZoneInfo.Utc);
+
+    Assert.Equal(1, model.ActiveDaysCount);
+    Assert.Equal(1, model.BibleChallengeCount);
+
+    var day29 = Assert.Single(model.Days, d => d.Date == today);
+    Assert.True(day29.HasBibleChallenge);
+    Assert.Equal(1, day29.ActivityCount);
+
+    var item = Assert.Single(model.SelectedDayActivities);
+    Assert.Equal(AccountCalendarActivityKind.DesafioBiblia, item.Kind);
+    Assert.Equal("Desafio da Bíblia", item.KindLabel);
+    Assert.Equal("Desafio da Bíblia — Dia 12 (Gn 37–40)", item.Title);
+    Assert.Equal("15:45", item.TimeLabel);
+    Assert.Equal($"biblia:{cycleId:D}:dia-12", item.ReferenceId);
+  }
 }

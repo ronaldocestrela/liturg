@@ -167,6 +167,25 @@ public sealed record BibleChallengePaceDto(
   bool IsDeadlineExpired);
 
 /// <summary>
+/// Resumo acumulado (<i>all-time</i>) de conquistas entre todos os ciclos da conta no Desafio da Bíblia.
+/// </summary>
+/// <param name="TotalCompletedDays">Total acumulado de dias 100% concluídos em todos os ciclos.</param>
+/// <param name="LongestStreakDays">Maior sequência consecutiva de dias com leitura alcançada em qualquer ciclo.</param>
+/// <param name="PentateuchCompletedBooks">Livros do Pentateuco (ordens 1 a 5) concluídos em ao menos um ciclo.</param>
+/// <param name="GospelsCompletedBooks">Evangelhos (ordens 47 a 50) concluídos em ao menos um ciclo.</param>
+/// <param name="OldTestamentCompletedBooks">Livros do Antigo Testamento concluídos em ao menos um ciclo (máx. 46).</param>
+/// <param name="NewTestamentCompletedBooks">Livros do Novo Testamento concluídos em ao menos um ciclo (máx. 27).</param>
+/// <param name="CompletedCyclesCount">Total de ciclos integralmente concluídos (1.301 capítulos).</param>
+public sealed record BibleChallengeAchievementsSummaryDto(
+  int TotalCompletedDays,
+  int LongestStreakDays,
+  int PentateuchCompletedBooks,
+  int GospelsCompletedBooks,
+  int OldTestamentCompletedBooks,
+  int NewTestamentCompletedBooks,
+  int CompletedCyclesCount);
+
+/// <summary>
 /// Visão consolidada do estado do Desafio da Bíblia em 1 Ano para o usuário autenticado.
 /// </summary>
 /// <param name="HasActiveChallenge">Indica se existe um ciclo ativo em andamento.</param>
@@ -177,6 +196,7 @@ public sealed record BibleChallengePaceDto(
 /// <param name="BookProgress">Progresso detalhado dos 73 livros em ordem canônica.</param>
 /// <param name="PreviousCyclesCount">Quantidade total de ciclos encerrados (concluídos ou arquivados).</param>
 /// <param name="CompletedCyclesCount">Quantidade de ciclos integralmente concluídos (1.301 capítulos).</param>
+/// <param name="AchievementsSummary">Resumo acumulado entre todos os ciclos da conta para avaliação de conquistas.</param>
 public sealed record ActiveBibleChallengeDto(
   bool HasActiveChallenge,
   BibleChallengeCycleSummaryDto? ActiveCycle,
@@ -185,7 +205,8 @@ public sealed record ActiveBibleChallengeDto(
   IReadOnlyList<BibleTestamentProgressDto> TestamentProgress,
   IReadOnlyList<BibleBookProgressDto> BookProgress,
   int PreviousCyclesCount,
-  int CompletedCyclesCount);
+  int CompletedCyclesCount,
+  BibleChallengeAchievementsSummaryDto AchievementsSummary);
 
 /// <summary>
 /// Página ou listagem completa dos dias do cronograma do ciclo ativo.

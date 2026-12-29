@@ -329,6 +329,39 @@ public sealed record BibleChallengePaceResponse(
 }
 
 /// <summary>
+/// Resumo acumulado (<i>all-time</i>) de conquistas entre todos os ciclos da conta no Desafio da Bíblia.
+/// </summary>
+/// <param name="TotalCompletedDays">Total acumulado de dias 100% concluídos em todos os ciclos.</param>
+/// <param name="LongestStreakDays">Maior sequência consecutiva de dias com leitura alcançada em qualquer ciclo.</param>
+/// <param name="PentateuchCompletedBooks">Livros do Pentateuco (ordens 1 a 5) concluídos em ao menos um ciclo.</param>
+/// <param name="GospelsCompletedBooks">Evangelhos (ordens 47 a 50) concluídos em ao menos um ciclo.</param>
+/// <param name="OldTestamentCompletedBooks">Livros do Antigo Testamento concluídos em ao menos um ciclo (máx. 46).</param>
+/// <param name="NewTestamentCompletedBooks">Livros do Novo Testamento concluídos em ao menos um ciclo (máx. 27).</param>
+/// <param name="CompletedCyclesCount">Total de ciclos integralmente concluídos (1.301 capítulos).</param>
+public sealed record BibleChallengeAchievementsSummaryResponse(
+  int TotalCompletedDays,
+  int LongestStreakDays,
+  int PentateuchCompletedBooks,
+  int GospelsCompletedBooks,
+  int OldTestamentCompletedBooks,
+  int NewTestamentCompletedBooks,
+  int CompletedCyclesCount)
+{
+  /// <summary>
+  /// Converte <see cref="BibleChallengeAchievementsSummaryDto"/> em contrato HTTP.
+  /// </summary>
+  public static BibleChallengeAchievementsSummaryResponse FromDto(BibleChallengeAchievementsSummaryDto dto) =>
+    new(
+      dto.TotalCompletedDays,
+      dto.LongestStreakDays,
+      dto.PentateuchCompletedBooks,
+      dto.GospelsCompletedBooks,
+      dto.OldTestamentCompletedBooks,
+      dto.NewTestamentCompletedBooks,
+      dto.CompletedCyclesCount);
+}
+
+/// <summary>
 /// Visão consolidada do Desafio da Bíblia em 1 Ano para o usuário autenticado.
 /// </summary>
 /// <param name="HasActiveChallenge">Indica se existe um ciclo ativo.</param>
@@ -339,6 +372,7 @@ public sealed record BibleChallengePaceResponse(
 /// <param name="BookProgress">Progresso dos 73 livros canônicos.</param>
 /// <param name="PreviousCyclesCount">Total de ciclos encerrados (concluídos ou arquivados).</param>
 /// <param name="CompletedCyclesCount">Total de ciclos concluídos integralmente.</param>
+/// <param name="AchievementsSummary">Resumo acumulado entre todos os ciclos da conta para avaliação de conquistas.</param>
 public sealed record ActiveBibleChallengeResponse(
   bool HasActiveChallenge,
   BibleChallengeCycleSummaryResponse? ActiveCycle,
@@ -347,7 +381,8 @@ public sealed record ActiveBibleChallengeResponse(
   IReadOnlyList<BibleTestamentProgressResponse> TestamentProgress,
   IReadOnlyList<BibleBookProgressResponse> BookProgress,
   int PreviousCyclesCount,
-  int CompletedCyclesCount)
+  int CompletedCyclesCount,
+  BibleChallengeAchievementsSummaryResponse AchievementsSummary)
 {
   /// <summary>
   /// Converte <see cref="ActiveBibleChallengeDto"/> em contrato HTTP.
@@ -361,7 +396,8 @@ public sealed record ActiveBibleChallengeResponse(
       dto.TestamentProgress.Select(BibleTestamentProgressResponse.FromDto).ToArray(),
       dto.BookProgress.Select(BibleBookProgressResponse.FromDto).ToArray(),
       dto.PreviousCyclesCount,
-      dto.CompletedCyclesCount);
+      dto.CompletedCyclesCount,
+      BibleChallengeAchievementsSummaryResponse.FromDto(dto.AchievementsSummary));
 }
 
 /// <summary>

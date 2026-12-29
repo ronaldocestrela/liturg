@@ -487,7 +487,7 @@ public sealed class AccountScreenTests
       PrayerCount: 1,
       Days:
       [
-        new AccountCalendarDayModel(day7, 7, true, true, true, true, true, true, 3),
+        new AccountCalendarDayModel(day7, 7, true, true, true, true, true, true, 4, HasBibleChallenge: true),
         new AccountCalendarDayModel(day8, 8, true, false, false, false, false, false, 0)
       ],
       SelectedDayActivities:
@@ -510,8 +510,16 @@ public sealed class AccountScreenTests
           "Oração feita",
           "Pai Nosso",
           "12:05",
-          "pai_nosso")
-      ]);
+          "pai_nosso"),
+        new AccountCalendarActivityItemModel(
+          Guid.NewGuid(),
+          AccountCalendarActivityKind.DesafioBiblia,
+          "Desafio da Bíblia",
+          "Desafio da Bíblia — Dia 12 (Gn 37–40)",
+          "15:45",
+          "biblia:cycle:dia-12")
+      ],
+      BibleChallengeCount: 1);
 
     var model = new AccountScreenModel(
       IsAuthenticated: true,
@@ -531,6 +539,10 @@ public sealed class AccountScreenTests
     Assert.Contains("Santo Terço • Mistérios Gozosos", cut.Markup, StringComparison.Ordinal);
     Assert.Contains("Segunda-feira da 2ª Semana do Advento", cut.Markup, StringComparison.Ordinal);
     Assert.Contains("Pai Nosso", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("Desafio da Bíblia — Dia 12 (Gn 37–40)", cut.Markup, StringComparison.Ordinal);
+    Assert.Contains("1 dia de Bíblia", cut.Find("[data-calendar-summary=\"bible\"]").TextContent, StringComparison.Ordinal);
+    Assert.NotNull(cut.Find(".account-calendar-dot-bible"));
+    Assert.NotNull(cut.Find(".account-calendar-activity-icon-bible"));
 
     cut.Find("[data-calendar-action=\"prev-month\"]").Click();
     cut.Find("[data-calendar-action=\"next-month\"]").Click();

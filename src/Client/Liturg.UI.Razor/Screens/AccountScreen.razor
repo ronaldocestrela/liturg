@@ -505,6 +505,10 @@
                                     <span class="account-calendar-dot account-calendar-dot-prayer" aria-hidden="true"></span>
                                     @calendar.PrayerCount @(calendar.PrayerCount == 1 ? "oração" : "orações")
                                 </span>
+                                <span class="account-calendar-stat" data-calendar-summary="bible">
+                                    <span class="account-calendar-dot account-calendar-dot-bible" aria-hidden="true"></span>
+                                    @calendar.BibleChallengeCount @(calendar.BibleChallengeCount == 1 ? "dia de Bíblia" : "dias de Bíblia")
+                                </span>
                             </div>
 
                             <div class="account-calendar-weekdays" aria-hidden="true">
@@ -540,6 +544,10 @@
                                             @if (day.HasPrayer)
                                             {
                                                 <span class="account-calendar-dot account-calendar-dot-prayer"></span>
+                                            }
+                                            @if (day.HasBibleChallenge)
+                                            {
+                                                <span class="account-calendar-dot account-calendar-dot-bible"></span>
                                             }
                                         </span>
                                     </button>
@@ -582,7 +590,7 @@
                                 {
                                     <EmptyState Icon="LiturgIconKind.CalendarMonth"
                                                 Title="Nenhum registro neste dia"
-                                                Subtitle="Ao concluir um terço, marcar a leitura diária ou registrar uma oração, suas atividades aparecerão aqui." />
+                                                Subtitle="Ao concluir um terço, marcar a leitura diária, registrar uma oração ou concluir um dia do Desafio da Bíblia, suas atividades aparecerão aqui." />
                                 }
                             </div>
                         </article>
@@ -944,6 +952,7 @@
   {
     AccountCalendarActivityKind.LeituraDiaria => LiturgIconKind.MenuBook,
     AccountCalendarActivityKind.Terco => LiturgIconKind.AutoAwesome,
+    AccountCalendarActivityKind.DesafioBiblia => LiturgIconKind.MenuBookOutlined,
     _ => LiturgIconKind.VolunteerActivism
   };
 
@@ -951,6 +960,7 @@
   {
     AccountCalendarActivityKind.LeituraDiaria => "account-calendar-activity-icon-liturgy",
     AccountCalendarActivityKind.Terco => "account-calendar-activity-icon-rosary",
+    AccountCalendarActivityKind.DesafioBiblia => "account-calendar-activity-icon-bible",
     _ => "account-calendar-activity-icon-prayer"
   };
 

@@ -5,6 +5,7 @@
 @inject AccountSessionService AccountSession
 @inject AccountSyncService AccountSync
 @inject SubscriptionStateService SubscriptionState
+@inject BibleChallengeAchievementsStateService BibleAchievements
 @inject IFavoritesStore Favorites
 @inject IRosaryCompletionStore Completions
 @inject IDevotionalActivityStore Activities
@@ -58,11 +59,13 @@
     await ReloadLocalDataAsync();
     AccountSession.Changed += OnStateChanged;
     SubscriptionState.Changed += OnStateChanged;
+    BibleAchievements.Changed += OnStateChanged;
     Navigation.LocationChanged += OnLocationChanged;
 
     if (AccountSession.IsAuthenticated)
     {
       await SubscriptionState.RefreshAsync(_disposeCts.Token);
+      await BibleAchievements.RefreshAsync(_disposeCts.Token);
     }
     else
     {
@@ -88,7 +91,8 @@
     var achievements = AccountAchievementsEvaluator.Evaluate(
       Completions.Entries,
       Favorites.PrayerIds.Count,
-      favoritesMilestoneDate);
+      favoritesMilestoneDate,
+      bibleProgress: BibleAchievements.Current);
     var calendar = AccountCalendarBuilder.Build(
       _calendarYear,
       _calendarMonth,
@@ -240,6 +244,7 @@
       {
         await ReloadLocalDataAsync();
         await SubscriptionState.RefreshAsync(_disposeCts.Token);
+        await BibleAchievements.RefreshAsync(_disposeCts.Token);
       }
     }
     finally
@@ -267,6 +272,7 @@
       {
         await ReloadLocalDataAsync();
         await SubscriptionState.RefreshAsync(_disposeCts.Token);
+        await BibleAchievements.RefreshAsync(_disposeCts.Token);
       }
     }
     finally
@@ -296,6 +302,7 @@
       {
         await ReloadLocalDataAsync();
         await SubscriptionState.RefreshAsync(_disposeCts.Token);
+        await BibleAchievements.RefreshAsync(_disposeCts.Token);
       }
     }
     finally
@@ -409,6 +416,7 @@
   {
     AccountSession.Changed -= OnStateChanged;
     SubscriptionState.Changed -= OnStateChanged;
+    BibleAchievements.Changed -= OnStateChanged;
     Navigation.LocationChanged -= OnLocationChanged;
     _disposeCts.Cancel();
     _disposeCts.Dispose();

@@ -102,6 +102,7 @@ public static class AccountCalendarBuilder
       {
         AccountCalendarActivityKind.LeituraDiaria => "Leitura diária",
         AccountCalendarActivityKind.Oracao => "Oração feita",
+        AccountCalendarActivityKind.DesafioBiblia => "Desafio da Bíblia",
         _ => "Terço rezado"
       };
 
@@ -133,6 +134,7 @@ public static class AccountCalendarBuilder
     var liturgyCount = 0;
     var rosaryCount = 0;
     var prayerCount = 0;
+    var bibleChallengeCount = 0;
 
     for (var cursor = gridStart; cursor <= gridEnd; cursor = cursor.AddDays(1))
     {
@@ -142,6 +144,7 @@ public static class AccountCalendarBuilder
       var hasLiturgy = dayEntries.Any(e => e.Kind == AccountCalendarActivityKind.LeituraDiaria);
       var hasRosary = dayEntries.Any(e => e.Kind == AccountCalendarActivityKind.Terco);
       var hasPrayer = dayEntries.Any(e => e.Kind == AccountCalendarActivityKind.Oracao);
+      var hasBibleChallenge = dayEntries.Any(e => e.Kind == AccountCalendarActivityKind.DesafioBiblia);
 
       if (isCurrentMonth && dayEntries.Count > 0)
       {
@@ -149,6 +152,7 @@ public static class AccountCalendarBuilder
         liturgyCount += dayEntries.Count(e => e.Kind == AccountCalendarActivityKind.LeituraDiaria);
         rosaryCount += dayEntries.Count(e => e.Kind == AccountCalendarActivityKind.Terco);
         prayerCount += dayEntries.Count(e => e.Kind == AccountCalendarActivityKind.Oracao);
+        bibleChallengeCount += dayEntries.Count(e => e.Kind == AccountCalendarActivityKind.DesafioBiblia);
       }
 
       cells.Add(new AccountCalendarDayModel(
@@ -160,7 +164,8 @@ public static class AccountCalendarBuilder
         HasLiturgy: hasLiturgy,
         HasRosary: hasRosary,
         HasPrayer: hasPrayer,
-        ActivityCount: dayEntries.Count));
+        ActivityCount: dayEntries.Count,
+        HasBibleChallenge: hasBibleChallenge));
     }
 
     var selectedActivities = byDate.TryGetValue(selectedDate, out var selectedList)
@@ -192,7 +197,8 @@ public static class AccountCalendarBuilder
       RosaryCount: rosaryCount,
       PrayerCount: prayerCount,
       Days: cells,
-      SelectedDayActivities: selectedActivities);
+      SelectedDayActivities: selectedActivities,
+      BibleChallengeCount: bibleChallengeCount);
   }
 
   private static void AddEntry(
@@ -214,6 +220,7 @@ public static class AccountCalendarBuilder
     {
       IDevotionalActivityStore.LiturgyKind => AccountCalendarActivityKind.LeituraDiaria,
       IDevotionalActivityStore.PrayerKind => AccountCalendarActivityKind.Oracao,
+      IDevotionalActivityStore.BibleChallengeKind => AccountCalendarActivityKind.DesafioBiblia,
       _ => AccountCalendarActivityKind.Terco
     };
 

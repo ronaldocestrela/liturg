@@ -112,10 +112,10 @@ public sealed record CompletionsResponse(long Version, IReadOnlyList<CompletionE
 public sealed record CompletionsPostRequest(long Version, IReadOnlyList<CompletionEntryResponse> Entries);
 
 /// <summary>
-/// Registro individual de atividade devocional (leitura diária ou oração feita).
+/// Registro individual de atividade devocional (leitura diária, oração feita ou dia concluído no Desafio da Bíblia).
 /// </summary>
 /// <param name="Id">Identificador único gerado no cliente.</param>
-/// <param name="ActivityKind">Tipo da atividade (<c>LEITURA_DIARIA</c> ou <c>ORACAO</c>).</param>
+/// <param name="ActivityKind">Tipo da atividade (<c>LEITURA_DIARIA</c>, <c>ORACAO</c> ou <c>DESAFIO_BIBLIA</c>).</param>
 /// <param name="ReferenceDate">Data civil de referência da atividade.</param>
 /// <param name="ReferenceId">Identificador opcional do recurso associado (ex.: id da oração).</param>
 /// <param name="Title">Título legível da atividade registrada.</param>

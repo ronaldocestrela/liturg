@@ -2,6 +2,7 @@ using Liturg.Client.Shared.Abstractions;
 using Liturg.Client.Shared.Services;
 using Liturg.SharedKernel;
 using Liturg.Web.Client.Services;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace Liturg.Tests.Unit.WebClient;
@@ -163,6 +164,126 @@ public sealed class AchievementCelebrationServiceTests
     await reloaded.LoadAsync();
     Assert.Contains("primeiro-terco", reloaded.CelebratedIds);
     Assert.Contains("tesouro-oracoes", reloaded.CelebratedIds);
+  }
+
+  /// <summary>
+  /// Concluir o 1º dia do Desafio da Bíblia enfileira a celebração de Primeiro Passo na Palavra sem duplicá-la em reavaliações.
+  /// </summary>
+  [Fact]
+  public async Task Enfileira_conquista_do_desafio_da_biblia_sem_duplicar_celebracao()
+  {
+    var completions = new InMemoryRosaryCompletionStore();
+    var favorites = new InMemoryFavoritesStore();
+    var celebrated = new InMemoryAchievementCelebrationStore();
+    var clock = new FixedClock(new DateOnly(2026, 12, 29));
+    var activities = new InMemoryDevotionalActivityStore();
+    var sessionStore = new InMemorySessionStore();
+    var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+      .AddInMemoryCollection(new Dictionary<string, string?> { ["Api:BaseUrl"] = "https://api.liturg.test" })
+      .Build();
+    var http = new HttpClient(new EmptyOkHttpHandler());
+    var accountApi = new AccountApiClient(http, config, sessionStore);
+    var sync = new AccountSyncService(
+      sessionStore,
+      accountApi,
+      favorites,
+      new InMemoryPreferencesStore(),
+      completions,
+      activities);
+    var accountSession = new AccountSessionService(sessionStore, accountApi, sync, new NoOpExternalAuthClient());
+    var bibleApi = new BibleChallengeApiClient(http, config, sessionStore);
+    var bibleState = new BibleChallengeAchievementsStateService(accountSession, bibleApi, activities, sync);
+
+    var celebration = new AchievementCelebrationService(completions, favorites, celebrated, clock, bibleState);
+
+    var cycleId = Guid.NewGuid();
+    await bibleState.RecordDayCompletedAsync(
+      cycleId,
+      dayNumber: 1,
+      completedOnDate: new DateOnly(2026, 12, 29),
+      chapters: [new BibleDayChapterLabel("Gn", 1), new BibleDayChapterLabel("Gn", 3)],
+      completedAtUtc: new DateTimeOffset(2026, 12, 29, 12, 0, 0, TimeSpan.Zero),
+      celebrationService: celebration,
+      updatedSnapshot: new BibleChallengeAchievementsSnapshot(1, 1, 0, 0, 0, 0, 0));
+
+    Assert.Single(activities.Entries);
+    Assert.Equal(IDevotionalActivityStore.BibleChallengeKind, activities.Entries[0].ActivityKind);
+    Assert.Equal("biblia-primeiro-passo", celebration.Current?.Id);
+    Assert.Equal("Primeiro Passo na Palavra", celebration.Current?.Title);
+
+    celebration.DismissCurrent();
+    Assert.Null(celebration.Current);
+
+    // Repetir a marcação do mesmo dia não duplica a atividade nem repete o modal celebrativo.
+    await bibleState.RecordDayCompletedAsync(
+      cycleId,
+      dayNumber: 1,
+      completedOnDate: new DateOnly(2026, 12, 29),
+      chapters: [new BibleDayChapterLabel("Gn", 1), new BibleDayChapterLabel("Gn", 3)],
+      completedAtUtc: new DateTimeOffset(2026, 12, 29, 12, 5, 0, TimeSpan.Zero),
+      celebrationService: celebration,
+      updatedSnapshot: new BibleChallengeAchievementsSnapshot(1, 1, 0, 0, 0, 0, 0));
+
+    Assert.Single(activities.Entries);
+    Assert.Null(celebration.Current);
+  }
+
+  private sealed class EmptyOkHttpHandler : HttpMessageHandler
+  {
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+      Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+      {
+        Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json")
+      });
+  }
+
+  private sealed class InMemoryDevotionalActivityStore : IDevotionalActivityStore
+  {
+    private readonly List<LocalDevotionalActivity> _entries = [];
+    public long Version { get; private set; }
+    public IReadOnlyList<LocalDevotionalActivity> Entries => _entries;
+    public Task LoadAsync() => Task.CompletedTask;
+    public Task AddAsync(LocalDevotionalActivity entry)
+    {
+      if (_entries.All(e => e.Id != entry.Id))
+      {
+        _entries.Add(entry);
+      }
+      return Task.CompletedTask;
+    }
+    public Task MergeRemoteAsync(long version, IReadOnlyList<LocalDevotionalActivity> remoteEntries)
+    {
+      Version = version;
+      return Task.CompletedTask;
+    }
+  }
+
+  private sealed class InMemorySessionStore : IAccountSessionStore
+  {
+    public string? Email => null;
+    public string? DisplayName => null;
+    public string? AccessToken => null;
+    public string? RefreshToken => null;
+    public bool IsAuthenticated => false;
+    public Task LoadAsync() => Task.CompletedTask;
+    public Task SaveSessionAsync(string accessToken, string refreshToken, string email, string displayName) => Task.CompletedTask;
+    public Task ClearAsync() => Task.CompletedTask;
+    public Task UpdateAccessAsync(string accessToken, string refreshToken) => Task.CompletedTask;
+  }
+
+  private sealed class InMemoryPreferencesStore : IUserPreferencesStore
+  {
+    public decimal ReadingScale => 1.0m;
+    public Liturg.UI.Razor.Theme.LiturgAppearance Appearance => Liturg.UI.Razor.Theme.LiturgAppearance.Pergaminho;
+    public bool HapticsEnabled => false;
+    public Task LoadAsync() => Task.CompletedTask;
+    public Task SaveAsync(decimal readingScale, Liturg.UI.Razor.Theme.LiturgAppearance appearance, bool hapticsEnabled) => Task.CompletedTask;
+  }
+
+  private sealed class NoOpExternalAuthClient : IExternalAuthProviderClient
+  {
+    public Task<Result<string>> AcquireIdTokenAsync(string provider, string clientId, CancellationToken cancellationToken) =>
+      Task.FromResult(Result.Failure<string>(new Error("noop", "noop", ErrorType.Validation)));
   }
 
   private sealed class FixedClock(DateOnly today) : IClock

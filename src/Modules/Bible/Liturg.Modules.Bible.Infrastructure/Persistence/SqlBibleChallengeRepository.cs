@@ -115,6 +115,95 @@ public sealed class SqlBibleChallengeRepository(BibleDbContext dbContext) : IBib
   }
 
   /// <inheritdoc />
+  public async Task<IReadOnlyList<BibleChallengeCycle>> ListCyclesWithDetailsByUserIdAsync(
+    Guid userId,
+    CancellationToken cancellationToken = default)
+  {
+    if (userId == Guid.Empty)
+    {
+      return [];
+    }
+
+    var cycleEntities = await dbContext.ChallengeCycles
+      .AsNoTracking()
+      .Where(c => c.UserId == userId)
+      .OrderByDescending(c => c.StartedAtUtc)
+      .ToListAsync(cancellationToken);
+
+    if (cycleEntities.Count == 0)
+    {
+      return [];
+    }
+
+    var cycleIds = cycleEntities.Select(c => c.Id).ToArray();
+
+    // Consultas separadas evitam produto cartesiano entre dias e conclusões de múltiplos ciclos.
+    var dayEntities = await dbContext.ChallengeScheduleDays
+      .AsNoTracking()
+      .Where(d => cycleIds.Contains(d.CycleId))
+      .OrderBy(d => d.DayNumber)
+      .ToListAsync(cancellationToken);
+
+    var completionEntities = await dbContext.ChallengeCompletions
+      .AsNoTracking()
+      .Where(c => cycleIds.Contains(c.CycleId))
+      .OrderBy(c => c.CanonicalChapterIndex)
+      .ToListAsync(cancellationToken);
+
+    var daysByCycle = dayEntities
+      .GroupBy(d => d.CycleId)
+      .ToDictionary(
+        g => g.Key,
+        g => g.Select(d => BibleChallengeScheduleDay.Rehydrate(
+            d.CycleId,
+            d.DayNumber,
+            d.ScheduledDate,
+            BibleChapterIndicesJsonSerializer.Deserialize(d.ChapterIndicesJson),
+            d.TotalVerses))
+          .ToArray());
+
+    var completionsByCycle = completionEntities
+      .GroupBy(c => c.CycleId)
+      .ToDictionary(
+        g => g.Key,
+        g => g.Select(c => BibleChapterCompletion.Rehydrate(
+            c.CycleId,
+            c.CanonicalChapterIndex,
+            c.CompletedOnDate,
+            c.CompletedAtUtc))
+          .ToArray());
+
+    var result = new List<BibleChallengeCycle>(cycleEntities.Count);
+    foreach (var cycleEntity in cycleEntities)
+    {
+      var scheduleDays = daysByCycle.TryGetValue(cycleEntity.Id, out var days)
+        ? days
+        : [];
+      var completions = completionsByCycle.TryGetValue(cycleEntity.Id, out var comps)
+        ? comps
+        : [];
+
+      result.Add(BibleChallengeCycle.Rehydrate(
+        cycleEntity.Id,
+        cycleEntity.UserId,
+        cycleEntity.Status,
+        cycleEntity.StartDate,
+        cycleEntity.TargetEndDate,
+        cycleEntity.CurrentScheduleVersion,
+        cycleEntity.RecalculationCount,
+        cycleEntity.StartedAtUtc,
+        cycleEntity.CompletedAtUtc,
+        cycleEntity.ArchivedAtUtc,
+        cycleEntity.UpdatedAtUtc,
+        cycleEntity.RowVersion,
+        scheduleDays,
+        completions));
+    }
+
+    return result;
+  }
+
+  /// <inheritdoc />
   public async Task<Result> AddCycleAsync(
     BibleChallengeCycle cycle,
     CancellationToken cancellationToken = default)

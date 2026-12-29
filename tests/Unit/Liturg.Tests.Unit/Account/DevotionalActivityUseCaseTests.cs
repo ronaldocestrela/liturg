@@ -88,12 +88,43 @@ public sealed class DevotionalActivityUseCaseTests
   }
 
   /// <summary>
+  /// Aceita entradas do Desafio da Bíblia normalizando o tipo e preservando a idempotência por Id.
+  /// </summary>
+  [Fact]
+  public async Task Append_aceita_desafio_biblia_e_normaliza_tipo()
+  {
+    var repository = new FakeAccountRepository();
+    var user = await repository.CreateUserAsync("biblia@liturg.test", "Leitor", null, CancellationToken.None);
+    var append = new AppendDevotionalActivities(repository);
+
+    var deterministicId = Guid.NewGuid();
+    var entry = new DevotionalActivityEntry(
+      deterministicId,
+      " desafio_biblia ",
+      new DateOnly(2026, 12, 29),
+      "biblia:11111111-1111-1111-1111-111111111111:dia-12",
+      "Desafio da Bíblia — Dia 12 (Gn 37–40)",
+      new DateTimeOffset(2026, 12, 29, 12, 0, 0, TimeSpan.Zero));
+
+    var firstWrite = await append.ExecuteAsync(user.Id, 0, [entry], CancellationToken.None);
+    Assert.True(firstWrite.IsSuccess);
+    Assert.Single(firstWrite.Value!.Entries);
+    Assert.Equal(DevotionalActivityRules.BibleChallengeKind, firstWrite.Value.Entries[0].ActivityKind);
+    Assert.Equal("biblia:11111111-1111-1111-1111-111111111111:dia-12", firstWrite.Value.Entries[0].ReferenceId);
+
+    var duplicateWrite = await append.ExecuteAsync(user.Id, 1, [entry], CancellationToken.None);
+    Assert.True(duplicateWrite.IsSuccess);
+    Assert.Single(duplicateWrite.Value!.Entries);
+  }
+
+  /// <summary>
   /// Rejeita entradas com tipo inválido, Id vazio ou título em branco via Result de validação.
   /// </summary>
   [Theory]
   [InlineData("TIPO_DESCONHECIDO", "Título válido")]
   [InlineData("LEITURA_DIARIA", "")]
   [InlineData("ORACAO", "   ")]
+  [InlineData("DESAFIO_BIBLIA", "   ")]
   public async Task Append_rejeita_entrada_invalida(string kind, string title)
   {
     var repository = new FakeAccountRepository();

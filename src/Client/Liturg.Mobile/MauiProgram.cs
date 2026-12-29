@@ -83,6 +83,8 @@ public static class MauiProgram
     builder.Services.AddSingleton<AccountApiClient>();
     builder.Services.AddSingleton<AccountSyncService>();
     builder.Services.AddSingleton<AccountSessionService>();
+    builder.Services.AddSingleton<BibleChallengeApiClient>();
+    builder.Services.AddSingleton<BibleChallengeAchievementsStateService>();
     builder.Services.AddSingleton(sp =>
     {
       var innerHandler = new HttpClientHandler();

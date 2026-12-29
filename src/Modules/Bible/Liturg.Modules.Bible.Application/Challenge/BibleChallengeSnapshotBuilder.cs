@@ -95,7 +95,8 @@ internal static class BibleChallengeSnapshotBuilder
     DateOnly referenceDate,
     IReadOnlyList<BibleBook> books,
     IReadOnlyList<BibleChapterCatalogEntry> chapterCatalog,
-    IReadOnlyList<BibleChallengeCycleSummary> allUserCycles)
+    IReadOnlyList<BibleChallengeCycleSummary> allUserCycles,
+    BibleChallengeAllTimeAchievements? allTimeAchievements = null)
   {
     var metrics = cycle.CalculateMetrics(referenceDate, books, chapterCatalog);
     var catalogByIndex = chapterCatalog.ToDictionary(c => c.CanonicalIndex);
@@ -157,6 +158,10 @@ internal static class BibleChallengeSnapshotBuilder
       .ToArray();
 
     var (previousCyclesCount, completedCyclesCount) = CountHistoricalCycles(allUserCycles);
+    var resolvedAchievements = allTimeAchievements ?? BibleChallengeMetricsCalculator.CalculateAllTimeAchievements(
+      [cycle],
+      books,
+      chapterCatalog);
 
     return new ActiveBibleChallengeDto(
       HasActiveChallenge: true,
@@ -166,13 +171,16 @@ internal static class BibleChallengeSnapshotBuilder
       TestamentProgress: Array.AsReadOnly(testaments),
       BookProgress: Array.AsReadOnly(bookProgress),
       PreviousCyclesCount: previousCyclesCount,
-      CompletedCyclesCount: completedCyclesCount);
+      CompletedCyclesCount: completedCyclesCount,
+      AchievementsSummary: ToAchievementsSummaryDto(resolvedAchievements));
   }
 
   public static ActiveBibleChallengeDto BuildNoActiveChallengeDto(
-    IReadOnlyList<BibleChallengeCycleSummary> allUserCycles)
+    IReadOnlyList<BibleChallengeCycleSummary> allUserCycles,
+    BibleChallengeAllTimeAchievements? allTimeAchievements = null)
   {
     var (previousCyclesCount, completedCyclesCount) = CountHistoricalCycles(allUserCycles);
+    var resolvedAchievements = allTimeAchievements ?? BibleChallengeAllTimeAchievements.Empty;
 
     return new ActiveBibleChallengeDto(
       HasActiveChallenge: false,
@@ -182,8 +190,20 @@ internal static class BibleChallengeSnapshotBuilder
       TestamentProgress: [],
       BookProgress: [],
       PreviousCyclesCount: previousCyclesCount,
-      CompletedCyclesCount: completedCyclesCount);
+      CompletedCyclesCount: completedCyclesCount,
+      AchievementsSummary: ToAchievementsSummaryDto(resolvedAchievements));
   }
+
+  public static BibleChallengeAchievementsSummaryDto ToAchievementsSummaryDto(
+    BibleChallengeAllTimeAchievements summary) =>
+    new(
+      TotalCompletedDays: summary.TotalCompletedDays,
+      LongestStreakDays: summary.LongestStreakDays,
+      PentateuchCompletedBooks: summary.PentateuchCompletedBooks,
+      GospelsCompletedBooks: summary.GospelsCompletedBooks,
+      OldTestamentCompletedBooks: summary.OldTestamentCompletedBooks,
+      NewTestamentCompletedBooks: summary.NewTestamentCompletedBooks,
+      CompletedCyclesCount: summary.CompletedCyclesCount);
 
   public static double ComputePercentage(int completed, int total) =>
     total <= 0 ? 0.0 : Math.Round(completed * 100.0 / total, 2);

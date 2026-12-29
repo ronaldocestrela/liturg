@@ -228,8 +228,11 @@ public sealed class BibleChallengeEndpointsTests : IAsyncLifetime
     Assert.Equal(day1.Chapters.Count, afterProgress.ActiveCycle!.CompletedChapters);
     Assert.Equal(1, afterProgress.Pace!.CompletedDays);
     Assert.True(afterProgress.Pace.CurrentStreakDays >= 1);
+    Assert.NotNull(afterProgress.AchievementsSummary);
+    Assert.Equal(1, afterProgress.AchievementsSummary.TotalCompletedDays);
+    Assert.True(afterProgress.AchievementsSummary.LongestStreakDays >= 1);
 
-    // 9. Reinício arquiva o ciclo ativo e cria novo ciclo.
+    // 9. Reinício arquiva o ciclo ativo e cria novo ciclo preservando o resumo acumulado all-time.
     var restartDate = startDate.AddDays(10);
     var restartRes = await clientA.PostAsJsonAsync(
       "/api/v1/biblia/desafio/reiniciar",
@@ -243,6 +246,8 @@ public sealed class BibleChallengeEndpointsTests : IAsyncLifetime
     _createdCycleIds.Add(restarted.NewChallenge.ActiveCycle.Id);
     Assert.NotEqual(started.ActiveCycle.Id, restarted.NewChallenge.ActiveCycle.Id);
     Assert.Equal(0, restarted.NewChallenge.ActiveCycle.CompletedChapters);
+    Assert.Equal(1, restarted.NewChallenge.AchievementsSummary.TotalCompletedDays);
+    Assert.True(restarted.NewChallenge.AchievementsSummary.LongestStreakDays >= 1);
 
     // 10. Histórico lista ciclo arquivado.
     var cyclesRes = await clientA.GetAsync("/api/v1/biblia/desafio/ciclos");

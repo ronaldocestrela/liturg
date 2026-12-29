@@ -185,3 +185,28 @@ public sealed record BibleChallengeRecalculationPreview(
   int NewPendingDaysCount,
   bool TargetEndDateChanged,
   IReadOnlyList<BibleChallengeScheduleDay> ProposedSchedule);
+
+/// <summary>
+/// Resumo acumulado entre todos os ciclos (ativos, concluídos e arquivados) de um usuário para avaliação de conquistas.
+/// </summary>
+/// <param name="TotalCompletedDays">Total acumulado de dias 100% concluídos em todos os ciclos da conta.</param>
+/// <param name="LongestStreakDays">Maior sequência consecutiva de dias com leitura alcançada em qualquer ciclo.</param>
+/// <param name="PentateuchCompletedBooks">Quantidade de livros do Pentateuco (ordens 1 a 5) concluídos em ao menos um ciclo.</param>
+/// <param name="GospelsCompletedBooks">Quantidade de Evangelhos (ordens 47 a 50) concluídos em ao menos um ciclo.</param>
+/// <param name="OldTestamentCompletedBooks">Quantidade de livros do Antigo Testamento (máx. 46) concluídos em ao menos um ciclo.</param>
+/// <param name="NewTestamentCompletedBooks">Quantidade de livros do Novo Testamento (máx. 27) concluídos em ao menos um ciclo.</param>
+/// <param name="CompletedCyclesCount">Total de ciclos integralmente concluídos (1.301 capítulos).</param>
+public sealed record BibleChallengeAllTimeAchievements(
+  int TotalCompletedDays,
+  int LongestStreakDays,
+  int PentateuchCompletedBooks,
+  int GospelsCompletedBooks,
+  int OldTestamentCompletedBooks,
+  int NewTestamentCompletedBooks,
+  int CompletedCyclesCount)
+{
+  /// <summary>
+  /// Instância vazia utilizada quando o usuário ainda não possui ciclos registrados.
+  /// </summary>
+  public static BibleChallengeAllTimeAchievements Empty { get; } = new(0, 0, 0, 0, 0, 0, 0);
+}

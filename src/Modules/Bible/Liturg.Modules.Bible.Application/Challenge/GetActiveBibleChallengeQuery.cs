@@ -33,23 +33,37 @@ public sealed class GetActiveBibleChallengeQuery(
     }
 
     var userCycles = await challengeRepository.ListCyclesByUserIdAsync(userId, cancellationToken);
-    var activeCycle = await challengeRepository.GetActiveCycleByUserIdAsync(userId, cancellationToken);
-
-    if (activeCycle is null)
+    if (userCycles.Count == 0)
     {
       return Result.Success(BibleChallengeSnapshotBuilder.BuildNoActiveChallengeDto(userCycles));
     }
 
-    var resolvedReferenceDate = referenceDate ?? DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+    var allCyclesDetailed = await challengeRepository.ListCyclesWithDetailsByUserIdAsync(userId, cancellationToken);
     var books = await textRepository.GetAllBooksAsync(cancellationToken);
     var catalog = await textRepository.GetChapterCatalogAsync(cancellationToken);
+    var allTimeAchievements = BibleChallengeMetricsCalculator.CalculateAllTimeAchievements(
+      allCyclesDetailed,
+      books,
+      catalog);
+
+    var activeCycle = allCyclesDetailed.FirstOrDefault(c => c.Status == BibleChallengeStatus.Active)
+      ?? await challengeRepository.GetActiveCycleByUserIdAsync(userId, cancellationToken);
+
+    if (activeCycle is null)
+    {
+      return Result.Success(
+        BibleChallengeSnapshotBuilder.BuildNoActiveChallengeDto(userCycles, allTimeAchievements));
+    }
+
+    var resolvedReferenceDate = referenceDate ?? DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
 
     var snapshot = BibleChallengeSnapshotBuilder.BuildActiveChallengeDto(
       activeCycle,
       resolvedReferenceDate,
       books,
       catalog,
-      userCycles);
+      userCycles,
+      allTimeAchievements);
 
     return Result.Success(snapshot);
   }

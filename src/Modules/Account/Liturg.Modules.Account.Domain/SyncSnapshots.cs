@@ -54,7 +54,7 @@ public sealed record RosaryCompletionLog(long Version, IReadOnlyList<RosaryCompl
 /// Registro individual de uma atividade devocional concluída pelo usuário.
 /// </summary>
 /// <param name="Id">Identificador único gerado no cliente para mescla idempotente.</param>
-/// <param name="ActivityKind">Tipo da atividade (<c>LEITURA_DIARIA</c> ou <c>ORACAO</c>).</param>
+/// <param name="ActivityKind">Tipo da atividade (<c>LEITURA_DIARIA</c>, <c>ORACAO</c> ou <c>DESAFIO_BIBLIA</c>).</param>
 /// <param name="ReferenceDate">Data civil de referência da atividade (ex.: data da liturgia lida).</param>
 /// <param name="ReferenceId">Identificador opcional do recurso associado (ex.: id da oração).</param>
 /// <param name="Title">Título legível da atividade no momento do registro.</param>

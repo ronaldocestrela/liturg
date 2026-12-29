@@ -28,6 +28,17 @@ public interface IBibleChallengeRepository
     CancellationToken cancellationToken = default);
 
   /// <summary>
+  /// Carrega todos os ciclos do usuário (ativos, concluídos e arquivados) com seus dias e conclusões
+  /// para cálculo de métricas acumuladas de conquistas.
+  /// </summary>
+  /// <param name="userId">Identificador do usuário autenticado.</param>
+  /// <param name="cancellationToken">Token de cancelamento.</param>
+  /// <returns>Lista de ciclos reidratados ordenados do mais recente ao mais antigo.</returns>
+  Task<IReadOnlyList<BibleChallengeCycle>> ListCyclesWithDetailsByUserIdAsync(
+    Guid userId,
+    CancellationToken cancellationToken = default);
+
+  /// <summary>
   /// Persiste um novo ciclo do desafio e todos os dias iniciais do seu cronograma em operação atômica.
   /// </summary>
   /// <param name="cycle">Agregado do novo ciclo ativo.</param>

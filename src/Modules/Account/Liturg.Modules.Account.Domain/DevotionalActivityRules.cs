@@ -18,6 +18,11 @@ public static class DevotionalActivityRules
   public const string PrayerKind = "ORACAO";
 
   /// <summary>
+  /// Token estável para registro de dia concluído no Desafio da Bíblia em 1 Ano.
+  /// </summary>
+  public const string BibleChallengeKind = "DESAFIO_BIBLIA";
+
+  /// <summary>
   /// Comprimento máximo permitido para o título da atividade.
   /// </summary>
   public const int MaxTitleLength = 200;
@@ -40,7 +45,7 @@ public static class DevotionalActivityRules
     }
 
     var normalizedKind = entry.ActivityKind?.Trim().ToUpperInvariant();
-    if (normalizedKind is not (LiturgyKind or PrayerKind))
+    if (normalizedKind is not (LiturgyKind or PrayerKind or BibleChallengeKind))
     {
       return Result.Failure(AccountErrors.InvalidActivityEntry);
     }

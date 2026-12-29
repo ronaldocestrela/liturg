@@ -357,6 +357,18 @@ public sealed class BibleChallengeApplicationTests
       return Task.FromResult(list);
     }
 
+    public Task<IReadOnlyList<BibleChallengeCycle>> ListCyclesWithDetailsByUserIdAsync(
+      Guid userId,
+      CancellationToken cancellationToken = default)
+    {
+      IReadOnlyList<BibleChallengeCycle> list = _cycles
+        .Where(c => c.UserId == userId)
+        .OrderByDescending(c => c.StartedAtUtc)
+        .ToArray();
+
+      return Task.FromResult(list);
+    }
+
     public Task<Result> AddCycleAsync(
       BibleChallengeCycle cycle,
       CancellationToken cancellationToken = default)

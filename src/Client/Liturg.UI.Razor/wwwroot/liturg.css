@@ -2623,9 +2623,21 @@ body:has(.liturg-aparencia-vigilia) {
   background: var(--liturg-secondary);
 }
 
+.account-calendar-dot-bible {
+  background: transparent;
+  border: 1.5px solid var(--liturg-secondary);
+  box-sizing: border-box;
+}
+
 .account-calendar-day-selected .account-calendar-dot {
   background: var(--liturg-on-primary);
   opacity: 0.9;
+}
+
+.account-calendar-day-selected .account-calendar-dot-bible {
+  background: transparent;
+  border-color: var(--liturg-on-primary);
+  opacity: 0.95;
 }
 
 .account-calendar-day-detail {
@@ -2682,6 +2694,12 @@ body:has(.liturg-aparencia-vigilia) {
 .account-calendar-activity-icon-prayer {
   background: var(--liturg-secondary-container);
   color: var(--liturg-secondary);
+}
+
+.account-calendar-activity-icon-bible {
+  background: var(--liturg-surface-high);
+  color: var(--liturg-secondary);
+  border: 1px solid var(--liturg-secondary);
 }
 
 .account-calendar-activity-body {
