@@ -11,6 +11,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Modules\Assistant\Liturg.Modules.Assistant.Application\Liturg.Modules.Assistant.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\Assistant\Liturg.Modules.Assistant.Infrastructure\Liturg.Modules.Assistant.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Bible\Liturg.Modules.Bible.Application\Liturg.Modules.Bible.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Bible\Liturg.Modules.Bible.Infrastructure\Liturg.Modules.Bible.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

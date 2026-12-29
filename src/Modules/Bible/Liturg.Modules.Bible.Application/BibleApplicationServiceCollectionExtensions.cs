@@ -1,3 +1,4 @@
+using Liturg.Modules.Bible.Application.Ingestion;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Liturg.Modules.Bible.Application;
@@ -15,6 +16,7 @@ public static class BibleApplicationServiceCollectionExtensions
   public static IServiceCollection AddBibleApplication(this IServiceCollection services)
   {
     ArgumentNullException.ThrowIfNull(services);
+    services.AddScoped<IngestBibleCorpusCommand>();
     return services;
   }
 }

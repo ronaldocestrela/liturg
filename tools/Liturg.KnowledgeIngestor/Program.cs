@@ -4,6 +4,9 @@ using Liturg.Modules.Assistant.Application.Knowledge;
 using Liturg.Modules.Assistant.Infrastructure;
 using Liturg.Modules.Assistant.Infrastructure.Ai;
 using Liturg.Modules.Assistant.Infrastructure.Persistence;
+using BibleIngestion = Liturg.Modules.Bible.Application.Ingestion;
+using Liturg.Modules.Bible.Infrastructure;
+using Liturg.Modules.Bible.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,7 +19,7 @@ return await KnowledgeIngestorCli.RunAsync(args);
 public static class KnowledgeIngestorCli
 {
   /// <summary>
-  /// Ponto de entrada do utilitário CLI (<c>validate</c>, <c>ingest</c> e <c>eval</c>).
+  /// Ponto de entrada do utilitário CLI (<c>validate</c>, <c>ingest</c>, <c>ingest-bible</c> e <c>eval</c>).
   /// </summary>
   /// <param name="args">Argumentos de linha de comando.</param>
   /// <returns>Código de saída do processo (<c>0</c> em sucesso).</returns>
@@ -35,8 +38,9 @@ public static class KnowledgeIngestorCli
     {
       "validate" => await RunValidateAsync(options),
       "ingest" => await RunIngestAsync(options),
+      "ingest-bible" => await RunIngestBibleAsync(options),
       "eval" => await RunEvalAsync(options),
-      _ => Fail($"Comando desconhecido: '{command}'. Use validate, ingest ou eval.")
+      _ => Fail($"Comando desconhecido: '{command}'. Use validate, ingest, ingest-bible ou eval.")
     };
   }
 
@@ -112,6 +116,67 @@ public static class KnowledgeIngestorCli
     return 0;
   }
 
+  private static async Task<int> RunIngestBibleAsync(Dictionary<string, string?> options)
+  {
+    var biblePath = GetOption(options, "--bible");
+    if (string.IsNullOrWhiteSpace(biblePath))
+    {
+      return Fail("Informe --bible <arquivo.json>.");
+    }
+
+    if (!File.Exists(biblePath))
+    {
+      return Fail($"Arquivo não encontrado: {biblePath}");
+    }
+
+    BibleIngestion.BibleCorpusDocument document;
+    await using (var stream = File.OpenRead(biblePath))
+    {
+      var parseResult = await BibleIngestion.BibleCorpusJsonSerializer.DeserializeAsync(stream);
+      if (parseResult.IsFailure)
+      {
+        return Fail($"Falha ao ler JSON da Bíblia [{parseResult.Error.Code}]: {parseResult.Error.Message}");
+      }
+
+      document = parseResult.Value;
+    }
+
+    var dryRun = options.ContainsKey("--dry-run");
+
+    await using var provider = BuildServiceProvider();
+    await using var scope = provider.CreateAsyncScope();
+
+    var dbContext = scope.ServiceProvider.GetService<BibleDbContext>();
+    if (dbContext is null)
+    {
+      return Fail("ConnectionStrings:Liturg não configurada. Defina a variável de ambiente ou o arquivo .env.");
+    }
+
+    await dbContext.Database.MigrateAsync();
+
+    var command = scope.ServiceProvider.GetRequiredService<BibleIngestion.IngestBibleCorpusCommand>();
+    var result = await command.ExecuteAsync(new BibleIngestion.IngestBibleCorpusRequest(document, DryRun: dryRun));
+
+    if (result.IsFailure)
+    {
+      return Fail($"Falha na ingestão da Bíblia [{result.Error.Code}]: {result.Error.Message}");
+    }
+
+    var report = result.Value;
+    Console.WriteLine(report.DryRun
+      ? "Simulação de ingestão bíblica (dry-run) concluída:"
+      : "Ingestão do texto bíblico concluída com sucesso:");
+    Console.WriteLine($"  Versão do corpus:      {report.CorpusVersion}");
+    Console.WriteLine($"  Tradução:              {report.TranslationName}");
+    Console.WriteLine($"  Livros canônicos:      {report.TotalBooks}");
+    Console.WriteLine($"  Capítulos canônicos:   {report.TotalChapters}");
+    Console.WriteLine($"  Versículos totais:     {report.TotalVerses}");
+    Console.WriteLine($"  Capítulos inseridos:   {report.InsertedChapters}");
+    Console.WriteLine($"  Capítulos atualizados: {report.UpdatedChapters}");
+    Console.WriteLine($"  Pulados (inalterados): {report.SkippedUnchangedChapters}");
+    return 0;
+  }
+
   private static async Task<int> RunEvalAsync(Dictionary<string, string?> options)
   {
     var datasetPath = GetOption(options, "--dataset") ?? "docs/assistant/retrieval-eval-dataset.json";
@@ -173,6 +238,7 @@ public static class KnowledgeIngestorCli
 
     var services = new ServiceCollection();
     services.AddAssistantInfrastructure(configuration);
+    services.AddBibleInfrastructure(configuration);
     return services.BuildServiceProvider();
   }
 
@@ -230,8 +296,9 @@ public static class KnowledgeIngestorCli
   {
     Console.WriteLine("Uso: dotnet run --project tools/Liturg.KnowledgeIngestor -- <comando> [opções]");
     Console.WriteLine("Comandos:");
-    Console.WriteLine("  validate --bible <path> --catechism <path>");
-    Console.WriteLine("  ingest   --bible <path> --catechism <path> [--dry-run] [--prune]");
-    Console.WriteLine("  eval     --dataset <path> [--top-k 6] [--threshold 0.72]");
+    Console.WriteLine("  validate     --bible <path> --catechism <path>");
+    Console.WriteLine("  ingest       --bible <path> --catechism <path> [--dry-run] [--prune]");
+    Console.WriteLine("  ingest-bible --bible <path> [--dry-run]");
+    Console.WriteLine("  eval         --dataset <path> [--top-k 6] [--threshold 0.72]");
   }
 }
