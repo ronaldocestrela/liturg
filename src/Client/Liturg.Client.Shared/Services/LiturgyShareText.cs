@@ -24,7 +24,7 @@ public static class LiturgyShareText
       _ => $"1ª Leitura ({GetFirstRef(source)})\n{GetFirstText(source)}"
     };
 
-    return $"{header}\n\n{body}\n\n{ProductMark.ShareSignature}";
+    return $"{header}\n\n{body}\n\n{ProductMark.LiturgyShareFooter}";
   }
 
   private static string GetHeader(object source) => source switch

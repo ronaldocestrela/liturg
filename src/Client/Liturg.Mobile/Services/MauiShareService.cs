@@ -1,5 +1,5 @@
 using Liturg.Client.Shared.Abstractions;
-using Liturg.UI.Razor;
+using Liturg.Client.Shared.Services;
 using MauiShare = Microsoft.Maui.ApplicationModel.DataTransfer.Share;
 
 namespace Liturg.Mobile.Services;
@@ -10,18 +10,18 @@ namespace Liturg.Mobile.Services;
 public sealed class MauiShareService : IShareService
 {
   /// <inheritdoc />
-  public async Task ShareLiturgyAsync(string text) =>
-    await MauiShare.RequestAsync(new ShareTextRequest
-    {
-      Title = "Liturgia Diária — LITURG",
-      Text = text
-    });
+  public Task ShareLiturgyAsync(string text) =>
+    ShareTextAsync("Liturgia Diária — LITURG", text);
 
   /// <inheritdoc />
-  public async Task SharePrayerAsync(string title, string text) =>
+  public Task SharePrayerAsync(string title, string text) =>
+    ShareTextAsync(title, ShareTextBuilder.BuildPrayer(title, text));
+
+  /// <inheritdoc />
+  public async Task ShareTextAsync(string title, string text) =>
     await MauiShare.RequestAsync(new ShareTextRequest
     {
       Title = title,
-      Text = $"{title}\n\n{text}\n\n{ProductMark.ShareSignature}"
+      Text = text
     });
 }

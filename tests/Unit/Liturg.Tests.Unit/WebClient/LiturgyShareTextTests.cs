@@ -10,14 +10,16 @@ namespace Liturg.Tests.Unit.WebClient;
 public sealed class LiturgyShareTextTests
 {
   /// <summary>
-  /// Inclui a assinatura do produto.
+  /// Inclui o rodapé com CTA contextual da Liturgia Diária e link oficial.
   /// </summary>
   [Fact]
-  public void Build_appends_share_signature()
+  public void Build_appends_liturgy_cta_and_app_url()
   {
     var liturgy = SampleLiturgy();
     var text = LiturgyShareText.Build(liturgy, "evangelho");
-    Assert.EndsWith(ProductMark.ShareSignature, text);
+    Assert.EndsWith(ProductMark.LiturgyShareFooter, text);
+    Assert.Contains("Acompanhe a Liturgia Diária no LITURG", text);
+    Assert.Contains(ProductMark.AppUrl, text);
   }
 
   private static LiturgyDayJson SampleLiturgy() =>

@@ -4,6 +4,7 @@
 @using Liturg.UI.Razor.Theme
 @inject IUserPreferencesStore Preferences
 @inject SettingsPanelService SettingsPanel
+@inject ShareFeedbackService ShareFeedback
 @inject AchievementCelebrationService AchievementCelebration
 @inject IHapticFeedbackService Haptics
 @inject AccountSessionService AccountSession
@@ -71,6 +72,12 @@
                                          OnDismiss="OnDismissAchievement"
                                          OnViewAchievements="OnViewAchievements" />
         }
+        @if (ShareFeedback.Message is { } shareFeedbackMessage)
+        {
+            <div class="liturg-toast" role="status" aria-live="polite" @onclick="ShareFeedback.Dismiss">
+                <span>@shareFeedbackMessage</span>
+            </div>
+        }
     </div>
 </LiturgTheme>
 </CascadingValue>
@@ -119,6 +126,7 @@
     }
 
     SettingsPanel.Changed += OnSettingsChanged;
+    ShareFeedback.Changed += OnShareFeedbackChanged;
     AchievementCelebration.Changed += OnAchievementCelebrationChanged;
     AccountSession.Changed += OnAccountSessionChanged;
     SubscriptionState.Changed += OnSubscriptionStateChanged;
@@ -282,6 +290,8 @@
 
   private void OnAudioCoordinatorChanged() => InvokeAsync(StateHasChanged);
 
+  private void OnShareFeedbackChanged() => InvokeAsync(StateHasChanged);
+
   private AudioMiniPlayerModel? BuildMiniPlayerModel()
   {
     if (_audioCoordinator is null || !_audioCoordinator.PlayerState.HasActivePlaylist || _audioCoordinator.PlayerState.CurrentTrack is not { } track)
@@ -345,6 +355,7 @@
     }
 
     SettingsPanel.Changed -= OnSettingsChanged;
+    ShareFeedback.Changed -= OnShareFeedbackChanged;
     AchievementCelebration.Changed -= OnAchievementCelebrationChanged;
     AccountSession.Changed -= OnAccountSessionChanged;
     SubscriptionState.Changed -= OnSubscriptionStateChanged;

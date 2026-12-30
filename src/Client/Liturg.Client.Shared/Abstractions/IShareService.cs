@@ -14,4 +14,9 @@ public interface IShareService
   /// Compartilha texto de oração.
   /// </summary>
   Task SharePrayerAsync(string title, string text);
+
+  /// <summary>
+  /// Compartilha texto já formatado com título contextual.
+  /// </summary>
+  Task ShareTextAsync(string title, string text);
 }

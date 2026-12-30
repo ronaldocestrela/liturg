@@ -28,6 +28,7 @@ builder.Services.AddSingleton<ILiturgyDayCache, LocalStorageLiturgyDayCache>();
 builder.Services.AddScoped<LiturgContentService>();
 builder.Services.AddScoped<IUserPreferencesStore, UserPreferencesState>();
 builder.Services.AddScoped<IRosaryProgressStore, RosaryProgressStore>();
+builder.Services.AddScoped<ShareFeedbackService>();
 builder.Services.AddScoped<IShareService, ShareService>();
 builder.Services.AddSingleton<IHapticFeedbackService, NullHapticFeedbackService>();
 builder.Services.AddScoped<SettingsPanelService>();
