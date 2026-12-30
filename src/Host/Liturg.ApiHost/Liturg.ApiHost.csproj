@@ -27,6 +27,8 @@
     <ProjectReference Include="..\..\Modules\Backoffice\Liturg.Modules.Backoffice.Infrastructure\Liturg.Modules.Backoffice.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Bible\Liturg.Modules.Bible.Api\Liturg.Modules.Bible.Api.csproj" />
     <ProjectReference Include="..\..\Modules\Bible\Liturg.Modules.Bible.Infrastructure\Liturg.Modules.Bible.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Audio\Liturg.Modules.Audio.Api\Liturg.Modules.Audio.Api.csproj" />
+    <ProjectReference Include="..\..\Modules\Audio\Liturg.Modules.Audio.Infrastructure\Liturg.Modules.Audio.Infrastructure.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -128,6 +128,35 @@ public sealed class ClientUiBoundaryTests
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
     }
 
+    /// <summary>
+    /// Garante que nenhum projeto cliente referencia <c>Liturg.Modules.Audio.Infrastructure</c> (ADR-0055).
+    /// </summary>
+    [Fact]
+    public void Client_projects_must_not_reference_audio_infrastructure()
+    {
+        var violations = new List<string>();
+
+        foreach (var client in ClientProjects)
+        {
+            var csprojPath = Path.Combine(RepositoryRoot, client.CsprojRelativePath);
+            Assert.True(File.Exists(csprojPath), $"Csproj ausente: {csprojPath}");
+
+            var document = XDocument.Load(csprojPath);
+            XNamespace msbuild = document.Root?.Name.Namespace ?? XNamespace.None;
+
+            foreach (var reference in document.Descendants(msbuild + "ProjectReference"))
+            {
+                var include = reference.Attribute("Include")?.Value ?? string.Empty;
+                if (include.Contains("Liturg.Modules.Audio.Infrastructure", StringComparison.OrdinalIgnoreCase))
+                {
+                    violations.Add($"{client.Name}: referência proibida a '{include}'.");
+                }
+            }
+        }
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
     private static IEnumerable<string> GetAssemblyReferenceViolations(string projectName, string assemblyPath)
     {
         var runtimeAssemblies = Directory.GetFiles(RuntimeEnvironment.GetRuntimeDirectory(), "*.dll");

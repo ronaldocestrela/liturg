@@ -27,6 +27,10 @@ public sealed class ModuleStructureAndIsolationTests
         "src/Modules/Bible/Liturg.Modules.Bible.Application/Liturg.Modules.Bible.Application.csproj",
         "src/Modules/Bible/Liturg.Modules.Bible.Infrastructure/Liturg.Modules.Bible.Infrastructure.csproj",
         "src/Modules/Bible/Liturg.Modules.Bible.Api/Liturg.Modules.Bible.Api.csproj",
+        "src/Modules/Audio/Liturg.Modules.Audio.Domain/Liturg.Modules.Audio.Domain.csproj",
+        "src/Modules/Audio/Liturg.Modules.Audio.Application/Liturg.Modules.Audio.Application.csproj",
+        "src/Modules/Audio/Liturg.Modules.Audio.Infrastructure/Liturg.Modules.Audio.Infrastructure.csproj",
+        "src/Modules/Audio/Liturg.Modules.Audio.Api/Liturg.Modules.Audio.Api.csproj",
     ];
 
     /// <summary>
@@ -177,6 +181,31 @@ public sealed class ModuleStructureAndIsolationTests
         AssertAllowedProjectReferences(
             "src/Modules/Bible/Liturg.Modules.Bible.Api/Liturg.Modules.Bible.Api.csproj",
             allowedProjectNames: ["Liturg.Modules.Bible.Application", "Liturg.Modules.Bible.Domain"],
+            forbidEfCore: true,
+            violations);
+
+        // ADR-0055: Módulo Audio permanece isolado em suas 4 camadas, sem vazar persistência para Domain/Application/Api.
+        AssertAllowedProjectReferences(
+            "src/Modules/Audio/Liturg.Modules.Audio.Domain/Liturg.Modules.Audio.Domain.csproj",
+            allowedProjectNames: ["Liturg.SharedKernel"],
+            forbidEfCore: true,
+            violations);
+
+        AssertAllowedProjectReferences(
+            "src/Modules/Audio/Liturg.Modules.Audio.Application/Liturg.Modules.Audio.Application.csproj",
+            allowedProjectNames: ["Liturg.SharedKernel", "Liturg.Modules.Audio.Domain"],
+            forbidEfCore: true,
+            violations);
+
+        AssertAllowedProjectReferences(
+            "src/Modules/Audio/Liturg.Modules.Audio.Infrastructure/Liturg.Modules.Audio.Infrastructure.csproj",
+            allowedProjectNames: ["Liturg.Modules.Audio.Application", "Liturg.Modules.Audio.Domain"],
+            forbidEfCore: false,
+            violations);
+
+        AssertAllowedProjectReferences(
+            "src/Modules/Audio/Liturg.Modules.Audio.Api/Liturg.Modules.Audio.Api.csproj",
+            allowedProjectNames: ["Liturg.Modules.Audio.Application", "Liturg.Modules.Audio.Domain"],
             forbidEfCore: true,
             violations);
 

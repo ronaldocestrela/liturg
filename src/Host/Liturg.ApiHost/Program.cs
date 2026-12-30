@@ -11,6 +11,8 @@ using Liturg.Modules.Account.Infrastructure.Security;
 using Liturg.Modules.Assistant.Api;
 using Liturg.Modules.Assistant.Infrastructure;
 using Liturg.Modules.Assistant.Infrastructure.Ai;
+using Liturg.Modules.Audio.Api;
+using Liturg.Modules.Audio.Infrastructure;
 using Liturg.Modules.Backoffice.Api;
 using Liturg.Modules.Backoffice.Application;
 using Liturg.Modules.Backoffice.Infrastructure;
@@ -256,6 +258,7 @@ builder.Services.AddSubscriptionsInfrastructure(builder.Configuration);
 builder.Services.AddAssistantInfrastructure(builder.Configuration);
 builder.Services.AddBackofficeInfrastructure(builder.Configuration);
 builder.Services.AddBibleInfrastructure(builder.Configuration);
+builder.Services.AddAudioInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
@@ -284,6 +287,7 @@ app.MapSubscriptionsEndpoints();
 app.MapAssistantEndpoints();
 app.MapBackofficeEndpoints();
 app.MapBibleEndpoints();
+app.MapAudioEndpoints();
 
 app.MapOpenApi();
 app.MapScalarApiReference(options => options.WithTitle("LITURG API"));
