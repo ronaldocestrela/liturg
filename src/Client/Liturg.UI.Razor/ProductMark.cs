@@ -11,7 +11,27 @@ public static class ProductMark
   public const string Name = "LITURG";
 
   /// <summary>
-  /// Encerramento de textos compartilhados (ADR-0001).
+  /// URL pública principal do aplicativo.
   /// </summary>
-  public const string ShareSignature = "— Compartilhado via LITURG";
+  public const string AppUrl = "https://liturg.app";
+
+  /// <summary>
+  /// Rodapé de compartilhamento da Liturgia Diária (ADR-0001).
+  /// </summary>
+  public const string LiturgyShareFooter = $"— Acompanhe a Liturgia Diária no {Name}\n{AppUrl}";
+
+  /// <summary>
+  /// Rodapé de compartilhamento de orações.
+  /// </summary>
+  public const string PrayerShareFooter = $"— Reze e encontre outras orações no {Name}\n{AppUrl}";
+
+  /// <summary>
+  /// Rodapé de compartilhamento dos terços guiados.
+  /// </summary>
+  public const string RosaryShareFooter = $"— Reze o Terço guiado no {Name}\n{AppUrl}";
+
+  /// <summary>
+  /// Encerramento padrão de textos compartilhados (ADR-0001).
+  /// </summary>
+  public const string ShareSignature = LiturgyShareFooter;
 }

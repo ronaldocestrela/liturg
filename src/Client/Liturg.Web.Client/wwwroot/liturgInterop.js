@@ -16,15 +16,25 @@ window.liturgShare = {
     if (navigator.share) {
       try {
         await navigator.share({ title, text });
-        return;
-      } catch {
-        /* usuário cancelou ou falhou */
+        return 'shared';
+      } catch (err) {
+        if (err?.name === 'AbortError') {
+          return 'cancelled';
+        }
+        /* falha não causada por cancelamento — tenta fallback na área de transferência */
       }
     }
 
     if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
+      try {
+        await navigator.clipboard.writeText(text);
+        return 'copied';
+      } catch {
+        /* sem permissão para área de transferência */
+      }
     }
+
+    return 'unavailable';
   }
 };
 

@@ -8,6 +8,7 @@
 @inject SettingsPanelService SettingsPanel
 @inject AchievementCelebrationService AchievementCelebration
 @inject AccountSyncService AccountSync
+@inject IShareService Share
 @inject NavigationManager Navigation
 
 <PageTitle>@ProductMark.Name — Terço</PageTitle>
@@ -25,7 +26,8 @@ else
                         OnPreviousStep="BackAsync"
                         OnForward="ForwardAsync"
                         OnRestart="RestartAsync"
-                        OnToggleHaptics="ToggleHapticsAsync" />
+                        OnToggleHaptics="ToggleHapticsAsync"
+                        OnShare="ShareCompletionAsync" />
 }
 
 @code {
@@ -128,6 +130,21 @@ else
       Preferences.Appearance,
       !Preferences.HapticsEnabled);
     StateHasChanged();
+  }
+
+  private async Task ShareCompletionAsync()
+  {
+    if (_script is null || _progress is null)
+    {
+      return;
+    }
+
+    var mysterySetTitle = _progress.RosaryKind == RosaryKind.SantoTerco
+      ? RosaryDefinitions.ForSet(_progress.MysterySet).Title
+      : null;
+
+    var text = ShareTextBuilder.BuildRosaryCompletion(_script.Title, mysterySetTitle);
+    await Share.ShareTextAsync(_script.Title, text);
   }
 
   private void ExitToHub() => Navigation.NavigateTo("/tercos");

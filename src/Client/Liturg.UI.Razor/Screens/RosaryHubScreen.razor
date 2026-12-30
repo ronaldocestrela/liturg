@@ -11,6 +11,12 @@
                 <span class="rosary-today-badge">MISTÉRIOS DE HOJE</span>
                 <div class="hero-icon-actions">
                     <ThemeToggleButton />
+                    @if (OnShareToday.HasDelegate)
+                    {
+                        <button type="button" class="icon-btn-hero" aria-label="Compartilhar terço de hoje" @onclick="OnShareToday">
+                            <LiturgIcon Name="LiturgIconKind.Share" Size="22" />
+                        </button>
+                    }
                     @if (OnOpenSettings.HasDelegate)
                     {
                         <button type="button" class="icon-btn-hero" aria-label="Ajustes" @onclick="OnOpenSettings">
@@ -110,4 +116,7 @@
 
   [Parameter]
   public EventCallback OnOpenSettings { get; set; }
+
+  [Parameter]
+  public EventCallback OnShareToday { get; set; }
 }

@@ -2,6 +2,7 @@
 @inject IClock Clock
 @inject NavigationManager Navigation
 @inject IRosaryProgressStore ProgressStore
+@inject IShareService Share
 @inject SettingsPanelService SettingsPanel
 
 <PageTitle>@ProductMark.Name — Terços</PageTitle>
@@ -17,6 +18,7 @@ else
                      OnSelectMystery="StartMystery"
                      OnSelectDevotional="StartDevotional"
                      OnResume="Resume"
+                     OnShareToday="ShareTodayAsync"
                      OnOpenSettings="OpenSettings" />
 }
 
@@ -46,6 +48,20 @@ else
     }
 
     Navigation.NavigateTo(url);
+  }
+
+  private async Task ShareTodayAsync()
+  {
+    if (_hub is null)
+    {
+      return;
+    }
+
+    var text = ShareTextBuilder.BuildRosaryHubInvite(
+      _hub.TodayTitle,
+      _hub.TodayDaysLabel,
+      _hub.TodayDescription);
+    await Share.ShareTextAsync($"Santo Terço — {_hub.TodayTitle}", text);
   }
 
   private void OpenSettings() => SettingsPanel.Open();

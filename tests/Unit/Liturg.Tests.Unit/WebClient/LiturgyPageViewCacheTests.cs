@@ -152,6 +152,8 @@ public sealed class LiturgyPageViewCacheTests
     public Task ShareLiturgyAsync(string text) => Task.CompletedTask;
 
     public Task SharePrayerAsync(string title, string text) => Task.CompletedTask;
+
+    public Task ShareTextAsync(string title, string text) => Task.CompletedTask;
   }
 
   private sealed class InMemoryActivityStore : IDevotionalActivityStore

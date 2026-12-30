@@ -43,6 +43,7 @@ public static class MauiProgram
     builder.Services.AddSingleton<IClock, SystemClock>();
     builder.Services.AddSingleton<SettingsPanelService>();
     builder.Services.AddSingleton<AchievementCelebrationService>();
+    builder.Services.AddSingleton<ShareFeedbackService>();
     builder.Services.AddSingleton<IShareService, MauiShareService>();
     builder.Services.AddSingleton<IHapticFeedbackService, MauiHapticFeedbackService>();
 

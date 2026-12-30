@@ -1,5 +1,5 @@
 using Liturg.Client.Shared.Abstractions;
-using Liturg.UI.Razor;
+using Liturg.Client.Shared.Services;
 using Microsoft.JSInterop;
 
 namespace Liturg.Web.Client.Services;
@@ -7,18 +7,25 @@ namespace Liturg.Web.Client.Services;
 /// <summary>
 /// Compartilha texto via Web Share API ou área de transferência.
 /// </summary>
-public sealed class ShareService(IJSRuntime js) : IShareService
+public sealed class ShareService(IJSRuntime js, ShareFeedbackService feedback) : IShareService
 {
+  private const string CopiedMessage = "Copiado para a área de transferência";
+
   /// <inheritdoc />
   public Task ShareLiturgyAsync(string text) =>
-    ShareAsync("Liturgia Diária — LITURG", text);
+    ShareTextAsync("Liturgia Diária — LITURG", text);
 
   /// <inheritdoc />
   public Task SharePrayerAsync(string title, string text) =>
-    ShareAsync(title, $"{title}\n\n{text}\n\n{ProductMark.ShareSignature}");
+    ShareTextAsync(title, ShareTextBuilder.BuildPrayer(title, text));
 
-  private async Task ShareAsync(string title, string text)
+  /// <inheritdoc />
+  public async Task ShareTextAsync(string title, string text)
   {
-    await js.InvokeVoidAsync("liturgShare.share", title, text);
+    var outcome = await js.InvokeAsync<string>("liturgShare.share", title, text);
+    if (string.Equals(outcome, "copied", StringComparison.OrdinalIgnoreCase))
+    {
+      feedback.Show(CopiedMessage);
+    }
   }
 }
