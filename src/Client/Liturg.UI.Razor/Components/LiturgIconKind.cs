@@ -48,5 +48,6 @@ public enum LiturgIconKind
   Headphones,
   Download,
   Rosary,
-  LiturgicalCalendar
+  LiturgicalCalendar,
+  PrayingHands
 }
