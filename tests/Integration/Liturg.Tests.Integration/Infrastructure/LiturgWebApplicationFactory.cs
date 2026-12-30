@@ -1,4 +1,7 @@
 using System.Runtime.CompilerServices;
+using Liturg.Modules.Audio.Domain;
+using Liturg.Modules.Audio.Domain.Contracts;
+using Liturg.Modules.Audio.Domain.Entities;
 using Liturg.Modules.Liturgy.Application;
 using Liturg.Modules.Liturgy.Domain;
 using Liturg.Modules.Subscriptions.Domain;
@@ -75,6 +78,16 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
   /// </summary>
   public TestAssistantEmbeddingState AssistantEmbeddingState { get; } = new();
 
+  /// <summary>
+  /// Estado configurável do provedor TTS (ElevenLabs) nos testes de integração do módulo <c>Audio</c>.
+  /// </summary>
+  public TestAudioTtsState AudioTtsState { get; } = new();
+
+  /// <summary>
+  /// Estado configurável do armazenamento S3/MinIO nos testes de integração do módulo <c>Audio</c>.
+  /// </summary>
+  public TestAudioStorageState AudioStorageState { get; } = new();
+
   protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
   {
     builder.UseEnvironment("IntegrationTesting");
@@ -93,6 +106,11 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
     builder.UseSetting("Assistant:Ai:Provider", "integration-fake");
     builder.UseSetting("Assistant:Ai:ChatModel", "fake-chat-model");
     builder.UseSetting("Assistant:Ai:EmbeddingModel", "fake-embedding-model");
+    builder.UseSetting("Audio:ElevenLabs:VoiceId", "voice-int-test");
+    builder.UseSetting("Audio:ElevenLabs:ModelId", AudioModule.DefaultModelId);
+    builder.UseSetting("Audio:Minio:PublicEndpoint", "https://media.liturg.test");
+    builder.UseSetting("Audio:Minio:BucketName", AudioModule.DefaultBucketName);
+    builder.UseSetting("Audio:DailyPrewarm:Enabled", "false");
 
     if (_permitLimitOverride is not null)
     {
@@ -140,6 +158,14 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
       services.RemoveAll<IEmbeddingGenerator<string, Embedding<float>>>();
       services.AddSingleton(AssistantEmbeddingState);
       services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>, TestAssistantEmbeddingGenerator>();
+
+      services.RemoveAll<ITextToSpeechProvider>();
+      services.AddSingleton(AudioTtsState);
+      services.AddSingleton<ITextToSpeechProvider, TestAudioTtsProvider>();
+
+      services.RemoveAll<IAudioObjectStorage>();
+      services.AddSingleton(AudioStorageState);
+      services.AddSingleton<IAudioObjectStorage, TestAudioObjectStorage>();
     });
   }
 
@@ -395,6 +421,114 @@ public sealed class LiturgWebApplicationFactory : WebApplicationFactory<Program>
 
     public void Dispose()
     {
+    }
+  }
+
+  /// <summary>
+  /// Estado configurável do provedor TTS falso nos testes de integração do módulo <c>Audio</c>.
+  /// </summary>
+  public sealed class TestAudioTtsState
+  {
+    private int _callCount;
+
+    /// <summary>
+    /// Quantidade total de chamadas realizadas ao provedor TTS.
+    /// </summary>
+    public int CallCount => Volatile.Read(ref _callCount);
+
+    /// <summary>
+    /// Atraso artificial opcional para testar concorrência single-flight.
+    /// </summary>
+    public TimeSpan ArtificialDelay { get; set; } = TimeSpan.Zero;
+
+    /// <summary>
+    /// Erro opcional retornado na próxima chamada.
+    /// </summary>
+    public Error? NextFailure { get; set; }
+
+    internal void IncrementCalls() => Interlocked.Increment(ref _callCount);
+  }
+
+  /// <summary>
+  /// Estado configurável do armazenamento S3/MinIO falso nos testes de integração do módulo <c>Audio</c>.
+  /// </summary>
+  public sealed class TestAudioStorageState
+  {
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> _objects = new();
+
+    /// <summary>
+    /// Objetos armazenados em memória durante o teste.
+    /// </summary>
+    public IReadOnlyDictionary<string, byte[]> Objects => _objects;
+
+    internal void Put(string key, byte[] bytes) => _objects[key] = bytes;
+    internal bool Contains(string key) => _objects.ContainsKey(key);
+    internal void Remove(string key) => _objects.TryRemove(key, out _);
+  }
+
+  private sealed class TestAudioTtsProvider(TestAudioTtsState state) : ITextToSpeechProvider
+  {
+    public string ProviderName => "ElevenLabs";
+
+    public async Task<Result<TtsSynthesisResult>> SynthesizeAsync(
+      TtsSynthesisRequest request,
+      CancellationToken cancellationToken = default)
+    {
+      state.IncrementCalls();
+      if (state.ArtificialDelay > TimeSpan.Zero)
+      {
+        await Task.Delay(state.ArtificialDelay, cancellationToken);
+      }
+
+      if (state.NextFailure.HasValue)
+      {
+        return Result.Failure<TtsSynthesisResult>(state.NextFailure.Value);
+      }
+
+      var bytes = new byte[] { 0xFF, 0xFB, 0x50, 0x00, 0x11, 0x22, 0x33, 0x44 };
+      return Result.Success(new TtsSynthesisResult(
+        AudioBytes: bytes,
+        MimeType: AudioTrack.DefaultMimeType,
+        DurationSeconds: 24,
+        FileSizeBytes: bytes.LongLength,
+        CharacterCount: request.NormalizedText.Length,
+        ProviderName: ProviderName,
+        VoiceId: request.VoiceId ?? "voice-int-test",
+        ModelId: request.ModelId ?? AudioModule.DefaultModelId));
+    }
+  }
+
+  private sealed class TestAudioObjectStorage(TestAudioStorageState state) : IAudioObjectStorage
+  {
+    public async Task<Result> UploadAsync(
+      string objectKey,
+      Stream content,
+      string contentType,
+      CancellationToken cancellationToken = default)
+    {
+      using var ms = new MemoryStream();
+      await content.CopyToAsync(ms, cancellationToken);
+      state.Put(objectKey, ms.ToArray());
+      return Result.Success();
+    }
+
+    public Task<Result<bool>> ExistsAsync(string objectKey, CancellationToken cancellationToken = default) =>
+      Task.FromResult(Result.Success(state.Contains(objectKey)));
+
+    public Task<Result> DeleteAsync(string objectKey, CancellationToken cancellationToken = default)
+    {
+      state.Remove(objectKey);
+      return Task.FromResult(Result.Success());
+    }
+
+    public Task<Result<PresignedAudioUrl>> GetPresignedReadUrlAsync(
+      string objectKey,
+      TimeSpan? ttl = null,
+      CancellationToken cancellationToken = default)
+    {
+      var expires = DateTimeOffset.UtcNow.Add(ttl ?? TimeSpan.FromMinutes(15));
+      var url = $"https://media.liturg.test/{AudioModule.DefaultBucketName}/{objectKey}?X-Amz-Signature=inttest";
+      return Task.FromResult(Result.Success(new PresignedAudioUrl(url, expires)));
     }
   }
 }

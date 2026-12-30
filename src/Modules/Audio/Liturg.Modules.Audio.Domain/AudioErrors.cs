@@ -120,6 +120,62 @@ public static class AudioErrors
     ErrorType.Conflict);
 
   /// <summary>
+  /// Data litúrgica inválida ou fora do formato ISO <c>yyyy-MM-dd</c>.
+  /// </summary>
+  public static readonly Error InvalidLiturgyDate = new(
+    "audio.invalid_liturgy_date",
+    "A data litúrgica informada é inválida. Utilize o formato AAAA-MM-DD.",
+    ErrorType.Validation);
+
+  /// <summary>
+  /// Índice canônico de capítulo bíblico fora do intervalo válido (1 a 1.301).
+  /// </summary>
+  public static readonly Error InvalidBibleChapterIndex = new(
+    "audio.invalid_bible_chapter_index",
+    "O índice canônico do capítulo bíblico deve estar entre 1 e 1301.",
+    ErrorType.Validation);
+
+  /// <summary>
+  /// Número de dia inválido para o cronograma do Desafio Bíblico.
+  /// </summary>
+  public static readonly Error InvalidBibleDayNumber = new(
+    "audio.invalid_bible_day_number",
+    "O número do dia do desafio bíblico deve ser maior que zero.",
+    ErrorType.Validation);
+
+  /// <summary>
+  /// Limite diário de novas gerações sob demanda (cache miss) atingido pelo assinante (ADR-0056).
+  /// </summary>
+  public static readonly Error UserDailyQuotaExceeded = new(
+    "audio.user_daily_quota_exceeded",
+    "Você atingiu o limite diário de novas narrações geradas sob demanda. Faixas já disponíveis continuam liberadas normalmente.",
+    ErrorType.RateLimit);
+
+  /// <summary>
+  /// Orçamento mensal global de caracteres TTS esgotado (circuit breaker do ADR-0056).
+  /// </summary>
+  public static readonly Error MonthlyBudgetExceeded = new(
+    "audio.monthly_budget_exceeded",
+    "A geração de novas narrações está temporariamente indisponível devido ao limite mensal de síntese. Faixas já em cache continuam disponíveis.",
+    ErrorType.ExternalFailure);
+
+  /// <summary>
+  /// Amostra fixa gratuita de voz ainda não foi publicada no catálogo.
+  /// </summary>
+  public static readonly Error FreeSampleNotConfigured = new(
+    "audio.free_sample_not_configured",
+    "A amostra gratuita de narração ainda não está disponível neste ambiente.",
+    ErrorType.NotFound);
+
+  /// <summary>
+  /// Arquivo MP3 da amostra gratuita inválido ou vazio.
+  /// </summary>
+  public static readonly Error InvalidSampleFile = new(
+    "audio.invalid_sample_file",
+    "O arquivo de áudio MP3 informado para a amostra gratuita é inválido ou está vazio.",
+    ErrorType.Validation);
+
+  /// <summary>
   /// Cria um erro de falha externa detalhada do provedor TTS.
   /// </summary>
   /// <param name="detail">Descrição segura do problema ocorrido (sem expor segredos).</param>

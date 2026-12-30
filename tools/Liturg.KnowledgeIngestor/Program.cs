@@ -4,9 +4,15 @@ using Liturg.Modules.Assistant.Application.Knowledge;
 using Liturg.Modules.Assistant.Infrastructure;
 using Liturg.Modules.Assistant.Infrastructure.Ai;
 using Liturg.Modules.Assistant.Infrastructure.Persistence;
+using Liturg.Modules.Audio.Application.Commands;
+using Liturg.Modules.Audio.Application.Contracts;
+using Liturg.Modules.Audio.Infrastructure;
+using Liturg.Modules.Audio.Infrastructure.Options;
+using Liturg.Modules.Audio.Infrastructure.Persistence;
 using BibleIngestion = Liturg.Modules.Bible.Application.Ingestion;
 using Liturg.Modules.Bible.Infrastructure;
 using Liturg.Modules.Bible.Infrastructure.Persistence;
+using Liturg.Modules.Liturgy.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,7 +46,9 @@ public static class KnowledgeIngestorCli
       "ingest" => await RunIngestAsync(options),
       "ingest-bible" => await RunIngestBibleAsync(options),
       "eval" => await RunEvalAsync(options),
-      _ => Fail($"Comando desconhecido: '{command}'. Use validate, ingest, ingest-bible ou eval.")
+      "prewarm-bible-audio" => await RunPrewarmBibleAudioAsync(options),
+      "upload-voice-sample" => await RunUploadVoiceSampleAsync(options),
+      _ => Fail($"Comando desconhecido: '{command}'. Use validate, ingest, ingest-bible, eval, prewarm-bible-audio ou upload-voice-sample.")
     };
   }
 
@@ -227,18 +235,173 @@ public static class KnowledgeIngestorCli
     return 0;
   }
 
+  private static async Task<int> RunPrewarmBibleAudioAsync(Dictionary<string, string?> options)
+  {
+    var chaptersRaw = GetOption(options, "--chapters");
+    var daysRaw = GetOption(options, "--days");
+    if (string.IsNullOrWhiteSpace(chaptersRaw) && string.IsNullOrWhiteSpace(daysRaw))
+    {
+      return Fail("Informe --chapters <inicio>-<fim> (ex.: 1-50) ou --days <inicio>-<fim> (ex.: 1-15).");
+    }
+
+    if (!string.IsNullOrWhiteSpace(chaptersRaw) && !string.IsNullOrWhiteSpace(daysRaw))
+    {
+      return Fail("Informe apenas --chapters OU --days por execução.");
+    }
+
+    var dryRun = options.ContainsKey("--dry-run");
+    var concurrency = int.TryParse(GetOption(options, "--concurrency"), out var parsedConcurrency)
+      ? Math.Clamp(parsedConcurrency, 1, 4)
+      : 2;
+
+    await using var provider = BuildServiceProvider();
+    await using var scope = provider.CreateAsyncScope();
+
+    var audioDb = scope.ServiceProvider.GetService<AudioDbContext>();
+    var bibleDb = scope.ServiceProvider.GetService<BibleDbContext>();
+    if (audioDb is null || bibleDb is null)
+    {
+      return Fail("ConnectionStrings:Liturg não configurada. Defina a variável de ambiente ou o arquivo .env.");
+    }
+
+    await audioDb.Database.MigrateAsync();
+    await bibleDb.Database.MigrateAsync();
+
+    IReadOnlyList<int> chapterIndices;
+    if (!string.IsNullOrWhiteSpace(chaptersRaw))
+    {
+      if (!TryParseRange(chaptersRaw, 1, 1301, out var fromChapter, out var toChapter))
+      {
+        return Fail($"Intervalo --chapters inválido: '{chaptersRaw}'. Use formato <inicio>-<fim> dentro de 1..1301.");
+      }
+
+      chapterIndices = Enumerable.Range(fromChapter, toChapter - fromChapter + 1).ToArray();
+    }
+    else
+    {
+      if (!TryParseRange(daysRaw!, 1, 365, out var fromDay, out var toDay))
+      {
+        return Fail($"Intervalo --days inválido: '{daysRaw}'. Use formato <inicio>-<fim> dentro de 1..365.");
+      }
+
+      var bibleSource = scope.ServiceProvider.GetRequiredService<IBibleAudioSource>();
+      var daysResult = await bibleSource.GetStandardPlanChaptersForDaysAsync(fromDay, toDay);
+      if (daysResult.IsFailure)
+      {
+        return Fail($"Falha ao resolver capítulos dos dias {fromDay}-{toDay} [{daysResult.Error.Code}]: {daysResult.Error.Message}");
+      }
+
+      chapterIndices = daysResult.Value;
+    }
+
+    var command = scope.ServiceProvider.GetRequiredService<PrewarmBibleAudioCommand>();
+    var result = await command.ExecuteAsync(chapterIndices, dryRun, concurrency);
+    if (result.IsFailure)
+    {
+      return Fail($"Falha no pré-aquecimento [{result.Error.Code}]: {result.Error.Message}");
+    }
+
+    var report = result.Value;
+    Console.WriteLine(report.DryRun
+      ? "Simulação de pré-aquecimento de áudio bíblico (dry-run) concluída:"
+      : "Pré-aquecimento de áudio bíblico concluído:");
+    Console.WriteLine($"  Capítulos avaliados:     {report.TotalItems}");
+    Console.WriteLine($"  Já em cache (cache hit): {report.CacheHits}");
+    Console.WriteLine($"  Sintetizados agora:      {report.SynthesizedCount}");
+    Console.WriteLine($"  Falhas:                  {report.FailedCount}");
+    Console.WriteLine($"  Caracteres TTS:          {report.TotalCharacters}");
+    Console.WriteLine($"  Custo estimado (USD):    ${report.EstimatedCostUsd:F4}");
+
+    foreach (var err in report.Errors)
+    {
+      Console.Error.WriteLine($"  [ERRO] {err}");
+    }
+
+    return report.FailedCount == 0 ? 0 : 1;
+  }
+
+  private static async Task<int> RunUploadVoiceSampleAsync(Dictionary<string, string?> options)
+  {
+    var filePath = GetOption(options, "--file");
+    if (string.IsNullOrWhiteSpace(filePath))
+    {
+      return Fail("Informe --file <caminho.mp3>.");
+    }
+
+    if (!File.Exists(filePath))
+    {
+      return Fail($"Arquivo MP3 não encontrado: {filePath}");
+    }
+
+    var bytes = await File.ReadAllBytesAsync(filePath);
+
+    await using var provider = BuildServiceProvider();
+    await using var scope = provider.CreateAsyncScope();
+
+    var audioDb = scope.ServiceProvider.GetService<AudioDbContext>();
+    if (audioDb is null)
+    {
+      return Fail("ConnectionStrings:Liturg não configurada. Defina a variável de ambiente ou o arquivo .env.");
+    }
+
+    await audioDb.Database.MigrateAsync();
+
+    var command = scope.ServiceProvider.GetRequiredService<UploadFreeVoiceSampleCommand>();
+    var result = await command.ExecuteAsync(bytes);
+    if (result.IsFailure)
+    {
+      return Fail($"Falha ao publicar amostra gratuita [{result.Error.Code}]: {result.Error.Message}");
+    }
+
+    var uploaded = result.Value;
+    Console.WriteLine("Amostra gratuita de voz publicada com sucesso:");
+    Console.WriteLine($"  TrackId:          {uploaded.TrackId}");
+    Console.WriteLine($"  ObjectKey:        {uploaded.ObjectKey}");
+    Console.WriteLine($"  Duração (s):      {uploaded.DurationSeconds?.ToString(CultureInfo.InvariantCulture) ?? "n/d"}");
+    Console.WriteLine($"  Tamanho (bytes):  {uploaded.FileSizeBytes}");
+    return 0;
+  }
+
+  private static bool TryParseRange(string raw, int minAllowed, int maxAllowed, out int start, out int end)
+  {
+    start = 0;
+    end = 0;
+    var parts = raw.Trim().Split('-', StringSplitOptions.TrimEntries);
+    if (parts.Length == 1 && int.TryParse(parts[0], CultureInfo.InvariantCulture, out var single))
+    {
+      start = single;
+      end = single;
+    }
+    else if (parts.Length == 2
+      && int.TryParse(parts[0], CultureInfo.InvariantCulture, out var from)
+      && int.TryParse(parts[1], CultureInfo.InvariantCulture, out var to))
+    {
+      start = from;
+      end = to;
+    }
+    else
+    {
+      return false;
+    }
+
+    return start >= minAllowed && end >= start && end <= maxAllowed;
+  }
+
   private static ServiceProvider BuildServiceProvider()
   {
     var configuration = new ConfigurationBuilder()
       .AddJsonFile("src/Host/Liturg.ApiHost/appsettings.json", optional: true)
       .AddJsonFile("src/Host/Liturg.ApiHost/appsettings.Development.json", optional: true)
       .AddAssistantDotEnv(Directory.GetCurrentDirectory())
+      .AddAudioDotEnv(Directory.GetCurrentDirectory())
       .AddEnvironmentVariables()
       .Build();
 
     var services = new ServiceCollection();
     services.AddAssistantInfrastructure(configuration);
     services.AddBibleInfrastructure(configuration);
+    services.AddLiturgyInfrastructure(configuration);
+    services.AddAudioInfrastructure(configuration);
     return services.BuildServiceProvider();
   }
 
@@ -296,9 +459,11 @@ public static class KnowledgeIngestorCli
   {
     Console.WriteLine("Uso: dotnet run --project tools/Liturg.KnowledgeIngestor -- <comando> [opções]");
     Console.WriteLine("Comandos:");
-    Console.WriteLine("  validate     --bible <path> --catechism <path>");
-    Console.WriteLine("  ingest       --bible <path> --catechism <path> [--dry-run] [--prune]");
-    Console.WriteLine("  ingest-bible --bible <path> [--dry-run]");
-    Console.WriteLine("  eval         --dataset <path> [--top-k 6] [--threshold 0.72]");
+    Console.WriteLine("  validate            --bible <path> --catechism <path>");
+    Console.WriteLine("  ingest              --bible <path> --catechism <path> [--dry-run] [--prune]");
+    Console.WriteLine("  ingest-bible        --bible <path> [--dry-run]");
+    Console.WriteLine("  eval                --dataset <path> [--top-k 6] [--threshold 0.72]");
+    Console.WriteLine("  prewarm-bible-audio (--chapters 1-50 | --days 1-15) [--dry-run] [--concurrency 2]");
+    Console.WriteLine("  upload-voice-sample --file <caminho.mp3>");
   }
 }

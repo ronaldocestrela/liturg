@@ -17,7 +17,9 @@ public sealed class SqlAudioTrackRepository(AudioDbContext dbContext) : IAudioTr
   {
     ArgumentNullException.ThrowIfNull(cacheKey);
 
+    // AsNoTracking garante leitura fresca do SQL Server no double-check após aquisição do lock single-flight.
     return await dbContext.AudioTracks
+      .AsNoTracking()
       .FirstOrDefaultAsync(
         x => x.ResourceKey == cacheKey.ResourceKey
           && x.ContentHash == cacheKey.ContentHash
@@ -43,6 +45,7 @@ public sealed class SqlAudioTrackRepository(AudioDbContext dbContext) : IAudioTr
 
     var normalizedKey = resourceKey.Trim();
     return await dbContext.AudioTracks
+      .AsNoTracking()
       .Where(x => x.ResourceKey == normalizedKey && x.Status == AudioTrackStatus.Ready)
       .OrderByDescending(x => x.CreatedAtUtc)
       .FirstOrDefaultAsync(cancellationToken);

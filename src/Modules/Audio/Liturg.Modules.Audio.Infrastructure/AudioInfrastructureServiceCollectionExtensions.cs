@@ -1,10 +1,13 @@
 using Liturg.Modules.Audio.Application;
+using Liturg.Modules.Audio.Application.Contracts;
 using Liturg.Modules.Audio.Domain.Contracts;
 using Liturg.Modules.Audio.Domain.Normalization;
 using Liturg.Modules.Audio.Infrastructure.Options;
 using Liturg.Modules.Audio.Infrastructure.Persistence;
+using Liturg.Modules.Audio.Infrastructure.Sources;
 using Liturg.Modules.Audio.Infrastructure.Storage;
 using Liturg.Modules.Audio.Infrastructure.Tts;
+using Liturg.Modules.Audio.Infrastructure.Workers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -52,6 +55,10 @@ public static class AudioInfrastructureServiceCollectionExtensions
     services.AddScoped<ITtsUsageLedgerRepository, SqlTtsUsageLedgerRepository>();
     services.AddSingleton<IAudioGenerationLock, SqlAudioGenerationLock>();
     services.AddSingleton<IAudioObjectStorage, MinioAudioObjectStorage>();
+    services.AddSingleton<IAudioSynthesisSettings, AudioSynthesisSettingsAdapter>();
+    services.AddSingleton<IMp3DurationCalculator, Mp3DurationCalculatorAdapter>();
+    services.AddScoped<ILiturgyAudioSource, LiturgyAudioSourceAdapter>();
+    services.AddScoped<IBibleAudioSource, BibleAudioSourceAdapter>();
 
     services.AddHttpClient<ITextToSpeechProvider, ElevenLabsTextToSpeechProvider>((serviceProvider, client) =>
     {
@@ -64,6 +71,18 @@ public static class AudioInfrastructureServiceCollectionExtensions
     });
 
     services.AddAudioApplication();
+    return services;
+  }
+
+  /// <summary>
+  /// Registra os serviços em segundo plano do módulo <c>Audio</c> no <c>Liturg.ApiHost</c> (ex.: pré-geração diária da Liturgia da Palavra).
+  /// </summary>
+  /// <param name="services">Coleção de serviços do host HTTP.</param>
+  /// <returns>A própria instância de <see cref="IServiceCollection"/> para encadeamento.</returns>
+  public static IServiceCollection AddAudioBackgroundWorkers(this IServiceCollection services)
+  {
+    ArgumentNullException.ThrowIfNull(services);
+    services.AddHostedService<DailyLiturgyAudioPrewarmWorker>();
     return services;
   }
 }

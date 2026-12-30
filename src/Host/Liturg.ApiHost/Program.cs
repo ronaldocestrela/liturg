@@ -48,7 +48,7 @@ builder.Services.AddOpenApi("v1", options =>
     document.Info.Title = "LITURG API";
     document.Info.Version = "v1";
     document.Info.Description =
-      "API do monólito modular LITURG para Liturgia Diária, Santo Terço, Orações Tradicionais, Conta, Assinaturas, Assistente Bíblico e Catequético e Desafio da Bíblia em 1 Ano.";
+      "API do monólito modular LITURG para Liturgia Diária, Santo Terço, Orações Tradicionais, Conta, Assinaturas, Assistente Bíblico e Catequético, Desafio da Bíblia em 1 Ano e Narração em Áudio (TTS).";
     return Task.CompletedTask;
   });
 });
@@ -261,6 +261,7 @@ builder.Services.AddAssistantInfrastructure(builder.Configuration);
 builder.Services.AddBackofficeInfrastructure(builder.Configuration);
 builder.Services.AddBibleInfrastructure(builder.Configuration);
 builder.Services.AddAudioInfrastructure(builder.Configuration);
+builder.Services.AddAudioBackgroundWorkers();
 
 var app = builder.Build();
 

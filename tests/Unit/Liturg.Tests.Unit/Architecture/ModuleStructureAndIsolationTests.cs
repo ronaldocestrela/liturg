@@ -184,7 +184,7 @@ public sealed class ModuleStructureAndIsolationTests
             forbidEfCore: true,
             violations);
 
-        // ADR-0055: Módulo Audio permanece isolado em suas 4 camadas, sem vazar persistência para Domain/Application/Api.
+        // ADR-0055/ADR-0056: Módulo Audio comunica-se com Subscriptions, Liturgy e Bible exclusivamente via contratos públicos de Application.
         AssertAllowedProjectReferences(
             "src/Modules/Audio/Liturg.Modules.Audio.Domain/Liturg.Modules.Audio.Domain.csproj",
             allowedProjectNames: ["Liturg.SharedKernel"],
@@ -193,7 +193,14 @@ public sealed class ModuleStructureAndIsolationTests
 
         AssertAllowedProjectReferences(
             "src/Modules/Audio/Liturg.Modules.Audio.Application/Liturg.Modules.Audio.Application.csproj",
-            allowedProjectNames: ["Liturg.SharedKernel", "Liturg.Modules.Audio.Domain"],
+            allowedProjectNames:
+            [
+                "Liturg.SharedKernel",
+                "Liturg.Modules.Audio.Domain",
+                "Liturg.Modules.Subscriptions.Application",
+                "Liturg.Modules.Liturgy.Application",
+                "Liturg.Modules.Bible.Application"
+            ],
             forbidEfCore: true,
             violations);
 

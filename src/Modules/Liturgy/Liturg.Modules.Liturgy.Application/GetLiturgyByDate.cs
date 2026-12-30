@@ -59,4 +59,21 @@ public sealed class GetLiturgyByDate
     await _cache.StoreAsync(dateKey, merged, cancellationToken);
     return merged;
   }
+
+  /// <summary>
+  /// Resolve a liturgia do dia já projetada no contrato público <see cref="LiturgyDayResponse"/>,
+  /// permitindo consumo cross-module sem dependência de <c>Liturg.Modules.Liturgy.Domain</c>.
+  /// </summary>
+  /// <param name="date">Data litúrgica já validada.</param>
+  /// <param name="forceRefresh">Quando verdadeiro, ignora o cache.</param>
+  /// <param name="cancellationToken">Token de cancelamento.</param>
+  /// <returns>Contrato público da liturgia do dia.</returns>
+  public async Task<LiturgyDayResponse> ExecuteResponseAsync(
+    DateOnly date,
+    bool forceRefresh,
+    CancellationToken cancellationToken)
+  {
+    var daily = await ExecuteAsync(date, forceRefresh, cancellationToken);
+    return LiturgyDayResponseMapping.FromDomain(daily);
+  }
 }

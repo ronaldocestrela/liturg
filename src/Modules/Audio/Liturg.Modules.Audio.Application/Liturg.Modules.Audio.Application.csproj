@@ -6,6 +6,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Liturg.Modules.Audio.Domain\Liturg.Modules.Audio.Domain.csproj" />
+    <ProjectReference Include="..\..\Subscriptions\Liturg.Modules.Subscriptions.Application\Liturg.Modules.Subscriptions.Application.csproj" />
+    <ProjectReference Include="..\..\Liturgy\Liturg.Modules.Liturgy.Application\Liturg.Modules.Liturgy.Application.csproj" />
+    <ProjectReference Include="..\..\Bible\Liturg.Modules.Bible.Application\Liturg.Modules.Bible.Application.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\Liturg.SharedKernel\Liturg.SharedKernel.csproj" />
   </ItemGroup>
 
