@@ -33,5 +33,6 @@ generate_script "05-subscriptions" "src/Modules/Subscriptions/Liturg.Modules.Sub
 generate_script "06-assistant" "src/Modules/Assistant/Liturg.Modules.Assistant.Infrastructure/Liturg.Modules.Assistant.Infrastructure.csproj" "AssistantDbContext"
 generate_script "07-backoffice" "src/Modules/Backoffice/Liturg.Modules.Backoffice.Infrastructure/Liturg.Modules.Backoffice.Infrastructure.csproj" "BackofficeDbContext"
 generate_script "08-bible" "src/Modules/Bible/Liturg.Modules.Bible.Infrastructure/Liturg.Modules.Bible.Infrastructure.csproj" "BibleDbContext"
+generate_script "09-audio" "src/Modules/Audio/Liturg.Modules.Audio.Infrastructure/Liturg.Modules.Audio.Infrastructure.csproj" "AudioDbContext"
 
 echo "Scripts idempotentes gerados com sucesso em ${OUTPUT_DIR}."

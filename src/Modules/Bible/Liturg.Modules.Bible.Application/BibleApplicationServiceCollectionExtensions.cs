@@ -24,6 +24,7 @@ public static class BibleApplicationServiceCollectionExtensions
     services.AddScoped<GetActiveBibleChallengeQuery>();
     services.AddScoped<GetBibleChallengeScheduleQuery>();
     services.AddScoped<GetBibleChapterTextQuery>();
+    services.AddScoped<GetBibleStandardPlanDayRangeQuery>();
     services.AddScoped<GetBibleDayReadingQuery>();
     services.AddScoped<SetChapterCompletionCommand>();
     services.AddScoped<CompleteChallengeDayCommand>();

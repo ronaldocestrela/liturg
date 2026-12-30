@@ -1,6 +1,7 @@
 using System.Globalization;
+using System.Text;
 
-namespace Liturg.UI.Razor.Formatting;
+namespace Liturg.SharedKernel.Bible;
 
 /// <summary>
 /// Segmento de texto bíblico já classificado entre conteúdo normal e número de versículo.
@@ -10,8 +11,8 @@ namespace Liturg.UI.Razor.Formatting;
 public readonly record struct ScriptureTextSegment(string Text, bool IsVerseNumber);
 
 /// <summary>
-/// Identifica números de versículos embutidos em leituras litúrgicas de forma segura,
-/// sem geração de HTML cru, para renderização em estilo bíblico.
+/// Identifica e remove números de versículos embutidos em leituras litúrgicas e bíblicas de forma segura,
+/// compartilhada entre a renderização em estilo bíblico na UI e a normalização de áudio TTS.
 /// </summary>
 public static class ScriptureVerseParser
 {
@@ -20,6 +21,8 @@ public static class ScriptureVerseParser
   /// <summary>
   /// Segmenta o texto em trechos comuns e números de versículo.
   /// </summary>
+  /// <param name="text">Texto bíblico ou litúrgico de entrada.</param>
+  /// <returns>Lista ordenada de segmentos classificados.</returns>
   public static IReadOnlyList<ScriptureTextSegment> Parse(string? text)
   {
     if (string.IsNullOrEmpty(text))
@@ -56,6 +59,59 @@ public static class ScriptureVerseParser
     }
 
     return segments;
+  }
+
+  /// <summary>
+  /// Remove números de versículos embutidos no texto, preservando pontuação e espaçamento natural para leitura ou síntese de áudio.
+  /// </summary>
+  /// <param name="text">Texto bíblico ou litúrgico de entrada.</param>
+  /// <returns>Texto sem os números de versículos embutidos.</returns>
+  public static string StripVerseNumbers(string? text)
+  {
+    if (string.IsNullOrEmpty(text))
+    {
+      return string.Empty;
+    }
+
+    var segments = Parse(text);
+    if (segments.Count == 0)
+    {
+      return string.Empty;
+    }
+
+    if (segments.Count == 1 && !segments[0].IsVerseNumber)
+    {
+      return segments[0].Text;
+    }
+
+    var builder = new StringBuilder(text.Length);
+    foreach (var segment in segments)
+    {
+      if (segment.IsVerseNumber || string.IsNullOrEmpty(segment.Text))
+      {
+        continue;
+      }
+
+      if (builder.Length > 0 && NeedsSpaceBetween(builder[^1], segment.Text[0]))
+      {
+        builder.Append(' ');
+      }
+
+      builder.Append(segment.Text);
+    }
+
+    return builder.ToString();
+  }
+
+  private static bool NeedsSpaceBetween(char previous, char next)
+  {
+    if (char.IsWhiteSpace(previous) || char.IsWhiteSpace(next))
+    {
+      return false;
+    }
+
+    return previous is '.' or ',' or ':' or ';' or '!' or '?' or '»' or '”' or '’'
+      && (char.IsLetter(next) || IsOpeningPunctuation(next));
   }
 
   private static bool TryReadVerseNumber(string text, int start, out int verseEnd, out int nextTextIndex)

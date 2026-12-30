@@ -40,6 +40,12 @@
     <Project Path="src/Modules/Assistant/Liturg.Modules.Assistant.Domain/Liturg.Modules.Assistant.Domain.csproj" />
     <Project Path="src/Modules/Assistant/Liturg.Modules.Assistant.Infrastructure/Liturg.Modules.Assistant.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Audio/">
+    <Project Path="src/Modules/Audio/Liturg.Modules.Audio.Api/Liturg.Modules.Audio.Api.csproj" />
+    <Project Path="src/Modules/Audio/Liturg.Modules.Audio.Application/Liturg.Modules.Audio.Application.csproj" />
+    <Project Path="src/Modules/Audio/Liturg.Modules.Audio.Domain/Liturg.Modules.Audio.Domain.csproj" />
+    <Project Path="src/Modules/Audio/Liturg.Modules.Audio.Infrastructure/Liturg.Modules.Audio.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Backoffice/">
     <Project Path="src/Modules/Backoffice/Liturg.Modules.Backoffice.Api/Liturg.Modules.Backoffice.Api.csproj" />
     <Project Path="src/Modules/Backoffice/Liturg.Modules.Backoffice.Application/Liturg.Modules.Backoffice.Application.csproj" />

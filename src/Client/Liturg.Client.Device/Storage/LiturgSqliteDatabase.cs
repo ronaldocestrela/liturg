@@ -96,6 +96,19 @@ public sealed class LiturgSqliteDatabase
         json TEXT NOT NULL,
         last_accessed_utc TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS offline_audio_tracks (
+        resource_key TEXT PRIMARY KEY,
+        scope TEXT NOT NULL,
+        title TEXT NOT NULL,
+        subtitle TEXT NULL,
+        section_key TEXT NOT NULL,
+        local_file_name TEXT NOT NULL,
+        file_size_bytes INTEGER NOT NULL,
+        duration_seconds INTEGER NULL,
+        downloaded_at_utc TEXT NOT NULL,
+        last_played_at_utc TEXT NOT NULL
+      );
       """;
     command.ExecuteNonQuery();
     _initialized = true;

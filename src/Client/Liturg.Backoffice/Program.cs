@@ -31,6 +31,18 @@ builder.Services.AddRazorComponents()
 
 var app = builder.Build();
 
+var configuredApiBaseUrl = app.Configuration["Api:BaseUrl"] ?? "http://localhost:5001";
+app.Logger.LogInformation("Liturg.Backoffice configurado com Api:BaseUrl = {ApiBaseUrl}", configuredApiBaseUrl);
+
+if (string.Equals(Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER"), "true", StringComparison.OrdinalIgnoreCase)
+    && Uri.TryCreate(configuredApiBaseUrl, UriKind.Absolute, out var apiUri)
+    && apiUri.IsLoopback)
+{
+  app.Logger.LogWarning(
+    "Api:BaseUrl ({ApiBaseUrl}) aponta para loopback dentro de um container. No Docker Compose, use BACKOFFICE_API_BASE_URL=http://api:8080.",
+    configuredApiBaseUrl);
+}
+
 if (!app.Environment.IsDevelopment())
 {
   app.UseExceptionHandler("/Error", createScopeForErrors: true);

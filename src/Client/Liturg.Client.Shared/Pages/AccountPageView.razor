@@ -2,6 +2,7 @@
 @using Liturg.UI.Razor
 @using Liturg.UI.Razor.Models
 @using Liturg.UI.Razor.Screens
+@using Microsoft.Extensions.DependencyInjection
 @inject AccountSessionService AccountSession
 @inject AccountSyncService AccountSync
 @inject SubscriptionStateService SubscriptionState
@@ -13,6 +14,7 @@
 @inject IClock Clock
 @inject SettingsPanelService SettingsPanel
 @inject NavigationManager Navigation
+@inject IServiceProvider ServiceProvider
 @implements IDisposable
 
 <PageTitle>@ProductMark.Name — Conta</PageTitle>
@@ -34,7 +36,8 @@
                OnManageSubscription="OpenCustomerPortalAsync"
                OnStartSubscription="StartSubscriptionAsync"
                OnRefreshSubscription="RefreshSubscriptionAsync"
-               OnOpenBibleChallenge="OpenBibleChallenge" />
+               OnOpenBibleChallenge="OpenBibleChallenge"
+               OnClearOfflineAudio="ClearOfflineAudioAsync" />
 
 @code {
   private readonly CancellationTokenSource _disposeCts = new();
@@ -48,6 +51,9 @@
   private int _calendarYear;
   private int _calendarMonth;
   private DateOnly _selectedCalendarDate;
+  private OfflineAudioDownloadManager? _offlineDownloads;
+  private bool _isClearingOfflineAudio;
+  private string? _offlineAudioStatusMessage;
 
   /// <inheritdoc />
   protected override async Task OnInitializedAsync()
@@ -58,11 +64,17 @@
     _selectedCalendarDate = today;
 
     _selectedTab = AccountTabNavigation.ParseFromUri(Navigation.Uri);
+    _offlineDownloads = ServiceProvider.GetService<OfflineAudioDownloadManager>();
     await ReloadLocalDataAsync();
     AccountSession.Changed += OnStateChanged;
     SubscriptionState.Changed += OnStateChanged;
     BibleAchievements.Changed += OnStateChanged;
     BibleChallenge.Changed += OnStateChanged;
+    if (_offlineDownloads is not null)
+    {
+      _offlineDownloads.Changed += OnStateChanged;
+      await _offlineDownloads.RefreshIndexAsync(_disposeCts.Token);
+    }
     Navigation.LocationChanged += OnLocationChanged;
 
     if (AccountSession.IsAuthenticated)
@@ -123,7 +135,24 @@
       EnabledSocialProviders: _enabledSocialProviders,
       Calendar: calendar,
       Subscription: BuildSubscriptionModel(),
-      BibleChallenge: BibleChallenge.BuildShortcutModel());
+      BibleChallenge: BibleChallenge.BuildShortcutModel(),
+      OfflineAudio: BuildOfflineAudioModel());
+  }
+
+  private AccountOfflineAudioModel? BuildOfflineAudioModel()
+  {
+    if (_offlineDownloads is null || !_offlineDownloads.IsSupported)
+    {
+      return null;
+    }
+
+    var summary = _offlineDownloads.Summary;
+    return new AccountOfflineAudioModel(
+      IsSupported: true,
+      TrackCount: summary.TrackCount,
+      FormattedSize: OfflineAudioDownloadManager.FormatBytes(summary.TotalBytes),
+      IsBusy: _isClearingOfflineAudio,
+      StatusMessage: _offlineAudioStatusMessage);
   }
 
   private AccountSubscriptionModel BuildSubscriptionModel() =>
@@ -421,6 +450,31 @@
 
   private void OpenSettings() => SettingsPanel.Open();
 
+  private async Task ClearOfflineAudioAsync()
+  {
+    if (_offlineDownloads is null || !_offlineDownloads.IsSupported)
+    {
+      return;
+    }
+
+    _isClearingOfflineAudio = true;
+    _offlineAudioStatusMessage = null;
+    StateHasChanged();
+
+    try
+    {
+      var result = await _offlineDownloads.ClearAllDownloadsAsync(_disposeCts.Token);
+      _offlineAudioStatusMessage = result.IsSuccess
+        ? "Todos os áudios offline foram removidos deste dispositivo."
+        : result.Error.Message;
+    }
+    finally
+    {
+      _isClearingOfflineAudio = false;
+      StateHasChanged();
+    }
+  }
+
   /// <inheritdoc />
   public void Dispose()
   {
@@ -428,6 +482,10 @@
     SubscriptionState.Changed -= OnStateChanged;
     BibleAchievements.Changed -= OnStateChanged;
     BibleChallenge.Changed -= OnStateChanged;
+    if (_offlineDownloads is not null)
+    {
+      _offlineDownloads.Changed -= OnStateChanged;
+    }
     Navigation.LocationChanged -= OnLocationChanged;
     _disposeCts.Cancel();
     _disposeCts.Dispose();

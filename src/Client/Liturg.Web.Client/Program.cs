@@ -65,5 +65,23 @@ builder.Services.AddScoped<SubscriptionsApiClient>();
 builder.Services.AddScoped<SubscriptionStateService>();
 builder.Services.AddScoped<AssistantApiClient>();
 builder.Services.AddScoped<AssistantChatService>();
+builder.Services.AddScoped(sp =>
+{
+  var config = sp.GetRequiredService<IConfiguration>();
+  var session = sp.GetRequiredService<IAccountSessionStore>();
+  var refresher = sp.GetRequiredService<AccountSessionRefresher>();
+  var baseUrl = config["Api:BaseUrl"] ?? "http://localhost:5001";
+  var handler = new AuthenticatedHttpMessageHandler(session, refresher);
+  return new AudioHttpClient(new HttpClient(handler)
+  {
+    BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"),
+    Timeout = AudioHttpClient.DefaultTimeout
+  });
+});
+builder.Services.AddScoped<IAudioApiClient, AudioApiClient>();
+builder.Services.AddSingleton<IOfflineAudioStore, NullOfflineAudioStore>();
+builder.Services.AddSingleton<IOfflineSubscriptionSnapshotStore, NullOfflineSubscriptionSnapshotStore>();
+builder.Services.AddScoped<IAudioPlaybackService, WebAudioPlaybackService>();
+builder.Services.AddScoped<AudioPlayerCoordinator>();
 
 await builder.Build().RunAsync();

@@ -5,6 +5,7 @@ using System.Text.Json;
 using Liturg.Backoffice.Contracts;
 using Liturg.Backoffice.Services;
 using Liturg.SharedKernel;
+using Microsoft.Extensions.Logging;
 
 namespace Liturg.Tests.Unit.Backoffice;
 
@@ -167,13 +168,40 @@ public sealed class BackofficeApiClientTests
     var handler = new StubHttpMessageHandler((_, _) =>
       throw new HttpRequestException("Conexão recusada"));
 
-    var client = CreateClient(handler, CreateAuthenticatedStore("Admin"));
+    var logger = new RecordingLogger<BackofficeApiClient>();
+    var client = CreateClient(handler, CreateAuthenticatedStore("Admin"), logger);
 
     var result = await client.GetLlmOverviewAsync(null, null);
 
     Assert.True(result.IsFailure);
     Assert.Equal(ErrorType.ExternalFailure, result.Error.ErrorType);
     Assert.Equal("Backoffice.NetworkUnavailable", result.Error.Code);
+
+    var warning = Assert.Single(logger.Entries);
+    Assert.Equal(LogLevel.Warning, warning.Level);
+    Assert.Contains("http://localhost:5001/", warning.Message, StringComparison.Ordinal);
+    Assert.Contains("api/v1/admin/llm/overview", warning.Message, StringComparison.Ordinal);
+    Assert.IsType<HttpRequestException>(warning.Exception);
+  }
+
+  [Fact]
+  public async Task LoginAsync_falha_de_rede_registra_warning_sem_expor_credenciais()
+  {
+    var handler = new StubHttpMessageHandler((_, _) =>
+      throw new HttpRequestException("Conexão recusada"));
+
+    var logger = new RecordingLogger<BackofficeApiClient>();
+    var client = CreateClient(handler, new InMemoryBackofficeSessionStore(), logger);
+
+    var result = await client.LoginAsync("admin@liturg.app", "SenhaSuperSecreta123!");
+
+    Assert.True(result.IsFailure);
+    Assert.Equal("Backoffice.NetworkUnavailable", result.Error.Code);
+
+    var warning = Assert.Single(logger.Entries);
+    Assert.Equal(LogLevel.Warning, warning.Level);
+    Assert.Contains("api/v1/admin/auth/login", warning.Message, StringComparison.Ordinal);
+    Assert.DoesNotContain("SenhaSuperSecreta123!", warning.Message, StringComparison.Ordinal);
   }
 
   [Fact]
@@ -210,8 +238,60 @@ public sealed class BackofficeApiClientTests
     Assert.Contains("Chamado #777 reconcilia", capturedBody, StringComparison.Ordinal);
   }
 
-  private static BackofficeApiClient CreateClient(HttpMessageHandler handler, IBackofficeSessionStore store) =>
-    new(new HttpClient(handler) { BaseAddress = new Uri("http://localhost:5001/") }, store);
+  [Fact]
+  public async Task Endpoints_operacionais_de_audio_enviam_rotas_e_payloads_corretos()
+  {
+    var requests = new List<(HttpMethod Method, string Path)>();
+    var handler = new StubHttpMessageHandler((req, _) =>
+    {
+      var path = req.RequestUri!.AbsolutePath;
+      requests.Add((req.Method, path));
+
+      return path switch
+      {
+        "/api/v1/backoffice/audio/metricas" => Task.FromResult(JsonResponse(
+          HttpStatusCode.OK,
+          new AdminAudioMetricsModel(
+            DateTimeOffset.UtcNow.AddDays(-15),
+            DateTimeOffset.UtcNow.AddDays(15),
+            10, 5, 1, 0, 1_048_576, 12_000, 500_000, 2.4d, 2.64m, 100, 90, 10, 90d,
+            "2026-12-30", 3, ["first-reading", "gospel", "psalm"], "Pronto", null, []))),
+        "/api/v1/backoffice/audio/regerar" => Task.FromResult(JsonResponse(
+          HttpStatusCode.OK,
+          new AdminAudioTrackResultModel(
+            Guid.NewGuid(), "liturgy:2026-12-30:gospel", "Gospel", "Evangelho",
+            "https://media.liturg.test/gospel.mp3", DateTimeOffset.UtcNow.AddMinutes(15), 80, 400_000, "audio/mpeg", false))),
+        "/api/v1/backoffice/audio/prewarm-liturgia" => Task.FromResult(JsonResponse(
+          HttpStatusCode.OK,
+          new AdminAudioPrewarmReportModel("2026-12-30", 3, 2, 1, 0, []))),
+        _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))
+      };
+    });
+
+    var client = CreateClient(handler, CreateAuthenticatedStore("Support"));
+
+    var metrics = await client.GetAudioMetricsAsync();
+    var regen = await client.RegenerateAudioTrackAsync(new AdminAudioRegenerateRequest("liturgy:2026-12-30:gospel"));
+    var prewarm = await client.PrewarmLiturgyAudioAsync("2026-12-30");
+
+    Assert.True(metrics.IsSuccess);
+    Assert.Equal(10, metrics.Value.LiturgyReadyTracks);
+    Assert.True(regen.IsSuccess);
+    Assert.Equal("liturgy:2026-12-30:gospel", regen.Value.ResourceKey);
+    Assert.True(prewarm.IsSuccess);
+    Assert.Equal(3, prewarm.Value.TotalItems);
+
+    Assert.Equal(3, requests.Count);
+    Assert.Equal((HttpMethod.Get, "/api/v1/backoffice/audio/metricas"), requests[0]);
+    Assert.Equal((HttpMethod.Post, "/api/v1/backoffice/audio/regerar"), requests[1]);
+    Assert.Equal((HttpMethod.Post, "/api/v1/backoffice/audio/prewarm-liturgia"), requests[2]);
+  }
+
+  private static BackofficeApiClient CreateClient(
+    HttpMessageHandler handler,
+    IBackofficeSessionStore store,
+    ILogger<BackofficeApiClient>? logger = null) =>
+    new(new HttpClient(handler) { BaseAddress = new Uri("http://localhost:5001/") }, store, logger);
 
   private static InMemoryBackofficeSessionStore CreateAuthenticatedStore(string role)
   {
@@ -235,6 +315,23 @@ public sealed class BackofficeApiClientTests
   {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
       responder(request, cancellationToken);
+  }
+
+  internal sealed class RecordingLogger<T> : ILogger<T>
+  {
+    public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(
+      LogLevel logLevel,
+      EventId eventId,
+      TState state,
+      Exception? exception,
+      Func<TState, Exception?, string> formatter) =>
+      Entries.Add((logLevel, formatter(state, exception), exception));
   }
 
   internal sealed class InMemoryBackofficeSessionStore : IBackofficeSessionStore

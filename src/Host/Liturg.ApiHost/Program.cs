@@ -11,6 +11,9 @@ using Liturg.Modules.Account.Infrastructure.Security;
 using Liturg.Modules.Assistant.Api;
 using Liturg.Modules.Assistant.Infrastructure;
 using Liturg.Modules.Assistant.Infrastructure.Ai;
+using Liturg.Modules.Audio.Api;
+using Liturg.Modules.Audio.Infrastructure;
+using Liturg.Modules.Audio.Infrastructure.Options;
 using Liturg.Modules.Backoffice.Api;
 using Liturg.Modules.Backoffice.Application;
 using Liturg.Modules.Backoffice.Infrastructure;
@@ -35,6 +38,7 @@ if (!builder.Environment.IsEnvironment("IntegrationTesting"))
   builder.Configuration.AddSubscriptionsDotEnv(builder.Environment.ContentRootPath);
   builder.Configuration.AddAssistantDotEnv(builder.Environment.ContentRootPath);
   builder.Configuration.AddBackofficeDotEnv(builder.Environment.ContentRootPath);
+  builder.Configuration.AddAudioDotEnv(builder.Environment.ContentRootPath);
 }
 
 builder.Services.AddOpenApi("v1", options =>
@@ -44,7 +48,7 @@ builder.Services.AddOpenApi("v1", options =>
     document.Info.Title = "LITURG API";
     document.Info.Version = "v1";
     document.Info.Description =
-      "API do monólito modular LITURG para Liturgia Diária, Santo Terço, Orações Tradicionais, Conta, Assinaturas, Assistente Bíblico e Catequético e Desafio da Bíblia em 1 Ano.";
+      "API do monólito modular LITURG para Liturgia Diária, Santo Terço, Orações Tradicionais, Conta, Assinaturas, Assistente Bíblico e Catequético, Desafio da Bíblia em 1 Ano e Narração em Áudio (TTS).";
     return Task.CompletedTask;
   });
 });
@@ -256,6 +260,8 @@ builder.Services.AddSubscriptionsInfrastructure(builder.Configuration);
 builder.Services.AddAssistantInfrastructure(builder.Configuration);
 builder.Services.AddBackofficeInfrastructure(builder.Configuration);
 builder.Services.AddBibleInfrastructure(builder.Configuration);
+builder.Services.AddAudioInfrastructure(builder.Configuration);
+builder.Services.AddAudioBackgroundWorkers();
 
 var app = builder.Build();
 
@@ -284,6 +290,7 @@ app.MapSubscriptionsEndpoints();
 app.MapAssistantEndpoints();
 app.MapBackofficeEndpoints();
 app.MapBibleEndpoints();
+app.MapAudioEndpoints();
 
 app.MapOpenApi();
 app.MapScalarApiReference(options => options.WithTitle("LITURG API"));

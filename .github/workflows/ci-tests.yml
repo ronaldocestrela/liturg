@@ -121,7 +121,7 @@ jobs:
       - name: Build ApiHost
         run: dotnet build src/Host/Liturg.ApiHost/Liturg.ApiHost.csproj --configuration Debug
 
-      - name: Generate idempotent SQL scripts for all 8 modules (including account, assistant, backoffice & bible)
+      - name: Generate idempotent SQL scripts for all 9 modules (including account, assistant, backoffice, bible & audio)
         run: |
           chmod +x scripts/generate-migration-scripts.sh
           ./scripts/generate-migration-scripts.sh artifacts/migrations
@@ -136,7 +136,8 @@ jobs:
             05-subscriptions.idempotent.sql \
             06-assistant.idempotent.sql \
             07-backoffice.idempotent.sql \
-            08-bible.idempotent.sql; do
+            08-bible.idempotent.sql \
+            09-audio.idempotent.sql; do
             test -s "artifacts/migrations/${script}" || { echo "Script ausente ou vazio: ${script}"; exit 1; }
           done
 
@@ -165,6 +166,8 @@ jobs:
           WEB_PUBLIC_URL: https://liturg.exemplo
           API_PUBLIC_BASE_URL: https://api.liturg.exemplo
           BACKOFFICE_PUBLIC_URL: https://admin.liturg.exemplo
+          AUDIO_MINIO_ACCESS_KEY: ci-minio-access-key
+          AUDIO_MINIO_SECRET_KEY: ci-minio-secret-key-min-16-chars
         run: docker compose -f docker-compose.prod.yml config --quiet
 
       - name: Build Backoffice Docker image
