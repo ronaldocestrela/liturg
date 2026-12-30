@@ -68,7 +68,7 @@
                         data-account-tab="calendario"
                         class="account-tab @(Model.SelectedTab == AccountTabKind.Calendario ? "account-tab-selected" : "")"
                         @onclick="() => SelectTabAsync(AccountTabKind.Calendario)">
-                    <LiturgIcon Name="LiturgIconKind.CalendarMonth" Size="18" />
+                    <LiturgIcon Name="LiturgIconKind.LiturgicalCalendar" Size="18" />
                     <span>Calendário</span>
                 </button>
             </nav>
@@ -649,7 +649,7 @@
                                 }
                                 else
                                 {
-                                    <EmptyState Icon="LiturgIconKind.CalendarMonth"
+                                    <EmptyState Icon="LiturgIconKind.LiturgicalCalendar"
                                                 Title="Nenhum registro neste dia"
                                                 Subtitle="Ao concluir um terço, marcar a leitura diária, registrar uma oração ou concluir um dia do Desafio da Bíblia, suas atividades aparecerão aqui." />
                                 }
@@ -659,7 +659,7 @@
                     else
                     {
                         <article class="account-card account-empty-card" aria-label="Calendário indisponível">
-                            <EmptyState Icon="LiturgIconKind.CalendarMonth"
+                            <EmptyState Icon="LiturgIconKind.LiturgicalCalendar"
                                         Title="Calendário de atividades"
                                         Subtitle="Acompanhe seus terços rezados, leituras diárias e orações registradas ao longo do mês." />
                         </article>

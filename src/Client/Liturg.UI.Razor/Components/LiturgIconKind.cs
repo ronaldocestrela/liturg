@@ -47,5 +47,6 @@ public enum LiturgIconKind
   Forward15,
   Headphones,
   Download,
-  Rosary
+  Rosary,
+  LiturgicalCalendar
 }
