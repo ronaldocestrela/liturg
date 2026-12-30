@@ -53,10 +53,10 @@ public sealed class AudioGovernanceAndInfraTests
     var content = File.ReadAllText(composePath);
 
     Assert.Contains("minio:", content);
-    Assert.Contains("image: minio/minio", content);
+    Assert.Contains("image: coollabsio/minio", content);
     Assert.Contains("container_name: liturg-prod-minio", content);
     Assert.Contains("liturg-prod-minio-data:", content);
-    Assert.Contains("/minio/health/live", content);
+    Assert.Contains("\"mc\", \"ready\", \"local\"", content);
     Assert.Contains("${MINIO_API_BIND_ADDRESS:-127.0.0.1}:${MINIO_API_PORT:-9000}:9000", content);
     Assert.Contains("${MINIO_CONSOLE_BIND_ADDRESS:-127.0.0.1}:${MINIO_CONSOLE_PORT:-9001}:9001", content);
     Assert.Contains("MINIO_ROOT_USER: ${AUDIO_MINIO_ACCESS_KEY:?", content);
