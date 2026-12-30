@@ -184,12 +184,11 @@ public sealed class BibleChallengeScreensTests : BunitContext
   }
 
   /// <summary>
-  /// A tela de Liturgia renderiza o cartão de atalho sóbrio do Desafio da Bíblia e dispara navegação.
+  /// A tela de Liturgia não exibe os cartões de atalho do Terço nem do Desafio da Bíblia.
   /// </summary>
   [Fact]
-  public void LiturgyScreen_exibe_cartao_desafio_biblia_e_dispara_callback()
+  public void LiturgyScreen_nao_exibe_cartoes_de_terco_e_desafio_biblia()
   {
-    var opened = false;
     var liturgyModel = new LiturgyScreenModel(
       "TERÇA-FEIRA · 29 DE DEZEMBRO",
       "5º Dia da Oitava do Natal",
@@ -202,16 +201,12 @@ public sealed class BibleChallengeScreensTests : BunitContext
       "Mistérios Dolorosos",
       true);
 
-    var shortcut = new BibleChallengeShortcutModel(
-      true, "DESAFIO DA BÍBLIA", "Dia 4 · Gn 10–12", "10/1.301 capítulos · 0,8% concluído", 0.8);
-
     var cut = Render<LiturgyScreen>(parameters => parameters
-      .Add(p => p.Model, liturgyModel)
-      .Add(p => p.BibleChallengeShortcut, shortcut)
-      .Add(p => p.OnOpenBibleChallenge, () => opened = true));
+      .Add(p => p.Model, liturgyModel));
 
-    cut.Find("[data-liturgy-bible-shortcut]").Click();
-    Assert.True(opened);
+    Assert.Empty(cut.FindAll(".rosary-quick-card"));
+    Assert.Empty(cut.FindAll(".bible-quick-card"));
+    Assert.Empty(cut.FindAll("[data-liturgy-bible-shortcut]"));
   }
 
   /// <summary>
