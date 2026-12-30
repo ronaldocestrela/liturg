@@ -210,6 +210,55 @@ public sealed class BackofficeApiClientTests
     Assert.Contains("Chamado #777 reconcilia", capturedBody, StringComparison.Ordinal);
   }
 
+  [Fact]
+  public async Task Endpoints_operacionais_de_audio_enviam_rotas_e_payloads_corretos()
+  {
+    var requests = new List<(HttpMethod Method, string Path)>();
+    var handler = new StubHttpMessageHandler((req, _) =>
+    {
+      var path = req.RequestUri!.AbsolutePath;
+      requests.Add((req.Method, path));
+
+      return path switch
+      {
+        "/api/v1/backoffice/audio/metricas" => Task.FromResult(JsonResponse(
+          HttpStatusCode.OK,
+          new AdminAudioMetricsModel(
+            DateTimeOffset.UtcNow.AddDays(-15),
+            DateTimeOffset.UtcNow.AddDays(15),
+            10, 5, 1, 0, 1_048_576, 12_000, 500_000, 2.4d, 2.64m, 100, 90, 10, 90d,
+            "2026-12-30", 3, ["first-reading", "gospel", "psalm"], "Pronto", null, []))),
+        "/api/v1/backoffice/audio/regerar" => Task.FromResult(JsonResponse(
+          HttpStatusCode.OK,
+          new AdminAudioTrackResultModel(
+            Guid.NewGuid(), "liturgy:2026-12-30:gospel", "Gospel", "Evangelho",
+            "https://media.liturg.test/gospel.mp3", DateTimeOffset.UtcNow.AddMinutes(15), 80, 400_000, "audio/mpeg", false))),
+        "/api/v1/backoffice/audio/prewarm-liturgia" => Task.FromResult(JsonResponse(
+          HttpStatusCode.OK,
+          new AdminAudioPrewarmReportModel("2026-12-30", 3, 2, 1, 0, []))),
+        _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))
+      };
+    });
+
+    var client = CreateClient(handler, CreateAuthenticatedStore("Support"));
+
+    var metrics = await client.GetAudioMetricsAsync();
+    var regen = await client.RegenerateAudioTrackAsync(new AdminAudioRegenerateRequest("liturgy:2026-12-30:gospel"));
+    var prewarm = await client.PrewarmLiturgyAudioAsync("2026-12-30");
+
+    Assert.True(metrics.IsSuccess);
+    Assert.Equal(10, metrics.Value.LiturgyReadyTracks);
+    Assert.True(regen.IsSuccess);
+    Assert.Equal("liturgy:2026-12-30:gospel", regen.Value.ResourceKey);
+    Assert.True(prewarm.IsSuccess);
+    Assert.Equal(3, prewarm.Value.TotalItems);
+
+    Assert.Equal(3, requests.Count);
+    Assert.Equal((HttpMethod.Get, "/api/v1/backoffice/audio/metricas"), requests[0]);
+    Assert.Equal((HttpMethod.Post, "/api/v1/backoffice/audio/regerar"), requests[1]);
+    Assert.Equal((HttpMethod.Post, "/api/v1/backoffice/audio/prewarm-liturgia"), requests[2]);
+  }
+
   private static BackofficeApiClient CreateClient(HttpMessageHandler handler, IBackofficeSessionStore store) =>
     new(new HttpClient(handler) { BaseAddress = new Uri("http://localhost:5001/") }, store);
 

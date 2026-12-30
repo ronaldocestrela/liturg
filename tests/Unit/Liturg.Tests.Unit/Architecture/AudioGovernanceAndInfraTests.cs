@@ -145,6 +145,40 @@ public sealed class AudioGovernanceAndInfraTests
     Assert.Contains("MapAudioEndpoints(", program);
   }
 
+  /// <summary>
+  /// Verifica que o checklist de rollout, o pipeline de CI (9 scripts SQL + credenciais MinIO no compose) e o README estão atualizados (Fase 5).
+  /// </summary>
+  [Fact]
+  public void Audio_rollout_checklist_ci_workflow_and_readme_must_be_complete()
+  {
+    var checklistPath = Path.Combine(RepositoryRoot, "docs/audio/rollout-checklist.md");
+    Assert.True(File.Exists(checklistPath), $"Checklist de rollout de áudio ausente: {checklistPath}");
+
+    var checklist = File.ReadAllText(checklistPath);
+    Assert.Contains("09-audio.idempotent.sql", checklist);
+    Assert.Contains("liturg-audio", checklist);
+    Assert.Contains("upload-voice-sample", checklist);
+    Assert.Contains("prewarm-bible-audio", checklist);
+    Assert.Contains("CORS", checklist);
+    Assert.Contains("Rollback", checklist);
+
+    var ciPath = Path.Combine(RepositoryRoot, ".github/workflows/ci-tests.yml");
+    var ci = File.ReadAllText(ciPath);
+    Assert.Contains("09-audio.idempotent.sql", ci);
+    Assert.Contains("AUDIO_MINIO_ACCESS_KEY", ci);
+    Assert.Contains("AUDIO_MINIO_SECRET_KEY", ci);
+
+    var readmePath = Path.Combine(RepositoryRoot, "README.md");
+    var readme = File.ReadAllText(readmePath);
+    Assert.Contains("Liturg.Modules.Audio", readme);
+    Assert.Contains("/api/v1/audio/liturgia/{data}", readme);
+    Assert.Contains("/api/v1/backoffice/audio/metricas", readme);
+    Assert.Contains("docs/audio/rollout-checklist.md", readme);
+    Assert.Contains("0055", readme);
+    Assert.Contains("0056", readme);
+    Assert.Contains("0057", readme);
+  }
+
   private static string FindRepositoryRoot()
   {
     var directory = new DirectoryInfo(AppContext.BaseDirectory);

@@ -74,6 +74,29 @@ public static class BackofficeFormatters
     };
 
   /// <summary>
+  /// Formata volume em bytes para unidade legível (B, KB, MB ou GB) em Português do Brasil.
+  /// </summary>
+  public static string FormatBytes(long bytes)
+  {
+    if (bytes <= 0)
+    {
+      return "0 B";
+    }
+
+    const double kb = 1024d;
+    const double mb = kb * 1024d;
+    const double gb = mb * 1024d;
+
+    return bytes switch
+    {
+      >= (long)gb => $"{(bytes / gb).ToString("N2", PtBr)} GB",
+      >= (long)mb => $"{(bytes / mb).ToString("N1", PtBr)} MB",
+      >= (long)kb => $"{(bytes / kb).ToString("N1", PtBr)} KB",
+      _ => $"{bytes.ToString("N0", PtBr)} B"
+    };
+  }
+
+  /// <summary>
   /// Traduz o papel da conta para rótulo legível em Português do Brasil.
   /// </summary>
   public static string FormatRoleLabel(string? role) =>

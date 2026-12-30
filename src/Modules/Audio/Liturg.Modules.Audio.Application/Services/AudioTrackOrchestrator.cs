@@ -252,6 +252,165 @@ public sealed class AudioTrackOrchestrator(
     }
   }
 
+  /// <summary>
+  /// Invalida eventual áudio em cache e força nova síntese no provedor TTS e upload no MinIO sob lock single-flight,
+  /// respeitando o teto mensal global de caracteres (operação administrativa do Backoffice).
+  /// </summary>
+  /// <param name="request">Dados da faixa a re-gerar (recomendado <see cref="TtsTriggerSource.BackofficeRegenerate"/>).</param>
+  /// <param name="cancellationToken">Token de cancelamento.</param>
+  /// <returns><see cref="Result{T}"/> com a nova faixa pronta e Presigned URL, ou erro tipado.</returns>
+  public async Task<Result<AudioTrackPlaybackDto>> RegenerateAsync(
+    ResolveAudioTrackRequest request,
+    CancellationToken cancellationToken = default)
+  {
+    ArgumentNullException.ThrowIfNull(request);
+
+    var cacheKey = BuildCacheKey(request.ResourceKey, request.Normalized);
+    var lockKey = $"audio:gen:{cacheKey.ContentHash}";
+    var lockResult = await generationLock.TryAcquireAsync(lockKey, GenerationLockTimeout, cancellationToken);
+    if (lockResult.IsFailure)
+    {
+      return Result.Failure<AudioTrackPlaybackDto>(lockResult.Error);
+    }
+
+    await using (lockResult.Value)
+    {
+      var guardrailResult = await CheckGuardrailsAsync(request, cancellationToken);
+      if (guardrailResult.IsFailure)
+      {
+        return Result.Failure<AudioTrackPlaybackDto>(guardrailResult.Error);
+      }
+
+      var nowUtc = timeProvider.GetUtcNow();
+      var objectKey = BuildObjectKey(request.Scope, request.ResourceKey, cacheKey.ContentHash);
+
+      var existing = await trackRepository.GetByCacheKeyAsync(cacheKey, cancellationToken);
+      AudioTrack track;
+
+      if (existing is null)
+      {
+        var createResult = AudioTrack.CreateGenerating(
+          scope: request.Scope,
+          resourceKey: cacheKey.ResourceKey,
+          contentHash: cacheKey.ContentHash,
+          voiceId: cacheKey.VoiceId,
+          modelId: cacheKey.ModelId,
+          normalizerVersion: cacheKey.NormalizerVersion,
+          objectKey: objectKey,
+          characterCount: request.Normalized.CharacterCount,
+          nowUtc: nowUtc);
+
+        if (createResult.IsFailure)
+        {
+          return Result.Failure<AudioTrackPlaybackDto>(createResult.Error);
+        }
+
+        track = createResult.Value;
+        await trackRepository.AddAsync(track, cancellationToken);
+      }
+      else
+      {
+        if (!string.IsNullOrWhiteSpace(existing.ObjectKey))
+        {
+          // Best-effort: remove o objeto anterior antes de sobrescrever; ausência no bucket não impede re-geração.
+          await objectStorage.DeleteAsync(existing.ObjectKey, cancellationToken);
+        }
+
+        track = existing;
+        track.MarkGenerating(nowUtc);
+        await trackRepository.UpdateAsync(track, cancellationToken);
+      }
+
+      var synthesisResult = await ttsProvider.SynthesizeAsync(
+        new TtsSynthesisRequest(
+          NormalizedText: request.Normalized.NormalizedText,
+          VoiceId: cacheKey.VoiceId,
+          ModelId: cacheKey.ModelId,
+          OutputFormat: settings.OutputFormat),
+        cancellationToken);
+
+      if (synthesisResult.IsFailure)
+      {
+        track.MarkFailed(synthesisResult.Error.Message, timeProvider.GetUtcNow());
+        await trackRepository.UpdateAsync(track, cancellationToken);
+        return Result.Failure<AudioTrackPlaybackDto>(synthesisResult.Error);
+      }
+
+      var synthesis = synthesisResult.Value;
+
+      await using (var uploadStream = new MemoryStream(synthesis.AudioBytes, writable: false))
+      {
+        var uploadResult = await objectStorage.UploadAsync(
+          objectKey,
+          uploadStream,
+          synthesis.MimeType,
+          cancellationToken);
+
+        if (uploadResult.IsFailure)
+        {
+          track.MarkFailed(uploadResult.Error.Message, timeProvider.GetUtcNow());
+          await trackRepository.UpdateAsync(track, cancellationToken);
+          return Result.Failure<AudioTrackPlaybackDto>(uploadResult.Error);
+        }
+      }
+
+      var completedAtUtc = timeProvider.GetUtcNow();
+      var readyResult = track.MarkReady(
+        objectKey: objectKey,
+        durationSeconds: synthesis.DurationSeconds,
+        fileSizeBytes: synthesis.FileSizeBytes,
+        nowUtc: completedAtUtc);
+
+      if (readyResult.IsFailure)
+      {
+        return Result.Failure<AudioTrackPlaybackDto>(readyResult.Error);
+      }
+
+      await trackRepository.UpdateAsync(track, cancellationToken);
+
+      var estimatedCost = EstimateCostUsd(synthesis.CharacterCount);
+      var usageEventResult = TtsUsageEvent.Create(
+        userId: request.UserId,
+        triggerSource: request.TriggerSource,
+        resourceKey: track.ResourceKey,
+        provider: synthesis.ProviderName,
+        modelId: synthesis.ModelId,
+        voiceId: synthesis.VoiceId,
+        characterCount: synthesis.CharacterCount,
+        estimatedCostUsd: estimatedCost,
+        cacheHit: false,
+        createdAtUtc: completedAtUtc);
+
+      if (usageEventResult.IsSuccess)
+      {
+        await usageLedger.RecordAsync(usageEventResult.Value, cancellationToken);
+      }
+
+      var presignedResult = await objectStorage.GetPresignedReadUrlAsync(
+        track.ObjectKey,
+        settings.PresignedUrlTtl,
+        cancellationToken);
+
+      if (presignedResult.IsFailure)
+      {
+        return Result.Failure<AudioTrackPlaybackDto>(presignedResult.Error);
+      }
+
+      return Result.Success(
+        new AudioTrackPlaybackDto(
+          TrackId: track.Id,
+          ResourceKey: track.ResourceKey,
+          SectionKey: request.SectionKey,
+          Title: request.Title,
+          AudioUrl: presignedResult.Value.Url,
+          ExpiresAtUtc: presignedResult.Value.ExpiresAtUtc,
+          DurationSeconds: track.DurationSeconds,
+          FileSizeBytes: track.FileSizeBytes,
+          MimeType: track.MimeType,
+          CacheHit: false));
+    }
+  }
+
   private async Task<Result<AudioTrackPlaybackDto>> CompleteCacheHitAsync(
     AudioTrack track,
     ResolveAudioTrackRequest request,

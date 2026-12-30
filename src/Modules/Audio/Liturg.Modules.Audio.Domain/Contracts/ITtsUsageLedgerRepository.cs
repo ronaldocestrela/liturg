@@ -37,4 +37,33 @@ public interface ITtsUsageLedgerRepository
     DateTimeOffset fromUtc,
     DateTimeOffset toUtcExclusive,
     CancellationToken cancellationToken = default);
+
+  /// <summary>
+  /// Agrega métricas de volume, cache hit, caracteres sintetizados, custo estimado e último job diário na janela informada.
+  /// </summary>
+  /// <param name="fromUtc">Início inclusivo da janela UTC.</param>
+  /// <param name="toUtcExclusive">Fim exclusivo da janela UTC.</param>
+  /// <param name="cancellationToken">Token de cancelamento.</param>
+  /// <returns>Resumo operacional de uso e custos TTS no período.</returns>
+  Task<TtsUsagePeriodSummary> GetPeriodSummaryAsync(
+    DateTimeOffset fromUtc,
+    DateTimeOffset toUtcExclusive,
+    CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Resumo consolidado do ledger <c>audio.TtsUsageEvents</c> em uma janela temporal.
+/// </summary>
+/// <param name="TotalRequests">Total de resoluções registradas (cache hits + cache misses).</param>
+/// <param name="CacheHits">Total de requisições atendidas diretamente do cache global.</param>
+/// <param name="CacheMisses">Total de novas sínteses disparadas no provedor TTS.</param>
+/// <param name="SynthesizedCharacters">Total de caracteres sintetizados em cache miss.</param>
+/// <param name="EstimatedCostUsd">Custo estimado acumulado em USD no período.</param>
+/// <param name="LastDailyPrewarmAtUtc">Instante UTC do último evento originado pelo job diário (<see cref="TtsTriggerSource.DailyJob"/>), quando houver.</param>
+public sealed record TtsUsagePeriodSummary(
+  long TotalRequests,
+  long CacheHits,
+  long CacheMisses,
+  long SynthesizedCharacters,
+  decimal EstimatedCostUsd,
+  DateTimeOffset? LastDailyPrewarmAtUtc);

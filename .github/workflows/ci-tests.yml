@@ -166,6 +166,8 @@ jobs:
           WEB_PUBLIC_URL: https://liturg.exemplo
           API_PUBLIC_BASE_URL: https://api.liturg.exemplo
           BACKOFFICE_PUBLIC_URL: https://admin.liturg.exemplo
+          AUDIO_MINIO_ACCESS_KEY: ci-minio-access-key
+          AUDIO_MINIO_SECRET_KEY: ci-minio-secret-key-min-16-chars
         run: docker compose -f docker-compose.prod.yml config --quiet
 
       - name: Build Backoffice Docker image

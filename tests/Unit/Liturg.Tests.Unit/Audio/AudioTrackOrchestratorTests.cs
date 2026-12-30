@@ -298,6 +298,54 @@ public sealed class AudioTrackOrchestratorTests
       _tracks.FirstOrDefault(t => t.Id == trackId)?.TouchAccess(accessedAtUtc);
       return Task.CompletedTask;
     }
+
+    public Task<AudioTrackCacheSummary> GetCacheSummaryAsync(
+      string todayLiturgyPrefix,
+      CancellationToken cancellationToken = default)
+    {
+      var ready = _tracks.Where(t => t.Status == AudioTrackStatus.Ready).ToList();
+      var prefix = string.IsNullOrWhiteSpace(todayLiturgyPrefix) ? string.Empty : todayLiturgyPrefix.Trim();
+      var todaySections = prefix.Length == 0
+        ? Array.Empty<string>()
+        : ready
+            .Where(t => t.Scope == AudioTrackScope.LiturgySection && t.ResourceKey.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(t => t.ResourceKey[prefix.Length..])
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToArray();
+
+      return Task.FromResult(new AudioTrackCacheSummary(
+        LiturgyReadyCount: ready.Count(t => t.Scope == AudioTrackScope.LiturgySection),
+        BibleReadyCount: ready.Count(t => t.Scope == AudioTrackScope.BibleChapter),
+        FreeSampleReadyCount: ready.Count(t => t.Scope == AudioTrackScope.FreeSample),
+        FailedCount: _tracks.Count(t => t.Status == AudioTrackStatus.Failed),
+        TotalFileSizeBytes: ready.Sum(t => t.FileSizeBytes),
+        TodayLiturgySections: Array.AsReadOnly(todaySections)));
+    }
+
+    public Task<IReadOnlyList<AudioTrackSummaryItem>> ListRecentAsync(
+      int limit,
+      CancellationToken cancellationToken = default)
+    {
+      var items = _tracks
+        .OrderByDescending(t => t.Status == AudioTrackStatus.Failed)
+        .ThenByDescending(t => t.LastAccessedAtUtc)
+        .Take(Math.Clamp(limit, 1, 100))
+        .Select(t => new AudioTrackSummaryItem(
+          t.Id,
+          t.Scope,
+          t.ResourceKey,
+          t.Status,
+          t.CharacterCount,
+          t.FileSizeBytes,
+          t.DurationSeconds,
+          t.ErrorMessage,
+          t.CreatedAtUtc,
+          t.LastAccessedAtUtc))
+        .ToArray();
+
+      return Task.FromResult<IReadOnlyList<AudioTrackSummaryItem>>(Array.AsReadOnly(items));
+    }
   }
 
   internal sealed class InMemoryUsageLedger : ITtsUsageLedgerRepository
@@ -327,6 +375,31 @@ public sealed class AudioTrackOrchestratorTests
       Task.FromResult(Events
         .Where(e => !e.CacheHit && e.CreatedAtUtc >= fromUtc && e.CreatedAtUtc < toUtcExclusive)
         .Sum(e => (long)e.CharacterCount));
+
+    public Task<TtsUsagePeriodSummary> GetPeriodSummaryAsync(
+      DateTimeOffset fromUtc,
+      DateTimeOffset toUtcExclusive,
+      CancellationToken cancellationToken = default)
+    {
+      var inWindow = Events.Where(e => e.CreatedAtUtc >= fromUtc && e.CreatedAtUtc < toUtcExclusive).ToList();
+      var hits = inWindow.LongCount(e => e.CacheHit);
+      var misses = inWindow.LongCount(e => !e.CacheHit);
+      var chars = inWindow.Where(e => !e.CacheHit).Sum(e => (long)e.CharacterCount);
+      var cost = inWindow.Where(e => !e.CacheHit).Sum(e => e.EstimatedCostUsd);
+      var lastDaily = Events
+        .Where(e => e.TriggerSource == TtsTriggerSource.DailyJob)
+        .OrderByDescending(e => e.CreatedAtUtc)
+        .Select(e => (DateTimeOffset?)e.CreatedAtUtc)
+        .FirstOrDefault();
+
+      return Task.FromResult(new TtsUsagePeriodSummary(
+        TotalRequests: hits + misses,
+        CacheHits: hits,
+        CacheMisses: misses,
+        SynthesizedCharacters: chars,
+        EstimatedCostUsd: cost,
+        LastDailyPrewarmAtUtc: lastDaily));
+    }
   }
 
   internal sealed class CountingGenerationLock : IAudioGenerationLock

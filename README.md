@@ -34,12 +34,14 @@ A experiência devocional básica funciona **offline-first e sem login**; conta,
 | [docs/roadmaps/roadmap_ai_assistent_implementation.md](docs/roadmaps/roadmap_ai_assistent_implementation.md) | Roteiro de implementação das assinaturas e do Assistente de IA (RAG) |
 | [docs/roadmaps/roadmap_backoffice_implementation.md](docs/roadmaps/roadmap_backoffice_implementation.md) | Roteiro de implementação do Backoffice separado e governança de LLM |
 | [docs/roadmaps/roadmap_bible_challenge_implementation.md](docs/roadmaps/roadmap_bible_challenge_implementation.md) | Roteiro de implementação do Desafio de Leitura da Bíblia em 1 Ano |
+| [docs/roadmaps/roadmap_tts_audio_implementation.md](docs/roadmaps/roadmap_tts_audio_implementation.md) | Roteiro de implementação da Narração em Áudio (TTS) com ElevenLabs e MinIO |
 | [docs/calendario-atividades-conta.md](docs/calendario-atividades-conta.md) | Especificação da aba Calendário e log de atividades devocionais |
 | [docs/assistant/configuracao-agente-ia.md](docs/assistant/configuracao-agente-ia.md) | Guia prático de configuração do Assistente de IA (provedores, exemplos e troubleshooting) |
 | [docs/assistant/corpus-curation.md](docs/assistant/corpus-curation.md) | Curadoria do corpus oficial (Bíblia Católica 73 livros + CIC 1–2865) |
 | [docs/assistant/rollout-checklist.md](docs/assistant/rollout-checklist.md) | Checklist operacional de rollout do Assistente e migrações |
 | [docs/backoffice/rollout-checklist.md](docs/backoffice/rollout-checklist.md) | Checklist operacional de Go-Live, proxy reverso e rollback do Backoffice |
 | [docs/bible/rollout-checklist.md](docs/bible/rollout-checklist.md) | Checklist operacional de rollout, ingestão CLI e smoke tests do Desafio da Bíblia |
+| [docs/audio/rollout-checklist.md](docs/audio/rollout-checklist.md) | Checklist operacional de rollout, MinIO/CORS, CLI e smoke tests da Narração em Áudio (TTS) |
 | [docs/politica-de-privacidade.md](docs/politica-de-privacidade.md) | Política de Privacidade (exibida em `/privacidade`) |
 | [docs/termos-de-servico.md](docs/termos-de-servico.md) | Termos de Serviço (exibidos em `/termos`) |
 | [first_version/](first_version/) | Protótipo Android original (referência histórica de conteúdo; fora da solution) |
@@ -55,6 +57,7 @@ A experiência devocional básica funciona **offline-first e sem login**; conta,
 - **Conta, Conquistas e Calendário Devocional:** cadastro/login por e-mail e senha ou login social (**Google**, **Microsoft** e **Apple**, exibidos dinamicamente conforme o `.env`), abas *Informações*, *Favoritos*, *Conquistas* (com modal celebrativo offline-first) e *Calendário* (log append-only de atividades devocionais), além de sincronização automática para os dados mais recentes no login.
 - **Assinaturas e Controle de Acesso (Entitlements):** integração com **Stripe**, **Google Play** e **Apple App Store**, validação criptográfica de webhooks, verificação de recibos pós-compra, supressão de anúncios para assinantes e política de autorização `RequireActiveSubscription`.
 - **Assistente Bíblico e Catequético (IA / RAG):** chat exclusivo para assinantes ativos, fundamentado exclusivamente na **Bíblia Católica** e no **Catecismo da Igreja Católica (CIC)** com busca vetorial/híbrida no SQL Server 2025, respostas progressivas via **Server-Sent Events (SSE)**, citações verificáveis, guardrails doutrinários, cotas diárias/mensais e observabilidade nativa de latência e custos.
+- **Narração em Áudio (TTS):** recurso exclusivo para assinantes ativos com síntese via **ElevenLabs** e cache global permanente em **MinIO (S3)** para a **Liturgia da Palavra** (pré-gerada diariamente na madrugada) e os **1.301 capítulos do Desafio Bíblico** (geração sob demanda com lock *single-flight*), entrega por **Presigned URLs curtas**, amostra gratuita fixa (~15s) no paywall, player Web/PWA com velocidade e ±15s, player nativo em segundo plano com download offline (tolerância de 7 dias) no Mobile MAUI e painel operacional `/audio` no Backoffice.
 - **Identidade Visual, PWA e SEO:** temas *Pergaminho*, *Vigília* e *Sistema*, 4 escalas de leitura (`0,92`, `1,0`, `1,15`, `1,3`), fontes WOFF2 latinas auto-hospedadas (*Cormorant Garamond* e *Plus Jakarta Sans*), compressão Brotli/Gzip, meta tags SSR de SEO, consentimento de cookies / Google AdSense (`ads.txt`) e páginas legais.
 
 ---
@@ -63,9 +66,9 @@ A experiência devocional básica funciona **offline-first e sem login**; conta,
 
 | Camada | Tecnologia |
 | --- | --- |
-| **Backend** | Monólito modular em C# / **.NET 10** (`Liturg.slnx`) com 8 módulos: `Liturgy`, `Rosary`, `Prayers`, `Account`, `Subscriptions`, `Assistant`, `Backoffice` e `Bible` |
+| **Backend** | Monólito modular em C# / **.NET 10** (`Liturg.slnx`) com 9 módulos: `Liturgy`, `Rosary`, `Prayers`, `Account`, `Subscriptions`, `Assistant`, `Backoffice`, `Bible` e `Audio` |
 | **Host HTTP** | `Liturg.ApiHost` — Minimal APIs, OpenAPI nativo (`/openapi/v1.json`), **Scalar**, compressão Brotli/Gzip, CORS, Rate Limiting, JWT segregado e `/health` |
-| **Persistência** | **SQL Server 2025** + EF Core, com isolamento por schemas (`liturgy`, `rosary`, `prayers`, `account`, `subscriptions`, `assistant`, `backoffice`, `bible`) e armazenamento vetorial nativo para RAG |
+| **Persistência** | **SQL Server 2025** + EF Core, com isolamento por schemas (`liturgy`, `rosary`, `prayers`, `account`, `subscriptions`, `assistant`, `backoffice`, `bible`, `audio`), armazenamento vetorial nativo para RAG e **MinIO (S3)** para objetos MP3 |
 | **IA & RAG** | `Microsoft.Extensions.AI` + adaptador HTTP compatível com `/v1/embeddings` e `/v1/chat/completions` (OpenAI, Azure OpenAI, Gemini OpenAI-compat ou Ollama) |
 | **Frontend Web** | Blazor Web (`Liturg.Web`) + WebAssembly (`Liturg.Web.Client`) com suporte a PWA (`manifest.webmanifest`, `service-worker.js`) |
 | **Backoffice Web** | Blazor Web independente (`Liturg.Backoffice`, `InteractiveServer`), container isolado e desacoplado do app público |
@@ -97,8 +100,9 @@ src/
     Assistant/                      # Domain, Application, Infrastructure, Api (schema: assistant)
     Backoffice/                     # Domain, Application, Infrastructure, Api (schema: backoffice)
     Bible/                          # Domain, Application, Infrastructure, Api (schema: bible)
+    Audio/                          # Domain, Application, Infrastructure, Api (schema: audio — Liturg.Modules.Audio)
   Host/
-    Liturg.ApiHost/                 # Composição dos 8 módulos, Scalar, CORS, Rate Limit, Auth, Migrations
+    Liturg.ApiHost/                 # Composição dos 9 módulos, Scalar, CORS, Rate Limit, Auth, Migrations
   Client/
     Liturg.Backoffice/              # Backoffice administrativo separado (Blazor InteractiveServer)
     Liturg.UI.Razor/                # Biblioteca visual e componentes (sem acoplamento a módulos)
@@ -115,10 +119,11 @@ tools/
   Liturg.KnowledgeIngestor/         # CLI para validar, ingerir (RAG e texto bíblico) e avaliar o corpus
   ExportPwaAssets/                  # Scripts Python para ícones PWA e fontes WOFF2
 scripts/
-  generate-migration-scripts.sh     # Gera scripts SQL idempotentes dos 8 DbContexts
+  generate-migration-scripts.sh     # Gera scripts SQL idempotentes dos 9 DbContexts
 docs/
-  adr/                              # ADRs 0001–0054
+  adr/                              # ADRs 0001–0057
   assistant/                        # Curadoria de corpus, dataset de eval e checklist de rollout
+  audio/                            # Checklist operacional de rollout, MinIO/CORS e CLI do módulo Audio
   backoffice/                       # Checklist de Go-Live, hardening de proxy e rollback do Backoffice
   bible/                            # Checklist operacional de rollout e ingestão do Desafio da Bíblia
   roadmaps/                         # Roteiros de evolução do projeto
@@ -214,6 +219,18 @@ Todas as rotas exigem autenticação (`RequireAuthorization()`, política de rat
 | `GET` | `/api/v1/biblia/desafio/ciclos` | Lista o histórico de ciclos concluídos e arquivados da conta. |
 | `GET` | `/api/v1/biblia/capitulos/{canonicalIndex}` | Retorna o texto imutável de um capítulo canônico com `Cache-Control: private, max-age=86400` e `ETag`. |
 
+### 8. Audio (`schema: audio`)
+
+| Método | Rota | Acesso | Descrição |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/audio/amostra` | Público (`anonimo`) | Retorna metadados e Presigned URL da amostra fixa gratuita (~15s) para o paywall (`Cache-Control: public, max-age=3600`). |
+| `GET` | `/api/v1/audio/liturgia/{data}` | Assinante ativo (`autenticado`) | Retorna playlist da Liturgia da Palavra (`FirstReading`, `Psalm`, `SecondReading?`, `Gospel`) com Presigned URLs curtas (`Cache-Control: no-store`). |
+| `GET` | `/api/v1/audio/biblia/capitulos/{canonicalIndex}` | Assinante ativo (`autenticado`) | Obtém ou sintetiza sob demanda (single-flight) a faixa MP3 de um capítulo canônico da Bíblia. |
+| `GET` | `/api/v1/audio/biblia/dias/{dayNumber}` | Assinante ativo (`autenticado`) | Retorna a playlist ordenada dos capítulos de um dia do Desafio Bíblico ativo. |
+| `GET` | `/api/v1/backoffice/audio/metricas` | Backoffice (`BackofficeRead`) | Métricas de faixas cacheadas, caracteres no mês, custo ElevenLabs, taxa de cache hit e status da pré-geração do dia. |
+| `POST` | `/api/v1/backoffice/audio/regerar` | Backoffice (`BackofficeSupport`) | Invalida e re-gera uma faixa específica (`liturgy:yyyy-MM-dd:secao` ou `bible:chapter:N`). |
+| `POST` | `/api/v1/backoffice/audio/prewarm-liturgia` | Backoffice (`BackofficeSupport`) | Dispara manualmente a pré-geração idempotente da Liturgia da Palavra para uma data. |
+
 ---
 
 ## Clientes (Web/PWA e Mobile MAUI)
@@ -268,13 +285,18 @@ dotnet run --project tools/Liturg.KnowledgeIngestor -- ingest-bible \
   --bible docs/data_fonts/biblia-catolica.json --dry-run
 dotnet run --project tools/Liturg.KnowledgeIngestor -- ingest-bible \
   --bible docs/data_fonts/biblia-catolica.json
+
+# Publicar amostra gratuita de voz (15s) e pré-aquecer áudios do Desafio Bíblico no MinIO
+dotnet run --project tools/Liturg.KnowledgeIngestor -- upload-voice-sample --file ./sample-15s.mp3
+dotnet run --project tools/Liturg.KnowledgeIngestor -- prewarm-bible-audio --days 1-7 --dry-run
+dotnet run --project tools/Liturg.KnowledgeIngestor -- prewarm-bible-audio --days 1-7
 ```
 
-Consulte [docs/assistant/corpus-curation.md](docs/assistant/corpus-curation.md) para o formato canônico do corpus e [docs/bible/rollout-checklist.md](docs/bible/rollout-checklist.md) para o procedimento operacional da Bíblia.
+Consulte [docs/assistant/corpus-curation.md](docs/assistant/corpus-curation.md) para o formato canônico do corpus, [docs/bible/rollout-checklist.md](docs/bible/rollout-checklist.md) para o procedimento operacional da Bíblia e [docs/audio/rollout-checklist.md](docs/audio/rollout-checklist.md) para o rollout de Áudio TTS.
 
 ### Scripts SQL idempotentes (`scripts/generate-migration-scripts.sh`)
 
-Gera os scripts `.idempotent.sql` para todos os 8 `DbContext`s (`Liturgy`, `Rosary`, `Prayers`, `Account`, `Subscriptions`, `Assistant`, `Backoffice`, `Bible`) para aplicação controlada em produção (quando `DATABASE_AUTO_MIGRATE=false`):
+Gera os scripts `.idempotent.sql` para todos os 9 `DbContext`s (`Liturgy`, `Rosary`, `Prayers`, `Account`, `Subscriptions`, `Assistant`, `Backoffice`, `Bible`, `Audio`) para aplicação controlada em produção (quando `DATABASE_AUTO_MIGRATE=false`):
 
 ```bash
 dotnet build src/Host/Liturg.ApiHost/Liturg.ApiHost.csproj
@@ -352,7 +374,7 @@ curl -s "http://localhost:5001/conta/favoritos" -H "Authorization: Bearer $TOKEN
 
 ## Deploy em produção (Docker Compose)
 
-O repositório inclui [docker-compose.prod.yml](docker-compose.prod.yml) (SQL Server 2025, `Liturg.ApiHost`, `Liturg.Web` e `Liturg.Backoffice`) e [.env.example](.env.example).
+O repositório inclui [docker-compose.prod.yml](docker-compose.prod.yml) (SQL Server 2025, **MinIO**, `Liturg.ApiHost`, `Liturg.Web` e `Liturg.Backoffice`) e [.env.example](.env.example).
 
 1. Crie o arquivo `.env` (mantido fora do Git):
 
@@ -366,6 +388,7 @@ cp .env.example .env
    - **Login social (opcional):** `GOOGLE_AUTH_ENABLED`, `MICROSOFT_AUTH_ENABLED`, `APPLE_AUTH_ENABLED` e respectivas credenciais.
    - **Assinaturas (opcional):** `SUBSCRIPTIONS_STRIPE_*`, `SUBSCRIPTIONS_GOOGLE_PLAY_*`, `SUBSCRIPTIONS_APPLE_*`.
    - **Assistente IA / RAG (opcional):** `ASSISTANT_AI_PROVIDER`, `ASSISTANT_AI_CHAT_*`, `ASSISTANT_AI_EMBEDDING_*`, `ASSISTANT_AI_MIN_SIMILARITY`, cotas (`ASSISTANT_QUOTA_*`) e parâmetros de custo/anomalia (`ASSISTANT_COST_*`, `ASSISTANT_ANOMALY_*`).
+   - **Narração em Áudio TTS & MinIO (opcional):** `AUDIO_MINIO_*` (endpoint interno/público, credenciais, bucket `liturg-audio`, TTL de Presigned URL), `AUDIO_ELEVENLABS_*` (API key, voz, modelo, formato MP3), `AUDIO_LIMITS_*` e `AUDIO_DAILY_PREWARM_*`.
 
 3. Construa e suba os serviços:
 
@@ -403,7 +426,7 @@ dotnet test tests/Integration/Liturg.Tests.Integration/Liturg.Tests.Integration.
 Disparado em push para `main` / `feat/**` e pull requests para `main`, com quatro jobs:
 1. **Build, Unit & UI Tests** (instala `maui-android`, roda `Liturg.Tests.Unit`, `Liturg.Tests.Ui`, valida build em `Release` de `Liturg.ApiHost`, `Liturg.Web`, `Liturg.Web.Client` e `Liturg.Mobile`, e valida publish em `Release` de `Liturg.Backoffice`).
 2. **Integration Tests** (roda `Liturg.Tests.Integration` em `Release` com SQL Server).
-3. **Generate Idempotent SQL Migration Scripts** (executa `scripts/generate-migration-scripts.sh`, verifica os 8 arquivos `.idempotent.sql` e publica o artefato `liturg-sql-migrations`).
+3. **Generate Idempotent SQL Migration Scripts** (executa `scripts/generate-migration-scripts.sh`, verifica os 9 arquivos `.idempotent.sql` e publica o artefato `liturg-sql-migrations`).
 4. **Validate Production Compose & Backoffice Docker Image** (valida `docker-compose.prod.yml` e compila `src/Client/Liturg.Backoffice/Dockerfile`).
 
 ---
@@ -464,6 +487,17 @@ Disparado em push para `main` / `feat/**` e pull requests para `main`, com quatr
 | 4 | Interface `/biblia`, navegação e cache local inteligente (PWA LRU / Mobile SQLite) | **Concluída** |
 | 5 | Qualidade, segurança, CI/CD (8 scripts SQL + builds `Release`) e checklist de rollout | **Concluída** |
 
+### Narração em Áudio TTS ([roadmap_tts_audio_implementation.md](docs/roadmaps/roadmap_tts_audio_implementation.md))
+
+| Fase | Nome | Status |
+| --- | --- | --- |
+| 0 | Governança, ADRs (`0055–0057`), MinIO no Compose e esqueleto do módulo `Audio` | **Concluída** |
+| 1 | Domínio (`AudioTrack`, `TtsUsageEvent`), `LiturgicalTextNormalizer`, MinIO S3 e ElevenLabs | **Concluída** |
+| 2 | Geração híbrida, APIs pagas `/api/v1/audio/*`, job diário, CLI (`prewarm-bible-audio`, `upload-voice-sample`) e guardrails | **Concluída** |
+| 3 | Player Web/PWA, playlist contínua, velocidade, ±15s e paywall com amostra gratuita de 15s | **Concluída** |
+| 4 | Player nativo em segundo plano (`MediaSession` / `AVAudioSession`) e download offline seguro (tolerância 7 dias) no .NET MAUI | **Concluída** |
+| 5 | Painel operacional `/audio` no Backoffice, qualidade, CI/CD (9 scripts SQL + builds `Release`) e checklist de rollout | **Concluída** |
+
 ---
 
 ## ADRs registrados
@@ -520,6 +554,9 @@ Disparado em push para `main` / `feat/**` e pull requests para `main`, com quatr
 | [0052](docs/adr/0052-modulo-bible-canon-compartilhado-e-ingestao-cli.md) | Módulo `Liturg.Modules.Bible`, cânon católico compartilhado e ingestão CLI |
 | [0053](docs/adr/0053-dominio-desafio-biblia-balanceamento-e-ciclos.md) | Domínio do Desafio da Bíblia, balanceamento por versículos, compressão e ciclos |
 | [0054](docs/adr/0054-experiencia-biblia-cache-local-e-integracao-conta.md) | Experiência `/biblia`, cache local inteligente e integração com Conta |
+| [0055](docs/adr/0055-modulo-audio-tts-normalizador-e-cache-deterministico.md) | Módulo `Audio` (`schema: audio`), abstração `ITextToSpeechProvider` (ElevenLabs) e cache determinístico |
+| [0056](docs/adr/0056-armazenamento-minio-presigned-urls-geracao-hibrida-e-guardrails.md) | Armazenamento em MinIO (S3) com Presigned URLs curtas, geração híbrida e guardrails de custo |
+| [0057](docs/adr/0057-player-audio-multiplataforma-e-download-offline-7-dias.md) | Player multiplataforma em segundo plano e download offline com janela de tolerância de 7 dias |
 
 ---
 

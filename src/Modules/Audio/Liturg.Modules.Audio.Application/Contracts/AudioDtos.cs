@@ -99,3 +99,75 @@ public sealed record UploadFreeVoiceSampleResultDto(
   string ObjectKey,
   int? DurationSeconds,
   long FileSizeBytes);
+
+/// <summary>
+/// Item resumido de uma faixa de áudio exibido no painel administrativo de TTS.
+/// </summary>
+/// <param name="Id">Identificador único da faixa.</param>
+/// <param name="Scope">Escopo funcional (<c>LiturgySection</c>, <c>BibleChapter</c>, <c>FreeSample</c>).</param>
+/// <param name="ResourceKey">Chave canônica do recurso.</param>
+/// <param name="Status">Estado atual (<c>Ready</c>, <c>Generating</c>, <c>Failed</c>).</param>
+/// <param name="CharacterCount">Quantidade de caracteres sintetizados.</param>
+/// <param name="FileSizeBytes">Tamanho em bytes no MinIO.</param>
+/// <param name="DurationSeconds">Duração estimada em segundos.</param>
+/// <param name="ErrorMessage">Mensagem de erro quando em estado de falha.</param>
+/// <param name="CreatedAtUtc">Data/hora UTC de criação.</param>
+/// <param name="LastAccessedAtUtc">Data/hora UTC do último acesso ou atualização.</param>
+public sealed record AudioBackofficeTrackItemDto(
+  Guid Id,
+  string Scope,
+  string ResourceKey,
+  string Status,
+  int CharacterCount,
+  long FileSizeBytes,
+  int? DurationSeconds,
+  string? ErrorMessage,
+  DateTimeOffset CreatedAtUtc,
+  DateTimeOffset LastAccessedAtUtc);
+
+/// <summary>
+/// Métricas operacionais consolidadas do módulo de Áudio TTS para monitoramento no Backoffice (Fase 5).
+/// </summary>
+/// <param name="MonthStartUtc">Início inclusivo do mês UTC avaliado.</param>
+/// <param name="MonthEndUtc">Fim exclusivo do mês UTC avaliado.</param>
+/// <param name="LiturgyReadyTracks">Total de faixas de Liturgia cacheadas e prontas.</param>
+/// <param name="BibleReadyTracks">Total de capítulos bíblicos cacheados e prontos.</param>
+/// <param name="FreeSampleReadyTracks">Total de amostras gratuitas prontas.</param>
+/// <param name="FailedTracks">Total de faixas em estado de falha.</param>
+/// <param name="TotalCachedBytes">Espaço total ocupado pelas faixas prontas no MinIO em bytes.</param>
+/// <param name="MonthlySynthesizedCharacters">Caracteres sintetizados no mês corrente (cache miss).</param>
+/// <param name="MonthlyCharacterBudget">Teto mensal configurado de caracteres (circuit breaker).</param>
+/// <param name="MonthlyBudgetUsagePercent">Percentual consumido do teto mensal (0 a 100+).</param>
+/// <param name="MonthlyEstimatedCostUsd">Custo estimado acumulado em USD no mês corrente.</param>
+/// <param name="MonthlyTotalRequests">Total de requisições de resolução de áudio no mês.</param>
+/// <param name="MonthlyCacheHits">Total de requisições atendidas via cache global no mês.</param>
+/// <param name="MonthlyCacheMisses">Total de sínteses novas disparadas no mês.</param>
+/// <param name="CacheHitRatePercent">Taxa percentual de cache hit no mês (0 a 100).</param>
+/// <param name="TodayDateKey">Data atual no fuso de Brasília (<c>yyyy-MM-dd</c>).</param>
+/// <param name="TodayLiturgyReadyTracks">Quantidade de seções da Liturgia da Palavra de hoje prontas no cache.</param>
+/// <param name="TodayLiturgySections">Lista de seções da Liturgia de hoje já prontas.</param>
+/// <param name="TodayPrewarmStatus">Status consolidado da pré-geração do dia (<c>Pronto</c>, <c>Parcial</c> ou <c>Pendente</c>).</param>
+/// <param name="LastDailyPrewarmAtUtc">Instante UTC do último evento do job diário de pré-geração, quando houver.</param>
+/// <param name="RecentTracks">Faixas mais recentes (priorizando falhas) para inspeção e re-geração.</param>
+public sealed record AudioBackofficeMetricsDto(
+  DateTimeOffset MonthStartUtc,
+  DateTimeOffset MonthEndUtc,
+  int LiturgyReadyTracks,
+  int BibleReadyTracks,
+  int FreeSampleReadyTracks,
+  int FailedTracks,
+  long TotalCachedBytes,
+  long MonthlySynthesizedCharacters,
+  long MonthlyCharacterBudget,
+  double MonthlyBudgetUsagePercent,
+  decimal MonthlyEstimatedCostUsd,
+  long MonthlyTotalRequests,
+  long MonthlyCacheHits,
+  long MonthlyCacheMisses,
+  double CacheHitRatePercent,
+  string TodayDateKey,
+  int TodayLiturgyReadyTracks,
+  IReadOnlyList<string> TodayLiturgySections,
+  string TodayPrewarmStatus,
+  DateTimeOffset? LastDailyPrewarmAtUtc,
+  IReadOnlyList<AudioBackofficeTrackItemDto> RecentTracks);

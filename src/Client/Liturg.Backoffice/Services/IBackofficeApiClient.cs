@@ -98,4 +98,17 @@ public interface IBackofficeApiClient
     DateTimeOffset? fromUtc,
     DateTimeOffset? toUtc,
     CancellationToken ct = default);
+
+  /// <summary>Obtém métricas consolidadas de cache, custos ElevenLabs e pré-geração diária de Áudio TTS.</summary>
+  Task<Result<AdminAudioMetricsModel>> GetAudioMetricsAsync(CancellationToken ct = default);
+
+  /// <summary>Invalida o cache e re-gera uma faixa específica de áudio (restrito a Support/Admin).</summary>
+  Task<Result<AdminAudioTrackResultModel>> RegenerateAudioTrackAsync(
+    AdminAudioRegenerateRequest request,
+    CancellationToken ct = default);
+
+  /// <summary>Dispara manualmente a pré-geração da Liturgia da Palavra para uma data (restrito a Support/Admin).</summary>
+  Task<Result<AdminAudioPrewarmReportModel>> PrewarmLiturgyAudioAsync(
+    string? date,
+    CancellationToken ct = default);
 }

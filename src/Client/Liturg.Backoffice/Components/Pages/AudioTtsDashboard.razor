@@ -1,0 +1,361 @@
+@page "/audio"
+@inject IBackofficeApiClient Api
+@inject BackofficeSessionService Session
+
+<PageTitle>Áudio TTS • LITURG Backoffice</PageTitle>
+
+<div class="bo-page-header">
+  <div>
+    <div class="bo-kicker">Narração em Áudio (ElevenLabs &amp; MinIO)</div>
+    <h1>Gestão Operacional de Áudio TTS</h1>
+    <p class="bo-muted" style="margin: 4px 0 0;">
+      Cache global, consumo mensal de caracteres, custo estimado e pré-geração diária da Liturgia da Palavra.
+    </p>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+    <button type="button"
+            class="bo-btn"
+            data-bo-audio-refresh="true"
+            disabled="@_isLoading"
+            @onclick="LoadMetricsAsync">
+      @(_isLoading ? "Atualizando..." : "Atualizar")
+    </button>
+  </div>
+</div>
+
+<ProblemBanner Error="_error" OnRetry="LoadMetricsAsync" />
+
+@if (!string.IsNullOrWhiteSpace(_actionSuccessMessage))
+{
+  <div class="bo-card" role="status" data-bo-audio-success="true" style="border-color: var(--bo-accent-green, var(--bo-border));">
+    <p style="margin: 0;">@_actionSuccessMessage</p>
+  </div>
+}
+
+@if (_metrics is not null)
+{
+  <section class="bo-kpi-grid" aria-label="Indicadores de Áudio TTS" data-bo-audio-kpis="true">
+    <article class="bo-kpi-card">
+      <span class="bo-kpi-label">Faixas Cacheadas</span>
+      <span class="bo-kpi-value" data-bo-audio-cached="true">
+        @BackofficeFormatters.FormatInteger(_metrics.LiturgyReadyTracks + _metrics.BibleReadyTracks)
+      </span>
+      <span class="bo-kpi-sub">
+        Liturgia: @BackofficeFormatters.FormatInteger(_metrics.LiturgyReadyTracks)
+        • Bíblia: @BackofficeFormatters.FormatInteger(_metrics.BibleReadyTracks)
+        • @BackofficeFormatters.FormatBytes(_metrics.TotalCachedBytes)
+      </span>
+    </article>
+
+    <article class="bo-kpi-card">
+      <span class="bo-kpi-label">Caracteres no Mês</span>
+      <span class="bo-kpi-value" data-bo-audio-chars="true">
+        @BackofficeFormatters.FormatInteger(_metrics.MonthlySynthesizedCharacters)
+      </span>
+      <span class="bo-kpi-sub">
+        Orçamento: @BackofficeFormatters.FormatInteger(_metrics.MonthlyCharacterBudget)
+        (@BackofficeFormatters.FormatPercent(_metrics.MonthlyBudgetUsagePercent))
+      </span>
+    </article>
+
+    <article class="bo-kpi-card">
+      <span class="bo-kpi-label">Custo Estimado ElevenLabs</span>
+      <span class="bo-kpi-value" data-bo-audio-cost="true">
+        @BackofficeFormatters.FormatUsd(_metrics.MonthlyEstimatedCostUsd)
+      </span>
+      <span class="bo-kpi-sub">
+        @BackofficeFormatters.FormatInteger(_metrics.MonthlyCacheMisses) sínteses novas • @_metrics.FailedTracks falhas
+      </span>
+    </article>
+
+    <article class="bo-kpi-card">
+      <span class="bo-kpi-label">Cache Hit &amp; Liturgia Hoje</span>
+      <span class="bo-kpi-value" data-bo-audio-hitrate="true">
+        @BackofficeFormatters.FormatPercent(_metrics.CacheHitRatePercent)
+      </span>
+      <span class="bo-kpi-sub">
+        <StatusBadge Text="@($"Hoje ({_metrics.TodayDateKey}): {_metrics.TodayPrewarmStatus}")" Variant="@ResolvePrewarmBadgeVariant(_metrics.TodayPrewarmStatus)" />
+        • Último job: @BackofficeFormatters.FormatUtc(_metrics.LastDailyPrewarmAtUtc)
+      </span>
+    </article>
+  </section>
+}
+else if (_isLoading)
+{
+  <div class="bo-card">
+    <p class="bo-muted" style="margin: 0;">Carregando métricas operacionais de Áudio TTS...</p>
+  </div>
+}
+
+@if (CanMutate)
+{
+  <div class="bo-two-col" data-bo-audio-actions="true">
+    <section class="bo-card">
+      <div class="bo-card-header">
+        <div>
+          <h2>Pré-geração Manual da Liturgia</h2>
+          <span class="bo-muted">Executa pré-aquecimento idempotente para uma data específica</span>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end;">
+        <label style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 180px;">
+          <span class="bo-muted">Data litúrgica (AAAA-MM-DD)</span>
+          <input type="text"
+                 class="bo-input"
+                 placeholder="2026-12-30"
+                 data-bo-prewarm-date="true"
+                 @bind="_prewarmDate" />
+        </label>
+
+        <button type="button"
+                class="bo-btn bo-btn-primary"
+                data-bo-prewarm-submit="true"
+                disabled="@_isRunningPrewarm"
+                @onclick="RunPrewarmAsync">
+          @(_isRunningPrewarm ? "Pré-gerando..." : "Pré-gerar Liturgia")
+        </button>
+      </div>
+    </section>
+
+    <section class="bo-card">
+      <div class="bo-card-header">
+        <div>
+          <h2>Invalidar e Re-gerar Faixa</h2>
+          <span class="bo-muted">Remove o cache atual e sintetiza novamente a faixa informada</span>
+        </div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 10px;">
+        <label style="display: flex; flex-direction: column; gap: 4px;">
+          <span class="bo-muted">ResourceKey (ex.: liturgy:2026-12-30:gospel ou bible:chapter:1)</span>
+          <input type="text"
+                 class="bo-input"
+                 placeholder="liturgy:2026-12-30:gospel"
+                 data-bo-regen-key="true"
+                 @bind="_regenerateResourceKey" />
+        </label>
+
+        <label style="display: flex; align-items: center; gap: 8px;">
+          <input type="checkbox" @bind="_forceRefreshLiturgy" />
+          <span class="bo-muted">Atualizar texto da liturgia ao vivo antes de re-gerar</span>
+        </label>
+
+        <div>
+          <button type="button"
+                  class="bo-btn bo-btn-primary"
+                  data-bo-regen-submit="true"
+                  disabled="@(_isRegenerating || string.IsNullOrWhiteSpace(_regenerateResourceKey))"
+                  @onclick="RegenerateTrackAsync">
+            @(_isRegenerating ? "Re-gerando faixa..." : "Re-gerar Faixa")
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+}
+else
+{
+  <div class="bo-card" data-bo-audio-readonly="true">
+    <p class="bo-muted" style="margin: 0;">
+      Perfil somente leitura: ações de pré-geração manual e re-geração de faixas são restritas a operadores Suporte e Administrador.
+    </p>
+  </div>
+}
+
+<section class="bo-card">
+  <div class="bo-card-header">
+    <div>
+      <h2>Faixas Recentes &amp; Falhas</h2>
+      <span class="bo-muted">Ordenadas priorizando falhas recentes e últimos acessos</span>
+    </div>
+  </div>
+
+  <div class="bo-table-wrap">
+    <table class="bo-table" data-bo-audio-tracks-table="true">
+      <thead>
+        <tr>
+          <th>ResourceKey</th>
+          <th>Escopo</th>
+          <th>Status</th>
+          <th class="bo-num">Caracteres</th>
+          <th class="bo-num">Tamanho</th>
+          <th>Último Acesso</th>
+          @if (CanMutate)
+          {
+            <th>Ação</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @if (_metrics is null || _metrics.RecentTracks.Count == 0)
+        {
+          <tr>
+            <td colspan="@(CanMutate ? 7 : 6)" class="bo-muted">Nenhuma faixa de áudio registrada até o momento.</td>
+          </tr>
+        }
+        else
+        {
+          @foreach (var track in _metrics.RecentTracks)
+          {
+            <tr>
+              <td>
+                <code>@track.ResourceKey</code>
+                @if (!string.IsNullOrWhiteSpace(track.ErrorMessage))
+                {
+                  <div class="bo-muted" style="font-size: 0.78rem;">@track.ErrorMessage</div>
+                }
+              </td>
+              <td>@FormatScope(track.Scope)</td>
+              <td>
+                <StatusBadge Text="@track.Status" Variant="@ResolveTrackBadgeVariant(track.Status)" />
+              </td>
+              <td class="bo-num">@BackofficeFormatters.FormatInteger(track.CharacterCount)</td>
+              <td class="bo-num">@BackofficeFormatters.FormatBytes(track.FileSizeBytes)</td>
+              <td>@BackofficeFormatters.FormatUtc(track.LastAccessedAtUtc)</td>
+              @if (CanMutate)
+              {
+                <td>
+                  <button type="button"
+                          class="bo-btn bo-btn-chip"
+                          @onclick="() => SelectForRegeneration(track.ResourceKey)">
+                    Selecionar
+                  </button>
+                </td>
+              }
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+
+@code {
+  private AdminAudioMetricsModel? _metrics;
+  private Error? _error;
+  private string? _actionSuccessMessage;
+  private bool _isLoading;
+  private bool _isRunningPrewarm;
+  private bool _isRegenerating;
+
+  private string _prewarmDate = string.Empty;
+  private string _regenerateResourceKey = string.Empty;
+  private bool _forceRefreshLiturgy = true;
+
+  private bool CanMutate => BackofficePermissions.CanPerformSupportActions(Session.Operator?.Role);
+
+  /// <inheritdoc />
+  protected override async Task OnInitializedAsync()
+  {
+    await LoadMetricsAsync();
+  }
+
+  private async Task LoadMetricsAsync()
+  {
+    _isLoading = true;
+    _error = null;
+
+    var result = await Api.GetAudioMetricsAsync();
+    if (result.IsSuccess)
+    {
+      _metrics = result.Value;
+      if (string.IsNullOrWhiteSpace(_prewarmDate))
+      {
+        _prewarmDate = _metrics.TodayDateKey;
+      }
+    }
+    else
+    {
+      _error = result.Error;
+    }
+
+    _isLoading = false;
+  }
+
+  private async Task RunPrewarmAsync()
+  {
+    _isRunningPrewarm = true;
+    _error = null;
+    _actionSuccessMessage = null;
+
+    var dateParam = string.IsNullOrWhiteSpace(_prewarmDate) ? null : _prewarmDate.Trim();
+    var result = await Api.PrewarmLiturgyAudioAsync(dateParam);
+    if (result.IsSuccess)
+    {
+      var report = result.Value;
+      _actionSuccessMessage =
+        $"Pré-geração concluída para {report.DateKey}: {report.TotalItems} faixas avaliadas "
+        + $"({report.CacheHits} em cache, {report.SynthesizedCount} sintetizadas, {report.FailedCount} falhas).";
+      await LoadMetricsAsync();
+    }
+    else
+    {
+      _error = result.Error;
+    }
+
+    _isRunningPrewarm = false;
+  }
+
+  private async Task RegenerateTrackAsync()
+  {
+    if (string.IsNullOrWhiteSpace(_regenerateResourceKey))
+    {
+      return;
+    }
+
+    _isRegenerating = true;
+    _error = null;
+    _actionSuccessMessage = null;
+
+    var result = await Api.RegenerateAudioTrackAsync(
+      new AdminAudioRegenerateRequest(_regenerateResourceKey.Trim(), _forceRefreshLiturgy));
+
+    if (result.IsSuccess)
+    {
+      var track = result.Value;
+      _actionSuccessMessage =
+        $"Faixa {track.ResourceKey} ({track.Title}) re-gerada com sucesso ({BackofficeFormatters.FormatBytes(track.FileSizeBytes)}).";
+      await LoadMetricsAsync();
+    }
+    else
+    {
+      _error = result.Error;
+    }
+
+    _isRegenerating = false;
+  }
+
+  private void SelectForRegeneration(string resourceKey)
+  {
+    _regenerateResourceKey = resourceKey;
+    _actionSuccessMessage = null;
+  }
+
+  private static string ResolvePrewarmBadgeVariant(string status) =>
+    status switch
+    {
+      "Pronto" => "success",
+      "Parcial" => "warn",
+      _ => "danger"
+    };
+
+  private static string ResolveTrackBadgeVariant(string status) =>
+    status switch
+    {
+      "Ready" => "success",
+      "Generating" => "warn",
+      "Failed" => "danger",
+      _ => "primary"
+    };
+
+  private static string FormatScope(string scope) =>
+    scope switch
+    {
+      "LiturgySection" => "Liturgia",
+      "BibleChapter" => "Bíblia",
+      "FreeSample" => "Amostra",
+      _ => scope
+    };
+}

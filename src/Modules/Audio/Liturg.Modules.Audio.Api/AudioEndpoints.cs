@@ -157,6 +157,8 @@ public static class AudioEndpoints
       .ProducesProblem(StatusCodes.Status429TooManyRequests)
       .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
+    AudioBackofficeEndpoints.MapBackofficeAudioEndpoints(endpoints);
+
     return endpoints;
   }
 
@@ -168,14 +170,14 @@ public static class AudioEndpoints
     return next(context);
   }
 
-  private static Guid? TryGetUserId(ClaimsPrincipal user)
+  internal static Guid? TryGetUserId(ClaimsPrincipal user)
   {
     var subject = user.FindFirstValue(ClaimTypes.NameIdentifier)
       ?? user.FindFirstValue("sub");
     return Guid.TryParse(subject, out var id) && id != Guid.Empty ? id : null;
   }
 
-  private static IResult ToProblem(Result result)
+  internal static IResult ToProblem(Result result)
   {
     var status = ResolveHttpStatus(result.Error);
     return Results.Problem(
@@ -188,7 +190,7 @@ public static class AudioEndpoints
       });
   }
 
-  private static IResult ToProblem<T>(Result<T> result) => ToProblem(Result.Failure(result.Error));
+  internal static IResult ToProblem<T>(Result<T> result) => ToProblem(Result.Failure(result.Error));
 
   private static int ResolveHttpStatus(Error error)
   {

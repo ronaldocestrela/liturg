@@ -45,4 +45,47 @@ public sealed class SqlTtsUsageLedgerRepository(AudioDbContext dbContext) : ITts
       .Where(x => !x.CacheHit && x.CreatedAtUtc >= fromUtc && x.CreatedAtUtc < toUtcExclusive)
       .SumAsync(x => (long?)x.CharacterCount, cancellationToken) ?? 0L;
   }
+
+  /// <inheritdoc />
+  public async Task<TtsUsagePeriodSummary> GetPeriodSummaryAsync(
+    DateTimeOffset fromUtc,
+    DateTimeOffset toUtcExclusive,
+    CancellationToken cancellationToken = default)
+  {
+    var periodQuery = dbContext.TtsUsageEvents
+      .AsNoTracking()
+      .Where(x => x.CreatedAtUtc >= fromUtc && x.CreatedAtUtc < toUtcExclusive);
+
+    var grouped = await periodQuery
+      .GroupBy(x => x.CacheHit)
+      .Select(g => new
+      {
+        CacheHit = g.Key,
+        Count = g.LongCount(),
+        Characters = g.Sum(x => (long)x.CharacterCount),
+        CostUsd = g.Sum(x => x.EstimatedCostUsd)
+      })
+      .ToListAsync(cancellationToken);
+
+    var hits = grouped.FirstOrDefault(x => x.CacheHit)?.Count ?? 0L;
+    var missesGroup = grouped.FirstOrDefault(x => !x.CacheHit);
+    var misses = missesGroup?.Count ?? 0L;
+    var characters = missesGroup?.Characters ?? 0L;
+    var costUsd = missesGroup?.CostUsd ?? 0m;
+
+    var lastDailyPrewarm = await dbContext.TtsUsageEvents
+      .AsNoTracking()
+      .Where(x => x.TriggerSource == TtsTriggerSource.DailyJob)
+      .OrderByDescending(x => x.CreatedAtUtc)
+      .Select(x => (DateTimeOffset?)x.CreatedAtUtc)
+      .FirstOrDefaultAsync(cancellationToken);
+
+    return new TtsUsagePeriodSummary(
+      TotalRequests: hits + misses,
+      CacheHits: hits,
+      CacheMisses: misses,
+      SynthesizedCharacters: characters,
+      EstimatedCostUsd: costUsd,
+      LastDailyPrewarmAtUtc: lastDailyPrewarm);
+  }
 }

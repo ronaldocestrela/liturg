@@ -282,6 +282,40 @@ public sealed class BackofficeApiClient : IBackofficeApiClient
     }
   }
 
+  /// <inheritdoc />
+  public Task<Result<AdminAudioMetricsModel>> GetAudioMetricsAsync(CancellationToken ct = default) =>
+    SendJsonAsync<AdminAudioMetricsModel>(
+      HttpMethod.Get,
+      "api/v1/backoffice/audio/metricas",
+      body: null,
+      authenticated: true,
+      ct);
+
+  /// <inheritdoc />
+  public Task<Result<AdminAudioTrackResultModel>> RegenerateAudioTrackAsync(
+    AdminAudioRegenerateRequest request,
+    CancellationToken ct = default)
+  {
+    ArgumentNullException.ThrowIfNull(request);
+    return SendJsonAsync<AdminAudioTrackResultModel>(
+      HttpMethod.Post,
+      "api/v1/backoffice/audio/regerar",
+      request,
+      authenticated: true,
+      ct);
+  }
+
+  /// <inheritdoc />
+  public Task<Result<AdminAudioPrewarmReportModel>> PrewarmLiturgyAudioAsync(
+    string? date,
+    CancellationToken ct = default) =>
+    SendJsonAsync<AdminAudioPrewarmReportModel>(
+      HttpMethod.Post,
+      "api/v1/backoffice/audio/prewarm-liturgia",
+      new AdminAudioPrewarmLiturgyRequest(date),
+      authenticated: true,
+      ct);
+
   private async Task<Result<T>> SendJsonAsync<T>(
     HttpMethod method,
     string relativeUri,

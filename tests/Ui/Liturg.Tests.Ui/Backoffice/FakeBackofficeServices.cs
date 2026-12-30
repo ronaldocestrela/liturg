@@ -102,6 +102,9 @@ internal sealed class FakeBackofficeApiClient : IBackofficeApiClient
   public Func<Result<AdminLlmTopUsersModel>>? OnGetLlmTopUsers { get; set; }
   public Func<Result<AdminLlmAnomaliesPageModel>>? OnListLlmAnomalies { get; set; }
   public Func<Result<BackofficeCsvExportFile>>? OnExportCsv { get; set; }
+  public Func<Result<AdminAudioMetricsModel>>? OnGetAudioMetrics { get; set; }
+  public Func<AdminAudioRegenerateRequest, Result<AdminAudioTrackResultModel>>? OnRegenerateAudioTrack { get; set; }
+  public Func<string?, Result<AdminAudioPrewarmReportModel>>? OnPrewarmLiturgyAudio { get; set; }
 
   public Task<Result<BackofficeSessionModel>> LoginAsync(string email, string password, CancellationToken ct = default) =>
     Task.FromResult(OnLogin?.Invoke(email, password) ?? Result.Failure<BackofficeSessionModel>(new Error("Test.Unconfigured", "Login não configurado.", ErrorType.ExternalFailure)));
@@ -179,4 +182,23 @@ internal sealed class FakeBackofficeApiClient : IBackofficeApiClient
 
   public Task<Result<BackofficeCsvExportFile>> ExportLlmCsvAsync(DateTimeOffset? fromUtc, DateTimeOffset? toUtc, CancellationToken ct = default) =>
     Task.FromResult(OnExportCsv?.Invoke() ?? Result.Success(new BackofficeCsvExportFile("export.csv", "text/csv; charset=utf-8", "Id\n"u8.ToArray())));
+
+  public Task<Result<AdminAudioMetricsModel>> GetAudioMetricsAsync(CancellationToken ct = default) =>
+    Task.FromResult(OnGetAudioMetrics?.Invoke() ?? Result.Success(new AdminAudioMetricsModel(
+      DateTimeOffset.UtcNow.AddDays(-15),
+      DateTimeOffset.UtcNow.AddDays(15),
+      0, 0, 0, 0, 0, 0, 500_000, 0d, 0m, 0, 0, 0, 0d, "2026-12-30", 0, [], "Pendente", null, [])));
+
+  public Task<Result<AdminAudioTrackResultModel>> RegenerateAudioTrackAsync(
+    AdminAudioRegenerateRequest request,
+    CancellationToken ct = default) =>
+    Task.FromResult(OnRegenerateAudioTrack?.Invoke(request) ?? Result.Success(new AdminAudioTrackResultModel(
+      Guid.NewGuid(), request.ResourceKey, "Gospel", "Evangelho", "https://media.liturg.test/a.mp3",
+      DateTimeOffset.UtcNow.AddMinutes(15), 90, 512_000, "audio/mpeg", false)));
+
+  public Task<Result<AdminAudioPrewarmReportModel>> PrewarmLiturgyAudioAsync(
+    string? date,
+    CancellationToken ct = default) =>
+    Task.FromResult(OnPrewarmLiturgyAudio?.Invoke(date) ?? Result.Success(new AdminAudioPrewarmReportModel(
+      date ?? "2026-12-30", 3, 2, 1, 0, [])));
 }

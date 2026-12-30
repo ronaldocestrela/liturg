@@ -24,9 +24,11 @@ public static class AudioApplicationServiceCollectionExtensions
     services.AddScoped<GetBibleChapterAudioQuery>();
     services.AddScoped<GetBibleDayAudioPlaylistQuery>();
     services.AddScoped<GetFreeVoiceSampleQuery>();
+    services.AddScoped<GetAudioBackofficeMetricsQuery>();
     services.AddScoped<PrewarmLiturgyWordAudioCommand>();
     services.AddScoped<PrewarmBibleAudioCommand>();
     services.AddScoped<UploadFreeVoiceSampleCommand>();
+    services.AddScoped<RegenerateAudioTrackCommand>();
 
     return services;
   }
