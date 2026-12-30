@@ -112,6 +112,24 @@ public static class MauiProgram
     builder.Services.AddSingleton<SubscriptionStateService>();
     builder.Services.AddSingleton<AssistantApiClient>();
     builder.Services.AddSingleton<AssistantChatService>();
+    builder.Services.AddSingleton(sp =>
+    {
+      var innerHandler = new HttpClientHandler();
+#if DEBUG
+      innerHandler.ServerCertificateCustomValidationCallback = static (_, _, _, _) => true;
+#endif
+      var session = sp.GetRequiredService<IAccountSessionStore>();
+      var refresher = sp.GetRequiredService<AccountSessionRefresher>();
+      var handler = new AuthenticatedHttpMessageHandler(session, refresher, innerHandler);
+      return new AudioHttpClient(new HttpClient(handler)
+      {
+        BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/"),
+        Timeout = AudioHttpClient.DefaultTimeout
+      });
+    });
+    builder.Services.AddSingleton<IAudioApiClient, AudioApiClient>();
+    builder.Services.AddSingleton<IAudioPlaybackService, NullAudioPlaybackService>();
+    builder.Services.AddSingleton<AudioPlayerCoordinator>();
 
 #if DEBUG
     builder.Services.AddBlazorWebViewDeveloperTools();

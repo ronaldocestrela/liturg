@@ -32,7 +32,10 @@ else
                    OnOpenBibleChallenge="OpenBibleChallenge"
                    ShowCompletionAction="true"
                    IsReadingCompleted="@_isReadingCompleted"
-                   OnMarkReadingCompleted="MarkReadingCompletedAsync" />
+                   OnMarkReadingCompleted="MarkReadingCompletedAsync"
+                   AudioAction="@BuildAudioActionModel()"
+                   OnPlayLiturgyAudio="PlayLiturgyAudioAsync"
+                   OnPlaySectionAudio="PlayLiturgySectionAudioAsync" />
 }
 
 @code {
@@ -49,14 +52,21 @@ else
   private bool _bibleShortcutLoaded;
   private BibleChallengeService? _bibleChallenge;
   private AccountSessionService? _accountSession;
+  private AudioPlayerCoordinator? _audioCoordinator;
 
   protected override void OnInitialized()
   {
     _bibleChallenge = ServiceProvider.GetService<BibleChallengeService>();
     _accountSession = ServiceProvider.GetService<AccountSessionService>();
+    _audioCoordinator = ServiceProvider.GetService<AudioPlayerCoordinator>();
     if (_bibleChallenge is not null)
     {
       _bibleChallenge.Changed += OnBibleChallengeChanged;
+    }
+
+    if (_audioCoordinator is not null)
+    {
+      _audioCoordinator.Changed += OnAudioCoordinatorChanged;
     }
   }
 
@@ -168,12 +178,46 @@ else
 
   private void OnBibleChallengeChanged() => InvokeAsync(StateHasChanged);
 
+  private void OnAudioCoordinatorChanged() => InvokeAsync(StateHasChanged);
+
+  private LiturgyAudioActionModel? BuildAudioActionModel()
+  {
+    if (_audioCoordinator is null)
+    {
+      return null;
+    }
+
+    var activeSection = _audioCoordinator.GetActiveLiturgySectionKey(_date);
+    return new LiturgyAudioActionModel(
+      HasActiveSubscription: _audioCoordinator.HasActiveSubscription,
+      IsLoading: _audioCoordinator.IsLoading,
+      LoadingMessage: _audioCoordinator.LoadingMessage,
+      ActiveSectionKey: activeSection,
+      IsPlaying: activeSection is not null && _audioCoordinator.PlayerState.IsPlaying,
+      ErrorMessage: _audioCoordinator.LastErrorMessage);
+  }
+
+  private Task PlayLiturgyAudioAsync() =>
+    _audioCoordinator is null
+      ? Task.CompletedTask
+      : _audioCoordinator.PlayLiturgyWordAsync(_date);
+
+  private Task PlayLiturgySectionAudioAsync(string sectionKey) =>
+    _audioCoordinator is null
+      ? Task.CompletedTask
+      : _audioCoordinator.PlayLiturgyWordAsync(_date, sectionKey);
+
   /// <inheritdoc />
   public void Dispose()
   {
     if (_bibleChallenge is not null)
     {
       _bibleChallenge.Changed -= OnBibleChallengeChanged;
+    }
+
+    if (_audioCoordinator is not null)
+    {
+      _audioCoordinator.Changed -= OnAudioCoordinatorChanged;
     }
   }
 

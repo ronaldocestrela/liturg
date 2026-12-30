@@ -77,15 +77,73 @@
         </button>
     }
 
+    @if (AudioAction is { } audio && OnPlayLiturgyAudio.HasDelegate)
+    {
+        <div class="audio-action-bar" data-liturgy-audio-bar="true">
+            <button type="button"
+                    class="audio-trigger-btn @(audio.HasActiveSubscription ? "audio-trigger-btn-primary" : "audio-trigger-btn-locked")"
+                    data-liturgy-audio-action="play-all"
+                    disabled="@audio.IsLoading"
+                    @onclick="OnPlayLiturgyAudio">
+                @if (audio.IsLoading)
+                {
+                    <LiturgIcon Name="LiturgIconKind.Refresh" Size="18" CssClass="audio-spin" />
+                    <span>@(audio.LoadingMessage ?? "Preparando narração…")</span>
+                }
+                else if (audio.HasActiveSubscription)
+                {
+                    <LiturgIcon Name="@(audio.IsPlaying && audio.ActiveSectionKey is not null ? LiturgIconKind.Pause : LiturgIconKind.Headphones)" Size="18" />
+                    <span>@(audio.IsPlaying && audio.ActiveSectionKey is not null ? "Pausar Liturgia da Palavra" : "Ouvir Liturgia da Palavra")</span>
+                }
+                else
+                {
+                    <LiturgIcon Name="LiturgIconKind.LockOutlined" Size="18" />
+                    <span>Ouvir narração — Exclusivo Assinantes</span>
+                }
+            </button>
+
+            @if (audio.HasActiveSubscription
+                && OnPlaySectionAudio.HasDelegate
+                && SelectedTabSectionKey is { } currentSection)
+            {
+                var isCurrentPlaying = audio.IsPlaying && string.Equals(audio.ActiveSectionKey, currentSection, StringComparison.OrdinalIgnoreCase);
+                <button type="button"
+                        class="audio-section-btn"
+                        data-liturgy-audio-action="play-section"
+                        disabled="@audio.IsLoading"
+                        @onclick="() => OnPlaySectionAudio.InvokeAsync(currentSection)">
+                    <LiturgIcon Name="@(isCurrentPlaying ? LiturgIconKind.Pause : LiturgIconKind.PlayArrow)" Size="16" />
+                    <span>@(isCurrentPlaying ? "Ouvindo esta leitura" : "Ouvir esta leitura")</span>
+                </button>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(audio.ErrorMessage))
+            {
+                <p class="audio-inline-error" role="alert" data-liturgy-audio-error="true">@audio.ErrorMessage</p>
+            }
+        </div>
+    }
+
     <div class="liturgy-tabs" role="tablist">
         @foreach (var tab in Model.Tabs)
         {
+            var tabSection = MapTabToSectionKey(tab.Id);
+            var isNarratingTab = AudioAction is { ActiveSectionKey: not null }
+                && tabSection is not null
+                && string.Equals(AudioAction.ActiveSectionKey, tabSection, StringComparison.OrdinalIgnoreCase);
             <button type="button"
-                    class="liturgy-tab @(tab.IsSelected ? "liturgy-tab-selected" : "")"
+                    class="liturgy-tab @(tab.IsSelected ? "liturgy-tab-selected" : "") @(isNarratingTab ? "liturgy-tab-narrating" : "")"
                     role="tab"
                     aria-selected="@tab.IsSelected"
                     data-tab-id="@tab.Id"
-                    @onclick="() => OnTabSelected.InvokeAsync(tab.Id)">@tab.Label</button>
+                    data-tab-narrating="@(isNarratingTab ? "true" : "false")"
+                    @onclick="() => OnTabSelected.InvokeAsync(tab.Id)">
+                @if (isNarratingTab)
+                {
+                    <LiturgIcon Name="LiturgIconKind.Headphones" Size="14" CssClass="liturgy-tab-audio-icon" />
+                }
+                <span>@tab.Label</span>
+            </button>
         }
     </div>
 
@@ -175,4 +233,40 @@
   /// </summary>
   [Parameter]
   public EventCallback OnOpenBibleChallenge { get; set; }
+
+  /// <summary>
+  /// Estado opcional do botão de narração em áudio da Liturgia da Palavra.
+  /// </summary>
+  [Parameter]
+  public LiturgyAudioActionModel? AudioAction { get; set; }
+
+  /// <summary>
+  /// Callback acionado para iniciar/pausar a playlist completa da Liturgia da Palavra (ou abrir o paywall para gratuitos).
+  /// </summary>
+  [Parameter]
+  public EventCallback OnPlayLiturgyAudio { get; set; }
+
+  /// <summary>
+  /// Callback acionado para iniciar a reprodução a partir de uma seção específica (<c>FirstReading</c>, <c>Psalm</c>, <c>SecondReading</c>, <c>Gospel</c>).
+  /// </summary>
+  [Parameter]
+  public EventCallback<string> OnPlaySectionAudio { get; set; }
+
+  private string? SelectedTabSectionKey
+  {
+    get
+    {
+      var selected = Model.Tabs.FirstOrDefault(t => t.IsSelected);
+      return selected is null ? null : MapTabToSectionKey(selected.Id);
+    }
+  }
+
+  private static string? MapTabToSectionKey(string tabId) => tabId switch
+  {
+    "primeira" => "FirstReading",
+    "salmo" => "Psalm",
+    "segunda" => "SecondReading",
+    "evangelho" => "Gospel",
+    _ => null
+  };
 }

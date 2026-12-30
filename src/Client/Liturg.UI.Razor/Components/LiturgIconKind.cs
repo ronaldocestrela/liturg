@@ -39,5 +39,11 @@ public enum LiturgIconKind
   History,
   ExpandMore,
   CloudOff,
-  LockOutlined
+  LockOutlined,
+  Pause,
+  SkipPrevious,
+  SkipNext,
+  Replay15,
+  Forward15,
+  Headphones
 }

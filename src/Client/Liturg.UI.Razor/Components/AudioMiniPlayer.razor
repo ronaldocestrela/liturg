@@ -1,0 +1,212 @@
+@namespace Liturg.UI.Razor.Components
+@using System.Globalization
+@using Liturg.UI.Razor.Models
+
+<aside class="audio-mini-player"
+       data-audio-player="true"
+       data-audio-sample-mode="@(Model.IsSampleMode ? "true" : "false")"
+       aria-label="Player de narração em áudio">
+    <div class="audio-mini-inner">
+        <div class="audio-mini-header">
+            <div class="audio-mini-meta">
+                <div class="audio-mini-kicker-row">
+                    @if (Model.IsSampleMode)
+                    {
+                        <span class="audio-mini-badge" data-audio-sample-badge="true">AMOSTRA GRATUITA</span>
+                    }
+                    else if (Model.TotalTracks > 1)
+                    {
+                        <span class="audio-mini-queue" data-audio-queue-label="true">
+                            FAIXA @Model.CurrentTrackNumber DE @Model.TotalTracks
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="audio-mini-queue">NARRAÇÃO LITURG</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Model.Subtitle))
+                    {
+                        <span class="audio-mini-subtitle">· @Model.Subtitle</span>
+                    }
+                </div>
+                <p class="audio-mini-title" data-audio-track-title="true">@Model.Title</p>
+            </div>
+            <button type="button"
+                    class="audio-mini-close"
+                    data-audio-action="close"
+                    aria-label="Fechar player de áudio"
+                    @onclick="OnClose">
+                <LiturgIcon Name="LiturgIconKind.Close" Size="18" />
+            </button>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+        {
+            <p class="audio-mini-error" role="alert" data-audio-error="true">@Model.ErrorMessage</p>
+        }
+
+        <div class="audio-mini-progress-row">
+            <span class="audio-mini-time" data-audio-position="true">@FormatTime(Model.PositionSeconds)</span>
+            <input type="range"
+                   class="audio-mini-slider"
+                   data-audio-action="seek"
+                   aria-label="Posição da narração"
+                   min="0"
+                   max="@Math.Max(1, Math.Ceiling(Model.DurationSeconds)).ToString(CultureInfo.InvariantCulture)"
+                   step="1"
+                   value="@Math.Clamp(Model.PositionSeconds, 0, Math.Max(1, Model.DurationSeconds)).ToString("0", CultureInfo.InvariantCulture)"
+                   @onchange="HandleSeekAsync" />
+            <span class="audio-mini-time" data-audio-duration="true">@FormatTime(Model.DurationSeconds)</span>
+        </div>
+
+        <div class="audio-mini-controls">
+            <button type="button"
+                    class="audio-mini-rate-btn"
+                    data-audio-action="rate"
+                    aria-label="Alterar velocidade de reprodução"
+                    @onclick="OnCycleRate">
+                @FormatRate(Model.PlaybackRate)
+            </button>
+
+            <div class="audio-mini-transport">
+                @if (!Model.IsSampleMode && Model.TotalTracks > 1)
+                {
+                    <button type="button"
+                            class="audio-mini-icon-btn"
+                            data-audio-action="previous"
+                            aria-label="Faixa anterior"
+                            disabled="@(!Model.CanGoPrevious && Model.PositionSeconds <= 3)"
+                            @onclick="OnPrevious">
+                        <LiturgIcon Name="LiturgIconKind.SkipPrevious" Size="20" />
+                    </button>
+                }
+
+                <button type="button"
+                        class="audio-mini-skip-btn"
+                        data-audio-action="skip-back"
+                        aria-label="Voltar 15 segundos"
+                        @onclick="() => OnSkipRelative.InvokeAsync(-15)">
+                    <LiturgIcon Name="LiturgIconKind.Replay15" Size="18" />
+                    <span>15s</span>
+                </button>
+
+                <button type="button"
+                        class="audio-mini-play-btn"
+                        data-audio-action="toggle-play"
+                        aria-label="@(Model.IsPlaying ? "Pausar narração" : "Reproduzir narração")"
+                        @onclick="OnTogglePlayPause">
+                    @if (Model.IsBuffering)
+                    {
+                        <LiturgIcon Name="LiturgIconKind.Refresh" Size="22" CssClass="audio-spin" />
+                    }
+                    else if (Model.IsPlaying)
+                    {
+                        <LiturgIcon Name="LiturgIconKind.Pause" Size="22" />
+                    }
+                    else
+                    {
+                        <LiturgIcon Name="LiturgIconKind.PlayArrow" Size="22" />
+                    }
+                </button>
+
+                <button type="button"
+                        class="audio-mini-skip-btn"
+                        data-audio-action="skip-forward"
+                        aria-label="Avançar 15 segundos"
+                        @onclick="() => OnSkipRelative.InvokeAsync(15)">
+                    <LiturgIcon Name="LiturgIconKind.Forward15" Size="18" />
+                    <span>15s</span>
+                </button>
+
+                @if (!Model.IsSampleMode && Model.TotalTracks > 1)
+                {
+                    <button type="button"
+                            class="audio-mini-icon-btn"
+                            data-audio-action="next"
+                            aria-label="Próxima faixa"
+                            disabled="@(!Model.CanGoNext)"
+                            @onclick="OnNext">
+                        <LiturgIcon Name="LiturgIconKind.SkipNext" Size="20" />
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+</aside>
+
+@code {
+  /// <summary>
+  /// Estado de apresentação do mini-player de áudio.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public AudioMiniPlayerModel Model { get; set; } = default!;
+
+  /// <summary>
+  /// Callback para alternar entre reproduzir e pausar.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnTogglePlayPause { get; set; }
+
+  /// <summary>
+  /// Callback para reposicionamento absoluto em segundos.
+  /// </summary>
+  [Parameter]
+  public EventCallback<double> OnSeek { get; set; }
+
+  /// <summary>
+  /// Callback para salto relativo em segundos (ex.: -15 ou +15).
+  /// </summary>
+  [Parameter]
+  public EventCallback<double> OnSkipRelative { get; set; }
+
+  /// <summary>
+  /// Callback para avançar à próxima faixa da playlist.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnNext { get; set; }
+
+  /// <summary>
+  /// Callback para voltar à faixa anterior da playlist.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnPrevious { get; set; }
+
+  /// <summary>
+  /// Callback para alternar a velocidade de reprodução (<c>0.75x</c>–<c>1.5x</c>).
+  /// </summary>
+  [Parameter]
+  public EventCallback OnCycleRate { get; set; }
+
+  /// <summary>
+  /// Callback para interromper e fechar o mini-player.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnClose { get; set; }
+
+  private Task HandleSeekAsync(ChangeEventArgs e)
+  {
+    if (e.Value is not null
+        && double.TryParse(e.Value.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds))
+    {
+      return OnSeek.InvokeAsync(seconds);
+    }
+
+    return Task.CompletedTask;
+  }
+
+  private static string FormatTime(double totalSeconds)
+  {
+    if (double.IsNaN(totalSeconds) || double.IsInfinity(totalSeconds) || totalSeconds <= 0)
+    {
+      return "0:00";
+    }
+
+    var span = TimeSpan.FromSeconds(Math.Floor(totalSeconds));
+    return span.TotalHours >= 1
+      ? $"{(int)span.TotalHours}:{span.Minutes:00}:{span.Seconds:00}"
+      : $"{span.Minutes}:{span.Seconds:00}";
+  }
+
+  private static string FormatRate(double rate) =>
+    rate.ToString("0.##", CultureInfo.InvariantCulture) + "x";
+}

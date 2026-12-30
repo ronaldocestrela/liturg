@@ -4325,3 +4325,460 @@ body:has(.liturg-aparencia-vigilia) {
   font-size: 0.82rem;
   color: var(--liturg-text-secondary);
 }
+
+
+/* ==========================================================================
+   Narração em Áudio (TTS) — Mini-Player, Paywall e Botões Integrados
+   Tokens Pergaminho / Vigília (exclusivamente via custom properties --liturg-*)
+   ========================================================================== */
+
+@keyframes liturg-audio-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.audio-spin {
+  animation: liturg-audio-spin 1.1s linear infinite;
+}
+
+.app-shell-with-audio .app-shell-body {
+  padding-bottom: 168px;
+}
+
+.audio-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  margin-bottom: 6px;
+}
+
+.bible-audio-bar {
+  margin-top: 4px;
+  margin-bottom: 14px;
+}
+
+.audio-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  border: 1px solid var(--liturg-border);
+  transition: background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+}
+
+.audio-trigger-btn:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.audio-trigger-btn-primary {
+  background: var(--liturg-primary);
+  color: var(--liturg-on-primary);
+  border-color: var(--liturg-primary);
+}
+
+.audio-trigger-btn-locked {
+  background: var(--liturg-surface-low);
+  color: var(--liturg-text);
+  border-color: var(--liturg-border);
+}
+
+.audio-trigger-btn-locked:hover {
+  background: var(--liturg-surface);
+  border-color: var(--liturg-secondary);
+}
+
+.audio-section-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  background: var(--liturg-surface);
+  color: var(--liturg-primary);
+  border: 1px solid var(--liturg-border);
+  cursor: pointer;
+}
+
+.audio-inline-error {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: var(--liturg-primary);
+}
+
+.liturgy-tab-narrating {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-color: var(--liturg-secondary);
+}
+
+.liturgy-tab-audio-icon {
+  color: var(--liturg-secondary);
+}
+
+.bible-chapter-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.bible-chapter-audio-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  background: var(--liturg-surface);
+  color: var(--liturg-text);
+  border: 1px solid var(--liturg-border);
+  cursor: pointer;
+}
+
+.bible-chapter-audio-btn-active {
+  background: var(--liturg-primary);
+  color: var(--liturg-on-primary);
+  border-color: var(--liturg-primary);
+}
+
+/* Mini-Player persistente */
+.audio-mini-player {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  z-index: 45;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.audio-mini-inner {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 720px;
+  background: var(--liturg-surface-low);
+  color: var(--liturg-text);
+  border: 1px solid var(--liturg-border);
+  border-radius: var(--liturg-radius-lg, 24px);
+  padding: 12px 16px 14px;
+  box-shadow: 0 8px 24px rgba(31, 26, 23, 0.14);
+}
+
+.audio-mini-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.audio-mini-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.audio-mini-kicker-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--liturg-secondary);
+  font-weight: 700;
+}
+
+.audio-mini-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--liturg-secondary-container);
+  color: var(--liturg-on-secondary-container);
+}
+
+.audio-mini-subtitle {
+  color: var(--liturg-text-muted);
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.audio-mini-title {
+  margin: 2px 0 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--liturg-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.audio-mini-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--liturg-border);
+  background: var(--liturg-surface);
+  color: var(--liturg-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.audio-mini-error {
+  margin: 6px 0 0;
+  font-size: 0.82rem;
+  color: var(--liturg-primary);
+}
+
+.audio-mini-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.audio-mini-time {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--liturg-text-muted);
+  min-width: 34px;
+}
+
+.audio-mini-slider {
+  flex: 1;
+  accent-color: var(--liturg-primary);
+  cursor: pointer;
+}
+
+.audio-mini-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.audio-mini-rate-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--liturg-border);
+  background: var(--liturg-surface);
+  color: var(--liturg-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.audio-mini-transport {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline: auto;
+}
+
+.audio-mini-icon-btn,
+.audio-mini-skip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--liturg-border);
+  background: var(--liturg-surface);
+  color: var(--liturg-text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.audio-mini-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.audio-mini-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 1px solid var(--liturg-primary);
+  background: var(--liturg-primary);
+  color: var(--liturg-on-primary);
+  cursor: pointer;
+}
+
+@media (min-width: 600px) {
+  .audio-mini-player {
+    left: 96px;
+    right: 20px;
+    bottom: 18px;
+  }
+
+  .app-shell-with-audio .app-shell-body {
+    padding-bottom: 148px;
+  }
+}
+
+/* Modal de Paywall de Áudio */
+.audio-paywall-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(20, 17, 15, 0.62);
+}
+
+.audio-paywall-card {
+  width: 100%;
+  max-width: 500px;
+  background: var(--liturg-surface-low);
+  color: var(--liturg-text);
+  border: 1px solid var(--liturg-border);
+  border-radius: var(--liturg-radius-lg, 24px);
+  padding: 22px 22px 20px;
+}
+
+.audio-paywall-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.audio-paywall-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--liturg-secondary-container);
+  color: var(--liturg-on-secondary-container);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.audio-paywall-title {
+  margin: 14px 0 8px;
+  color: var(--liturg-text);
+}
+
+.audio-paywall-lead {
+  margin: 0 0 14px;
+  font-size: 0.94rem;
+  line-height: 1.55;
+  color: var(--liturg-text-muted);
+}
+
+.audio-sample-box {
+  margin: 14px 0 18px;
+  padding: 14px 16px;
+  border-radius: var(--liturg-radius-md, 18px);
+  background: var(--liturg-surface);
+  border: 1px solid var(--liturg-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.audio-sample-kicker {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--liturg-secondary);
+}
+
+.audio-sample-desc {
+  margin: 2px 0 0;
+  font-size: 0.86rem;
+  color: var(--liturg-text-muted);
+}
+
+.audio-sample-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--liturg-border);
+  background: var(--liturg-surface-low);
+  color: var(--liturg-primary);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.audio-sample-progress {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--liturg-surface-high);
+  overflow: hidden;
+}
+
+.audio-sample-progress-fill {
+  height: 100%;
+  background: var(--liturg-secondary);
+  transition: width 0.2s linear;
+}
+
+.audio-paywall-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.audio-paywall-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--liturg-primary);
+  background: var(--liturg-primary);
+  color: var(--liturg-on-primary);
+  font-size: 0.94rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.audio-paywall-secondary-btn {
+  width: 100%;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--liturg-border);
+  background: transparent;
+  color: var(--liturg-text-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}

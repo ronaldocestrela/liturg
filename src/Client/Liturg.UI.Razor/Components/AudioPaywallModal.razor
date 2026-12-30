@@ -1,0 +1,122 @@
+@namespace Liturg.UI.Razor.Components
+@using System.Globalization
+@using Liturg.UI.Razor.Models
+
+@if (Model.IsOpen)
+{
+    <div class="audio-paywall-overlay"
+         data-audio-paywall="true"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="audio-paywall-title"
+         @onclick="OnClose">
+        <div class="audio-paywall-card" @onclick:stopPropagation="true">
+            <div class="audio-paywall-top">
+                <span class="audio-paywall-badge">
+                    <LiturgIcon Name="LiturgIconKind.LockOutlined" Size="15" />
+                    <span>EXCLUSIVO PARA ASSINANTES</span>
+                </span>
+                <button type="button"
+                        class="audio-mini-close"
+                        data-audio-paywall-action="close"
+                        aria-label="Fechar"
+                        @onclick="OnClose">
+                    <LiturgIcon Name="LiturgIconKind.Close" Size="18" />
+                </button>
+            </div>
+
+            <h2 id="audio-paywall-title" class="headline-medium audio-paywall-title">@Model.ContextTitle</h2>
+            <p class="audio-paywall-lead">
+                Ouça a <strong>Liturgia da Palavra</strong> diariamente e todos os <strong>1.301 capítulos do Desafio Bíblico</strong>
+                com voz natural e serena, em reprodução contínua e velocidade ajustável.
+            </p>
+
+            <SacredOrnamentDivider />
+
+            <div class="audio-sample-box">
+                <div class="audio-sample-copy">
+                    <p class="audio-sample-kicker">EXPERIMENTE A VOZ DO LITURG</p>
+                    <p class="audio-sample-desc">Ouça uma amostra gratuita de aproximadamente 15 segundos.</p>
+                </div>
+
+                <button type="button"
+                        class="audio-sample-btn"
+                        data-audio-paywall-action="play-sample"
+                        disabled="@Model.IsLoadingSample"
+                        @onclick="OnToggleSample">
+                    @if (Model.IsLoadingSample)
+                    {
+                        <LiturgIcon Name="LiturgIconKind.Refresh" Size="18" CssClass="audio-spin" />
+                        <span>Carregando amostra…</span>
+                    }
+                    else if (Model.IsPlayingSample)
+                    {
+                        <LiturgIcon Name="LiturgIconKind.Pause" Size="18" />
+                        <span>Pausar amostra</span>
+                    }
+                    else
+                    {
+                        <LiturgIcon Name="LiturgIconKind.Headphones" Size="18" />
+                        <span>Ouvir amostra (15s)</span>
+                    }
+                </button>
+
+                @if (Model.SampleDurationSeconds > 0 && (Model.IsPlayingSample || Model.SamplePositionSeconds > 0))
+                {
+                    var pct = Math.Clamp((Model.SamplePositionSeconds / Model.SampleDurationSeconds) * 100.0, 0, 100);
+                    <div class="audio-sample-progress" role="progressbar" aria-valuenow="@Math.Round(pct)" aria-valuemin="0" aria-valuemax="100">
+                        <div class="audio-sample-progress-fill" style="@($"width:{pct.ToString("0.##", CultureInfo.InvariantCulture)}%")"></div>
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+                {
+                    <p class="audio-mini-error" role="alert" data-audio-paywall-error="true">@Model.ErrorMessage</p>
+                }
+            </div>
+
+            <div class="audio-paywall-actions">
+                <button type="button"
+                        class="audio-paywall-primary-btn"
+                        data-audio-paywall-action="subscribe"
+                        @onclick="OnSubscribe">
+                    <LiturgIcon Name="@(Model.IsAuthenticated ? LiturgIconKind.AutoAwesome : LiturgIconKind.Person)" Size="18" />
+                    <span>@(Model.IsAuthenticated ? "Assinar para ouvir completo" : "Entrar na conta para assinar")</span>
+                </button>
+
+                <button type="button"
+                        class="audio-paywall-secondary-btn"
+                        data-audio-paywall-action="dismiss"
+                        @onclick="OnClose">
+                    Agora não
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+  /// <summary>
+  /// Estado de apresentação do modal de paywall da narração em áudio.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public AudioPaywallModalModel Model { get; set; } = default!;
+
+  /// <summary>
+  /// Callback acionado ao clicar em ouvir/pausar a amostra fixa gratuita de 15 segundos.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnToggleSample { get; set; }
+
+  /// <summary>
+  /// Callback acionado ao clicar no CTA principal de assinatura/login.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnSubscribe { get; set; }
+
+  /// <summary>
+  /// Callback acionado ao fechar o modal.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnClose { get; set; }
+}

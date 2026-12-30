@@ -147,6 +147,38 @@
                         }
                     </div>
 
+                    @if (AudioAction is { } audio && OnPlayViewingDayAudio.HasDelegate && Model.Chapters.Count > 0)
+                    {
+                        <div class="audio-action-bar bible-audio-bar" data-bible-audio-bar="true">
+                            <button type="button"
+                                    class="audio-trigger-btn @(audio.HasActiveSubscription ? "audio-trigger-btn-primary" : "audio-trigger-btn-locked")"
+                                    data-bible-audio-action="play-day"
+                                    disabled="@audio.IsLoading"
+                                    @onclick="OnPlayViewingDayAudio">
+                                @if (audio.IsLoading)
+                                {
+                                    <LiturgIcon Name="LiturgIconKind.Refresh" Size="18" CssClass="audio-spin" />
+                                    <span>@(audio.LoadingMessage ?? "Preparando narração…")</span>
+                                }
+                                else if (audio.HasActiveSubscription)
+                                {
+                                    <LiturgIcon Name="LiturgIconKind.Headphones" Size="18" />
+                                    <span>@(Model.ViewingDayNumber == Model.TodayDayNumber ? "Ouvir leitura de hoje" : $"Ouvir Dia {Model.ViewingDayNumber}")</span>
+                                }
+                                else
+                                {
+                                    <LiturgIcon Name="LiturgIconKind.LockOutlined" Size="18" />
+                                    <span>Ouvir narração — Exclusivo Assinantes</span>
+                                }
+                            </button>
+
+                            @if (!string.IsNullOrWhiteSpace(audio.ErrorMessage))
+                            {
+                                <p class="audio-inline-error" role="alert" data-bible-audio-error="true">@audio.ErrorMessage</p>
+                            }
+                        </div>
+                    }
+
                     @if (Model.IsLoadingReading)
                     {
                         <article class="bible-card bible-empty-card">
@@ -573,22 +605,70 @@
   [Parameter]
   public EventCallback OnOpenSettings { get; set; }
 
+  /// <summary>
+  /// Estado opcional das ações de narração em áudio integradas ao Desafio Bíblico.
+  /// </summary>
+  [Parameter]
+  public BibleAudioActionModel? AudioAction { get; set; }
+
+  /// <summary>
+  /// Callback acionado para ouvir a playlist completa dos capítulos do dia exibido (ou abrir paywall).
+  /// </summary>
+  [Parameter]
+  public EventCallback OnPlayViewingDayAudio { get; set; }
+
+  /// <summary>
+  /// Callback acionado para ouvir um capítulo individual (<c>CanonicalIndex</c>, <c>ChapterTitle</c>).
+  /// </summary>
+  [Parameter]
+  public EventCallback<(int CanonicalIndex, string ChapterTitle)> OnPlayChapterAudio { get; set; }
+
   private RenderFragment RenderChapterCard(BibleDayChapterViewModel chapter) => __builder =>
   {
+    var isCurrentChapterPlaying = AudioAction is { IsPlaying: true, ActiveCanonicalIndex: var activeIdx }
+      && activeIdx == chapter.CanonicalIndex;
     <article class="bible-card bible-chapter-card" data-bible-chapter="@chapter.CanonicalIndex">
         <div class="bible-chapter-header">
             <div>
                 <p class="bible-kicker">@chapter.BookAbbreviation.ToUpperInvariant() · @chapter.VerseCount VERSÍCULOS</p>
                 <h3 class="headline-medium bible-chapter-title">@chapter.BookName @chapter.ChapterNumber</h3>
             </div>
-            <label class="bible-chapter-check">
-                <input type="checkbox"
-                       checked="@chapter.IsCompleted"
-                       disabled="@(Model.IsBusyAction || Model.Origin == ContentOriginKind.CatalogoOffline)"
-                       data-bible-chapter-toggle="@chapter.CanonicalIndex"
-                       @onchange="@(e => HandleChapterCheckboxAsync(chapter.CanonicalIndex, e))" />
-                <span>@(chapter.IsCompleted ? "Lido" : "Marcar lido")</span>
-            </label>
+            <div class="bible-chapter-actions">
+                @if (AudioAction is { } audio && OnPlayChapterAudio.HasDelegate)
+                {
+                    var title = $"{chapter.BookName} {chapter.ChapterNumber}";
+                    <button type="button"
+                            class="bible-chapter-audio-btn @(isCurrentChapterPlaying ? "bible-chapter-audio-btn-active" : "")"
+                            data-bible-audio-chapter="@chapter.CanonicalIndex"
+                            disabled="@audio.IsLoading"
+                            aria-label="@(audio.HasActiveSubscription ? $"Ouvir {title}" : $"Ouvir {title} — exclusivo para assinantes")"
+                            @onclick="() => OnPlayChapterAudio.InvokeAsync((chapter.CanonicalIndex, title))">
+                        @if (!audio.HasActiveSubscription)
+                        {
+                            <LiturgIcon Name="LiturgIconKind.LockOutlined" Size="15" />
+                            <span>Ouvir</span>
+                        }
+                        else if (isCurrentChapterPlaying)
+                        {
+                            <LiturgIcon Name="LiturgIconKind.Pause" Size="15" />
+                            <span>Ouvindo</span>
+                        }
+                        else
+                        {
+                            <LiturgIcon Name="LiturgIconKind.Headphones" Size="15" />
+                            <span>Ouvir</span>
+                        }
+                    </button>
+                }
+                <label class="bible-chapter-check">
+                    <input type="checkbox"
+                           checked="@chapter.IsCompleted"
+                           disabled="@(Model.IsBusyAction || Model.Origin == ContentOriginKind.CatalogoOffline)"
+                           data-bible-chapter-toggle="@chapter.CanonicalIndex"
+                           @onchange="@(e => HandleChapterCheckboxAsync(chapter.CanonicalIndex, e))" />
+                    <span>@(chapter.IsCompleted ? "Lido" : "Marcar lido")</span>
+                </label>
+            </div>
         </div>
 
         <SacredOrnamentDivider />

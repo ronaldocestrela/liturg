@@ -12,17 +12,37 @@
 @inject IAdSuppressionService AdSuppression
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
+@inject IServiceProvider ServiceProvider
+@using Microsoft.Extensions.DependencyInjection
 @implements IDisposable
 
 <CascadingValue Value="@AppearanceContext" IsFixed="false">
 <LiturgTheme Appearance="@Preferences.Appearance" ReadingScaleFactor="@Preferences.ReadingScale">
-    <div class="app-shell @(ShowNav ? "app-shell-with-nav" : "")">
+    <div class="app-shell @(ShowNav ? "app-shell-with-nav" : "") @(ShowMiniPlayer ? "app-shell-with-audio" : "")">
         <div class="app-shell-body">
             @ChildContent
         </div>
+        @if (ShowMiniPlayer && BuildMiniPlayerModel() is { } miniPlayerModel)
+        {
+            <AudioMiniPlayer Model="@miniPlayerModel"
+                             OnTogglePlayPause="() => _audioCoordinator!.TogglePlayPauseAsync()"
+                             OnSeek="pos => _audioCoordinator!.SeekAsync(pos)"
+                             OnSkipRelative="delta => _audioCoordinator!.SkipRelativeAsync(delta)"
+                             OnNext="() => _audioCoordinator!.NextTrackAsync()"
+                             OnPrevious="() => _audioCoordinator!.PreviousTrackAsync()"
+                             OnCycleRate="() => _audioCoordinator!.CyclePlaybackRateAsync()"
+                             OnClose="() => _audioCoordinator!.StopAndClearAsync()" />
+        }
         @if (ShowNav)
         {
             <LiturgNavigation Selected="@SelectedDestination" />
+        }
+        @if (_audioCoordinator is { IsPaywallOpen: true } && BuildAudioPaywallModel() is { } paywallModel)
+        {
+            <AudioPaywallModal Model="@paywallModel"
+                               OnToggleSample="() => _audioCoordinator.ToggleFreeSampleAsync()"
+                               OnSubscribe="OnAudioPaywallSubscribeAsync"
+                               OnClose="() => _audioCoordinator.ClosePaywallAsync()" />
         }
         @if (SettingsPanel.IsOpen)
         {
@@ -57,6 +77,11 @@
 
 @code {
   private string? _cookieChoice;
+  private AudioPlayerCoordinator? _audioCoordinator;
+
+  private bool ShowMiniPlayer =>
+    _audioCoordinator is { PlayerState.HasActivePlaylist: true }
+    && !(_audioCoordinator.IsPaywallOpen && _audioCoordinator.PlayerState.IsSampleMode);
 
   private string CookieSummary => _cookieChoice switch
   {
@@ -87,6 +112,12 @@
   /// <inheritdoc />
   protected override async Task OnInitializedAsync()
   {
+    _audioCoordinator = ServiceProvider.GetService<AudioPlayerCoordinator>();
+    if (_audioCoordinator is not null)
+    {
+      _audioCoordinator.Changed += OnAudioCoordinatorChanged;
+    }
+
     SettingsPanel.Changed += OnSettingsChanged;
     AchievementCelebration.Changed += OnAchievementCelebrationChanged;
     AccountSession.Changed += OnAccountSessionChanged;
@@ -249,9 +280,70 @@
     await AdSuppression.SetAdsSuppressedAsync(AccountSession.IsAuthenticated && SubscriptionState.HasActiveAccess);
   }
 
+  private void OnAudioCoordinatorChanged() => InvokeAsync(StateHasChanged);
+
+  private AudioMiniPlayerModel? BuildMiniPlayerModel()
+  {
+    if (_audioCoordinator is null || !_audioCoordinator.PlayerState.HasActivePlaylist || _audioCoordinator.PlayerState.CurrentTrack is not { } track)
+    {
+      return null;
+    }
+
+    var state = _audioCoordinator.PlayerState;
+    return new AudioMiniPlayerModel(
+      Title: track.Title,
+      Subtitle: track.Subtitle,
+      CurrentTrackNumber: state.CurrentTrackIndex + 1,
+      TotalTracks: state.Playlist.Count,
+      IsPlaying: state.IsPlaying,
+      IsBuffering: state.IsBuffering,
+      PositionSeconds: state.PositionSeconds,
+      DurationSeconds: state.DurationSeconds,
+      PlaybackRate: state.PlaybackRate,
+      CanGoPrevious: state.CanGoPrevious,
+      CanGoNext: state.CanGoNext,
+      IsSampleMode: state.IsSampleMode,
+      ErrorMessage: state.ErrorMessage);
+  }
+
+  private AudioPaywallModalModel? BuildAudioPaywallModel()
+  {
+    if (_audioCoordinator is null)
+    {
+      return null;
+    }
+
+    var state = _audioCoordinator.PlayerState;
+    var isSampleActive = state.IsSampleMode && state.HasActivePlaylist;
+    return new AudioPaywallModalModel(
+      IsOpen: _audioCoordinator.IsPaywallOpen,
+      ContextTitle: _audioCoordinator.PaywallContextTitle,
+      IsAuthenticated: _audioCoordinator.IsAuthenticated,
+      IsLoadingSample: _audioCoordinator.IsLoadingSample,
+      IsPlayingSample: isSampleActive && state.IsPlaying,
+      SamplePositionSeconds: isSampleActive ? state.PositionSeconds : 0,
+      SampleDurationSeconds: isSampleActive ? state.DurationSeconds : 0,
+      ErrorMessage: _audioCoordinator.SampleErrorMessage ?? (isSampleActive ? state.ErrorMessage : null));
+  }
+
+  private async Task OnAudioPaywallSubscribeAsync()
+  {
+    if (_audioCoordinator is not null)
+    {
+      var target = _audioCoordinator.IsAuthenticated ? "/assistente" : "/conta";
+      await _audioCoordinator.ClosePaywallAsync();
+      Navigation.NavigateTo(target);
+    }
+  }
+
   /// <inheritdoc />
   public void Dispose()
   {
+    if (_audioCoordinator is not null)
+    {
+      _audioCoordinator.Changed -= OnAudioCoordinatorChanged;
+    }
+
     SettingsPanel.Changed -= OnSettingsChanged;
     AchievementCelebration.Changed -= OnAchievementCelebrationChanged;
     AccountSession.Changed -= OnAccountSessionChanged;

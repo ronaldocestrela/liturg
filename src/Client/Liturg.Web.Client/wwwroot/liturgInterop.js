@@ -242,3 +242,214 @@ window.liturgExternalAuth = (() => {
     }
   };
 })();
+
+window.liturgAudio = (() => {
+  let audio = null;
+  let dotNetRef = null;
+  let pendingSeekSeconds = 0;
+
+  function safeInvoke(method, ...args) {
+    if (!dotNetRef) {
+      return;
+    }
+
+    try {
+      dotNetRef.invokeMethodAsync(method, ...args);
+    } catch {
+      /* instância .NET já descartada */
+    }
+  }
+
+  function updateMediaSessionMetadata(title, subtitle) {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') {
+      return;
+    }
+
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: title || 'Narração LITURG',
+        artist: 'LITURG',
+        album: subtitle || 'Liturgia e Escritura',
+        artwork: [
+          { src: '/_content/Liturg.UI.Razor/marca/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/_content/Liturg.UI.Razor/marca/icon-512.png', sizes: '512x512', type: 'image/png' }
+        ]
+      });
+    } catch {
+      /* navegador sem suporte completo a MediaMetadata */
+    }
+  }
+
+  function bindMediaSessionHandlers() {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) {
+      return;
+    }
+
+    const actions = [
+      ['play', () => safeInvoke('OnRemotePlay')],
+      ['pause', () => safeInvoke('OnRemotePause')],
+      ['previoustrack', () => safeInvoke('OnRemotePrevious')],
+      ['nexttrack', () => safeInvoke('OnRemoteNext')],
+      ['seekbackward', details => safeInvoke('OnRemoteSeekRelative', -(details?.seekOffset || 15))],
+      ['seekforward', details => safeInvoke('OnRemoteSeekRelative', details?.seekOffset || 15)]
+    ];
+
+    for (const [action, handler] of actions) {
+      try {
+        navigator.mediaSession.setActionHandler(action, handler);
+      } catch {
+        /* ação não suportada neste navegador */
+      }
+    }
+  }
+
+  function ensureAudio() {
+    if (audio) {
+      return audio;
+    }
+
+    audio = new Audio();
+    audio.preload = 'metadata';
+
+    audio.addEventListener('loadedmetadata', () => {
+      const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+      safeInvoke('OnDurationChanged', duration);
+      if (pendingSeekSeconds > 0 && duration > 0) {
+        audio.currentTime = Math.min(pendingSeekSeconds, Math.max(0, duration - 0.5));
+        pendingSeekSeconds = 0;
+      }
+    });
+
+    audio.addEventListener('timeupdate', () => {
+      safeInvoke('OnTimeUpdate', Number.isFinite(audio.currentTime) ? audio.currentTime : 0);
+    });
+
+    audio.addEventListener('playing', () => {
+      safeInvoke('OnPlayStateChanged', true, false);
+      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+        try {
+          navigator.mediaSession.playbackState = 'playing';
+        } catch { /* ignorado */ }
+      }
+    });
+
+    audio.addEventListener('pause', () => {
+      safeInvoke('OnPlayStateChanged', false, false);
+      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+        try {
+          navigator.mediaSession.playbackState = 'paused';
+        } catch { /* ignorado */ }
+      }
+    });
+
+    audio.addEventListener('waiting', () => {
+      safeInvoke('OnBufferingChanged', true);
+    });
+
+    audio.addEventListener('canplay', () => {
+      safeInvoke('OnBufferingChanged', false);
+    });
+
+    audio.addEventListener('ended', () => {
+      safeInvoke('OnTrackEnded');
+    });
+
+    audio.addEventListener('error', () => {
+      const code = audio?.error?.code || 0;
+      safeInvoke('OnMediaError', code);
+    });
+
+    bindMediaSessionHandlers();
+    return audio;
+  }
+
+  return {
+    init: ref => {
+      dotNetRef = ref;
+      ensureAudio();
+    },
+
+    loadTrack: async (url, title, subtitle, rate, autoPlay, startPositionSeconds) => {
+      const el = ensureAudio();
+      pendingSeekSeconds = startPositionSeconds > 0 ? startPositionSeconds : 0;
+      el.pause();
+      el.src = url;
+      el.playbackRate = rate || 1.0;
+      el.load();
+      updateMediaSessionMetadata(title, subtitle);
+
+      if (autoPlay) {
+        try {
+          await el.play();
+        } catch (err) {
+          if (err?.name !== 'AbortError') {
+            safeInvoke('OnPlayStateChanged', false, false);
+          }
+        }
+      }
+    },
+
+    play: async () => {
+      const el = ensureAudio();
+      try {
+        await el.play();
+      } catch (err) {
+        if (err?.name !== 'AbortError') {
+          safeInvoke('OnPlayStateChanged', false, false);
+        }
+      }
+    },
+
+    pause: () => {
+      if (audio) {
+        audio.pause();
+      }
+    },
+
+    seek: seconds => {
+      if (!audio) {
+        return;
+      }
+
+      const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+      const clamped = duration > 0
+        ? Math.max(0, Math.min(seconds, duration))
+        : Math.max(0, seconds);
+      audio.currentTime = clamped;
+      safeInvoke('OnTimeUpdate', clamped);
+    },
+
+    setPlaybackRate: rate => {
+      if (audio) {
+        audio.playbackRate = rate || 1.0;
+      }
+    },
+
+    stop: () => {
+      if (!audio) {
+        return;
+      }
+
+      pendingSeekSeconds = 0;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+        try {
+          navigator.mediaSession.playbackState = 'none';
+        } catch { /* ignorado */ }
+      }
+    },
+
+    dispose: () => {
+      if (audio) {
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+        audio = null;
+      }
+
+      dotNetRef = null;
+    }
+  };
+})();

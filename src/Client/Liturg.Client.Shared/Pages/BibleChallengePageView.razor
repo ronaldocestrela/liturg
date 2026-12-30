@@ -9,6 +9,8 @@
 @inject IClock Clock
 @inject SettingsPanelService SettingsPanel
 @inject NavigationManager Navigation
+@inject IServiceProvider ServiceProvider
+@using Microsoft.Extensions.DependencyInjection
 @implements IDisposable
 
 <PageTitle>@ProductMark.Name — Desafio da Bíblia em 1 Ano</PageTitle>
@@ -51,7 +53,10 @@ else
                           OnCloseRestartModal="CloseRestartModal"
                           OnRestartStartDateChanged="ChangeRestartStartDate"
                           OnConfirmRestart="ConfirmRestartAsync"
-                          OnOpenSettings="OpenSettings" />
+                          OnOpenSettings="OpenSettings"
+                          AudioAction="@BuildAudioActionModel()"
+                          OnPlayViewingDayAudio="PlayViewingDayAudioAsync"
+                          OnPlayChapterAudio="PlayChapterAudioAsync" />
 }
 
 @code {
@@ -79,15 +84,21 @@ else
   private BibleRecalculateModalModel _recalculateModal = new(IsOpen: false);
   private bool _isRestartModalOpen;
   private DateOnly _restartStartDate;
+  private AudioPlayerCoordinator? _audioCoordinator;
 
   /// <inheritdoc />
   protected override async Task OnInitializedAsync()
   {
     _setupStartDate = Clock.Today;
     _restartStartDate = Clock.Today;
+    _audioCoordinator = ServiceProvider.GetService<AudioPlayerCoordinator>();
 
     AccountSession.Changed += OnSessionChanged;
     ChallengeService.Changed += OnServiceChanged;
+    if (_audioCoordinator is not null)
+    {
+      _audioCoordinator.Changed += OnServiceChanged;
+    }
 
     if (!AccountSession.IsAuthenticated)
     {
@@ -746,11 +757,50 @@ else
 
   private void OnServiceChanged() => InvokeAsync(StateHasChanged);
 
+  private BibleAudioActionModel? BuildAudioActionModel()
+  {
+    if (_audioCoordinator is null)
+    {
+      return null;
+    }
+
+    var activeCanonical = _audioCoordinator.GetActiveBibleCanonicalIndex();
+    return new BibleAudioActionModel(
+      HasActiveSubscription: _audioCoordinator.HasActiveSubscription,
+      IsLoading: _audioCoordinator.IsLoading,
+      LoadingMessage: _audioCoordinator.LoadingMessage,
+      ActiveCanonicalIndex: activeCanonical,
+      IsPlaying: activeCanonical.HasValue && _audioCoordinator.PlayerState.IsPlaying,
+      ErrorMessage: _audioCoordinator.LastErrorMessage);
+  }
+
+  private Task PlayViewingDayAudioAsync()
+  {
+    if (_audioCoordinator is null)
+    {
+      return Task.CompletedTask;
+    }
+
+    var dayNumber = _viewingDayNumber ?? ChallengeService.CurrentChallenge?.TodayReading?.DayNumber;
+    return dayNumber.HasValue
+      ? _audioCoordinator.PlayBibleDayAsync(dayNumber.Value, startCanonicalIndex: null, ct: _disposeCts.Token)
+      : Task.CompletedTask;
+  }
+
+  private Task PlayChapterAudioAsync((int CanonicalIndex, string ChapterTitle) payload) =>
+    _audioCoordinator is null
+      ? Task.CompletedTask
+      : _audioCoordinator.PlayBibleChapterAsync(payload.CanonicalIndex, payload.ChapterTitle, _disposeCts.Token);
+
   /// <inheritdoc />
   public void Dispose()
   {
     AccountSession.Changed -= OnSessionChanged;
     ChallengeService.Changed -= OnServiceChanged;
+    if (_audioCoordinator is not null)
+    {
+      _audioCoordinator.Changed -= OnServiceChanged;
+    }
     _disposeCts.Cancel();
     _disposeCts.Dispose();
   }
