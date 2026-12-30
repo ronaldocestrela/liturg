@@ -1,4 +1,4 @@
-using Liturg.UI.Razor.Formatting;
+using Liturg.SharedKernel.Bible;
 
 namespace Liturg.Tests.Ui;
 
@@ -128,5 +128,17 @@ public sealed class ScriptureVerseParserTests
         new ScriptureTextSegment("Nossos pés já se detêm.", false)
       ],
       segments);
+  }
+
+  [Fact]
+  public void StripVerseNumbers_remove_versiculos_preservando_espacamento_e_falsos_positivos()
+  {
+    const string text = "16Naquele tempo, disse Jesus: 17«A quem hei de comparar?» Os 42eram perseverantes.43O temor com 144.000 às 15h.";
+
+    var stripped = ScriptureVerseParser.StripVerseNumbers(text);
+
+    Assert.Equal(
+      "Naquele tempo, disse Jesus: «A quem hei de comparar?» Os eram perseverantes. O temor com 144.000 às 15h.",
+      stripped);
   }
 }

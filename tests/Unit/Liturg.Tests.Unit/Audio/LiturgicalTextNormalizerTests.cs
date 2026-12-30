@@ -129,6 +129,63 @@ public sealed class LiturgicalTextNormalizerTests
   }
 
   [Fact]
+  public void NormalizeLiturgyReading_strips_glued_and_inline_verse_numbers_from_body_while_keeping_header()
+  {
+    var result = _normalizer.NormalizeLiturgyReading(
+      LiturgyAudioSectionKind.Gospel,
+      "Mt 11,16-19",
+      null,
+      "16Naquele tempo, disse Jesus: 17«A quem hei de comparar?» Os que haviam se convertido 42eram perseverantes.43O temor apoderava-se de todos. 14aAssim diz o Senhor. 14b «Não temais.»");
+
+    Assert.True(result.IsSuccess);
+    var text = result.Value.NormalizedText;
+    Assert.StartsWith("Evangelho.\n\nEvangelho segundo São Mateus, capítulo 11, versículos 16 a 19.", text);
+    Assert.Contains(
+      "Naquele tempo, disse Jesus: «A quem hei de comparar?» Os que haviam se convertido eram perseverantes. O temor apoderava-se de todos. Assim diz o Senhor. «Não temais.»",
+      text);
+    Assert.DoesNotContain("16Naquele", text);
+    Assert.DoesNotContain("17«", text);
+    Assert.DoesNotContain("42eram", text);
+    Assert.DoesNotContain("43O", text);
+    Assert.DoesNotContain("14a", text);
+    Assert.DoesNotContain("14b", text);
+  }
+
+  [Fact]
+  public void NormalizeLiturgyReading_preserves_ordinals_times_and_large_numbers_in_body()
+  {
+    var result = _normalizer.NormalizeLiturgyReading(
+      LiturgyAudioSectionKind.FirstReading,
+      "Ap 7,2-4",
+      null,
+      "4Havia 144.000 assinalados às 15h na 1ª vigília.");
+
+    Assert.True(result.IsSuccess);
+    var text = result.Value.NormalizedText;
+    Assert.Contains("Havia 144.000 assinalados às 15h na 1ª vigília.", text);
+    Assert.DoesNotContain("4Havia", text);
+  }
+
+  [Fact]
+  public void NormalizeLiturgyPsalm_strips_embedded_verse_numbers_from_stanzas_and_refrain()
+  {
+    var result = _normalizer.NormalizeLiturgyPsalm(
+      "Sl 121(122)",
+      "1Que alegria, quando ouvi que me disseram.",
+      "1Que alegria quando ouvi. 2Nossos pés já se detêm.\n\n3Jerusalém, cidade bem construída. 4Para lá sobem as tribos.");
+
+    Assert.True(result.IsSuccess);
+    var text = result.Value.NormalizedText;
+    Assert.Contains("Que alegria, quando ouvi que me disseram.", text);
+    Assert.Contains("Que alegria quando ouvi. Nossos pés já se detêm.", text);
+    Assert.Contains("Jerusalém, cidade bem construída. Para lá sobem as tribos.", text);
+    Assert.DoesNotContain("1Que", text);
+    Assert.DoesNotContain("2Nossos", text);
+    Assert.DoesNotContain("3Jerusalém", text);
+    Assert.DoesNotContain("4Para", text);
+  }
+
+  [Fact]
   public void NormalizeBibleChapter_returns_failure_for_unknown_book_or_invalid_chapter()
   {
     var unknownBook = _normalizer.NormalizeBibleChapter("LivroInexistente", 1, ["Texto."]);

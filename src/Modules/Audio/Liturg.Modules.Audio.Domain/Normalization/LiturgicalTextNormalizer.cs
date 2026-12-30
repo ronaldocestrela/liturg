@@ -382,10 +382,10 @@ public sealed partial class LiturgicalTextNormalizer
         continue;
       }
 
-      // Remove numeração de versículo no início de linha (ex.: "1 No princípio", "2. A terra", "12a) Disse").
+      // Remove numeração de versículo no início de linha com separador explícito (ex.: "2. A terra", "12a) Disse").
       line = LeadingVerseNumberRegex().Replace(line, string.Empty);
-      // Remove numeração de versículo embutida após pontuação de pausa (ex.: ", 2 se não tiver").
-      line = InlineVerseNumberRegex().Replace(line, string.Empty);
+      // Remove números de versículos embutidos no corpo (ex.: "16Naquele", "42eram", "17«A", "14aAssim", ", 2 se").
+      line = ScriptureVerseParser.StripVerseNumbers(line);
       line = InlineWhitespaceRegex().Replace(line, " ").Trim();
       lines[i] = line;
     }
@@ -419,11 +419,8 @@ public sealed partial class LiturgicalTextNormalizer
   [GeneratedRegex(@"[\u00B2\u00B3\u00B9\u2070\u2074-\u2079]+", RegexOptions.CultureInvariant)]
   private static partial Regex SuperscriptDigitsRegex();
 
-  [GeneratedRegex(@"^\s*\d{1,3}[a-b]?[\.\)\-:]?\s+(?=\p{L})", RegexOptions.CultureInvariant)]
+  [GeneratedRegex(@"^\s*\d{1,3}[a-c]?[\.\)\-:]\s+(?=[\p{L}«“""'‘—–])", RegexOptions.CultureInvariant)]
   private static partial Regex LeadingVerseNumberRegex();
-
-  [GeneratedRegex(@"(?<=[.!?;:,]\s+)\d{1,3}[a-b]?\s+(?=\p{L})", RegexOptions.CultureInvariant)]
-  private static partial Regex InlineVerseNumberRegex();
 
   [GeneratedRegex(@"[ \t]+", RegexOptions.CultureInvariant)]
   private static partial Regex InlineWhitespaceRegex();
