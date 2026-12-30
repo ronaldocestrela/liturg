@@ -37,6 +37,10 @@
     <PackageVersion Include="Stripe.net" Version="52.1.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Armazenamento S3 / MinIO (ADR-0056)">
+    <PackageVersion Include="AWSSDK.S3" Version="3.7.416.25" />
+  </ItemGroup>
+
   <ItemGroup Label=".NET MAUI" Condition="'$(MauiVersion)' != ''">
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
     <PackageVersion Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />

@@ -1,7 +1,15 @@
 using Liturg.Modules.Audio.Application;
+using Liturg.Modules.Audio.Domain.Contracts;
+using Liturg.Modules.Audio.Domain.Normalization;
+using Liturg.Modules.Audio.Infrastructure.Options;
+using Liturg.Modules.Audio.Infrastructure.Persistence;
+using Liturg.Modules.Audio.Infrastructure.Storage;
+using Liturg.Modules.Audio.Infrastructure.Tts;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Liturg.Modules.Audio.Infrastructure;
 
@@ -11,7 +19,7 @@ namespace Liturg.Modules.Audio.Infrastructure;
 public static class AudioInfrastructureServiceCollectionExtensions
 {
   /// <summary>
-  /// Registra os serviços de infraestrutura e aplicação do módulo <c>Audio</c>.
+  /// Registra os serviços de infraestrutura, persistência SQL Server (<c>audio</c>), MinIO, ElevenLabs e aplicação do módulo <c>Audio</c>.
   /// </summary>
   /// <param name="services">Coleção de serviços do host.</param>
   /// <param name="configuration">Configuração da aplicação.</param>
@@ -24,6 +32,37 @@ public static class AudioInfrastructureServiceCollectionExtensions
     ArgumentNullException.ThrowIfNull(configuration);
 
     services.TryAddSingleton(TimeProvider.System);
+    services.TryAddSingleton<LiturgicalTextNormalizer>();
+
+    services.Configure<AudioMinioOptions>(configuration.GetSection(AudioMinioOptions.SectionName));
+    services.Configure<AudioElevenLabsOptions>(configuration.GetSection(AudioElevenLabsOptions.SectionName));
+    services.Configure<AudioLimitsOptions>(configuration.GetSection(AudioLimitsOptions.SectionName));
+    services.Configure<AudioDailyPrewarmOptions>(configuration.GetSection(AudioDailyPrewarmOptions.SectionName));
+
+    var connectionString = configuration.GetConnectionString("Liturg");
+    if (!string.IsNullOrWhiteSpace(connectionString))
+    {
+      services.AddDbContext<AudioDbContext>(options =>
+        options.UseSqlServer(
+          connectionString,
+          sql => sql.MigrationsAssembly(typeof(AudioDbContext).Assembly.GetName().Name)));
+    }
+
+    services.AddScoped<IAudioTrackRepository, SqlAudioTrackRepository>();
+    services.AddScoped<ITtsUsageLedgerRepository, SqlTtsUsageLedgerRepository>();
+    services.AddSingleton<IAudioGenerationLock, SqlAudioGenerationLock>();
+    services.AddSingleton<IAudioObjectStorage, MinioAudioObjectStorage>();
+
+    services.AddHttpClient<ITextToSpeechProvider, ElevenLabsTextToSpeechProvider>((serviceProvider, client) =>
+    {
+      var options = serviceProvider.GetRequiredService<IOptions<AudioElevenLabsOptions>>().Value;
+      var baseUrl = string.IsNullOrWhiteSpace(options.BaseUrl)
+        ? "https://api.elevenlabs.io/"
+        : options.BaseUrl.TrimEnd('/') + "/";
+      client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
+      client.Timeout = TimeSpan.FromSeconds(Math.Clamp(options.HttpTimeoutSeconds, 5, 120));
+    });
+
     services.AddAudioApplication();
     return services;
   }

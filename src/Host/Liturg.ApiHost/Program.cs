@@ -13,6 +13,7 @@ using Liturg.Modules.Assistant.Infrastructure;
 using Liturg.Modules.Assistant.Infrastructure.Ai;
 using Liturg.Modules.Audio.Api;
 using Liturg.Modules.Audio.Infrastructure;
+using Liturg.Modules.Audio.Infrastructure.Options;
 using Liturg.Modules.Backoffice.Api;
 using Liturg.Modules.Backoffice.Application;
 using Liturg.Modules.Backoffice.Infrastructure;
@@ -37,6 +38,7 @@ if (!builder.Environment.IsEnvironment("IntegrationTesting"))
   builder.Configuration.AddSubscriptionsDotEnv(builder.Environment.ContentRootPath);
   builder.Configuration.AddAssistantDotEnv(builder.Environment.ContentRootPath);
   builder.Configuration.AddBackofficeDotEnv(builder.Environment.ContentRootPath);
+  builder.Configuration.AddAudioDotEnv(builder.Environment.ContentRootPath);
 }
 
 builder.Services.AddOpenApi("v1", options =>

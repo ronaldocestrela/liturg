@@ -5,12 +5,17 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Liturg.Modules.Audio.Application\Liturg.Modules.Audio.Application.csproj" />
     <ProjectReference Include="..\Liturg.Modules.Audio.Domain\Liturg.Modules.Audio.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Liturg.Tests.Unit" />
   </ItemGroup>
 
   <PropertyGroup>
