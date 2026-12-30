@@ -89,6 +89,13 @@ public sealed class LiturgSqliteDatabase
         version INTEGER NOT NULL,
         entries_json TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS bible_chapter_cache (
+        canonical_index INTEGER PRIMARY KEY,
+        content_hash TEXT NOT NULL,
+        json TEXT NOT NULL,
+        last_accessed_utc TEXT NOT NULL
+      );
       """;
     command.ExecuteNonQuery();
     _initialized = true;

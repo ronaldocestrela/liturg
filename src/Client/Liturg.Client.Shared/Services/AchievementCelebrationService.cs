@@ -11,7 +11,8 @@ public sealed class AchievementCelebrationService(
   IRosaryCompletionStore completions,
   IFavoritesStore favorites,
   IAchievementCelebrationStore celebratedStore,
-  IClock clock)
+  IClock clock,
+  BibleChallengeAchievementsStateService? bibleAchievements = null)
 {
   private readonly Queue<AccountAchievementModel> _queue = new();
 
@@ -142,6 +143,7 @@ public sealed class AchievementCelebrationService(
     return AccountAchievementsEvaluator.Evaluate(
       completions.Entries,
       favorites.PrayerIds.Count,
-      favoritesMilestoneDate);
+      favoritesMilestoneDate,
+      bibleProgress: bibleAchievements?.Current);
   }
 }

@@ -111,6 +111,24 @@
                         </div>
                     </article>
 
+                    @if (Model.BibleChallenge is { } bibleShortcut && OnOpenBibleChallenge.HasDelegate)
+                    {
+                        <button type="button"
+                                class="bible-quick-card"
+                                data-account-bible-shortcut
+                                @onclick="() => OnOpenBibleChallenge.InvokeAsync()">
+                            <span class="bible-quick-icon" aria-hidden="true">
+                                <LiturgIcon Name="LiturgIconKind.MenuBook" Size="22" />
+                            </span>
+                            <span class="bible-quick-copy">
+                                <span class="bible-quick-kicker">@bibleShortcut.Kicker</span>
+                                <span class="bible-quick-title">@bibleShortcut.Title</span>
+                                <span class="bible-quick-subtitle">@bibleShortcut.Subtitle</span>
+                            </span>
+                            <LiturgIcon Name="LiturgIconKind.KeyboardArrowRight" Size="22" CssClass="rosary-quick-chevron" />
+                        </button>
+                    }
+
                     @if (Model.Subscription is { } sub)
                     {
                         var normalizedStatus = NormalizeSubscriptionStatus(sub.Status);
@@ -505,6 +523,10 @@
                                     <span class="account-calendar-dot account-calendar-dot-prayer" aria-hidden="true"></span>
                                     @calendar.PrayerCount @(calendar.PrayerCount == 1 ? "oração" : "orações")
                                 </span>
+                                <span class="account-calendar-stat" data-calendar-summary="bible">
+                                    <span class="account-calendar-dot account-calendar-dot-bible" aria-hidden="true"></span>
+                                    @calendar.BibleChallengeCount @(calendar.BibleChallengeCount == 1 ? "dia de Bíblia" : "dias de Bíblia")
+                                </span>
                             </div>
 
                             <div class="account-calendar-weekdays" aria-hidden="true">
@@ -540,6 +562,10 @@
                                             @if (day.HasPrayer)
                                             {
                                                 <span class="account-calendar-dot account-calendar-dot-prayer"></span>
+                                            }
+                                            @if (day.HasBibleChallenge)
+                                            {
+                                                <span class="account-calendar-dot account-calendar-dot-bible"></span>
                                             }
                                         </span>
                                     </button>
@@ -582,7 +608,7 @@
                                 {
                                     <EmptyState Icon="LiturgIconKind.CalendarMonth"
                                                 Title="Nenhum registro neste dia"
-                                                Subtitle="Ao concluir um terço, marcar a leitura diária ou registrar uma oração, suas atividades aparecerão aqui." />
+                                                Subtitle="Ao concluir um terço, marcar a leitura diária, registrar uma oração ou concluir um dia do Desafio da Bíblia, suas atividades aparecerão aqui." />
                                 }
                             </div>
                         </article>
@@ -825,6 +851,12 @@
   public EventCallback OnExplorePrayers { get; set; }
 
   /// <summary>
+  /// Callback acionado no atalho do Desafio da Bíblia na aba Informações.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnOpenBibleChallenge { get; set; }
+
+  /// <summary>
   /// Callback acionado ao navegar para o mês anterior na aba Calendário.
   /// </summary>
   [Parameter]
@@ -944,6 +976,7 @@
   {
     AccountCalendarActivityKind.LeituraDiaria => LiturgIconKind.MenuBook,
     AccountCalendarActivityKind.Terco => LiturgIconKind.AutoAwesome,
+    AccountCalendarActivityKind.DesafioBiblia => LiturgIconKind.MenuBookOutlined,
     _ => LiturgIconKind.VolunteerActivism
   };
 
@@ -951,6 +984,7 @@
   {
     AccountCalendarActivityKind.LeituraDiaria => "account-calendar-activity-icon-liturgy",
     AccountCalendarActivityKind.Terco => "account-calendar-activity-icon-rosary",
+    AccountCalendarActivityKind.DesafioBiblia => "account-calendar-activity-icon-bible",
     _ => "account-calendar-activity-icon-prayer"
   };
 

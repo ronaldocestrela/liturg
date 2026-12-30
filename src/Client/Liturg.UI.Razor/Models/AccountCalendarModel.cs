@@ -18,7 +18,12 @@ public enum AccountCalendarActivityKind
   /// <summary>
   /// Oração tradicional marcada como rezada.
   /// </summary>
-  Oracao
+  Oracao,
+
+  /// <summary>
+  /// Dia concluído no Desafio de Leitura da Bíblia em 1 Ano.
+  /// </summary>
+  DesafioBiblia
 }
 
 /// <summary>
@@ -33,6 +38,7 @@ public enum AccountCalendarActivityKind
 /// <param name="HasRosary">Indica se há terço rezado nesta data.</param>
 /// <param name="HasPrayer">Indica se há oração marcada como feita nesta data.</param>
 /// <param name="ActivityCount">Total de atividades registradas na data.</param>
+/// <param name="HasBibleChallenge">Indica se há dia concluído do Desafio da Bíblia nesta data.</param>
 public sealed record AccountCalendarDayModel(
   DateOnly Date,
   int DayNumber,
@@ -42,7 +48,8 @@ public sealed record AccountCalendarDayModel(
   bool HasLiturgy,
   bool HasRosary,
   bool HasPrayer,
-  int ActivityCount);
+  int ActivityCount,
+  bool HasBibleChallenge = false);
 
 /// <summary>
 /// Item individual de atividade devocional exibido na lista de detalhes do dia selecionado.
@@ -50,7 +57,7 @@ public sealed record AccountCalendarDayModel(
 /// <param name="Id">Identificador único do registro.</param>
 /// <param name="Kind">Categoria da atividade.</param>
 /// <param name="KindLabel">Rótulo legível em português da categoria.</param>
-/// <param name="Title">Título da celebração, terço ou oração realizada.</param>
+/// <param name="Title">Título da celebração, terço, oração ou dia do desafio realizado.</param>
 /// <param name="TimeLabel">Horário local formatado (ex.: <c>08:30</c>).</param>
 /// <param name="ReferenceId">Identificador opcional do recurso para referência.</param>
 public sealed record AccountCalendarActivityItemModel(
@@ -76,6 +83,7 @@ public sealed record AccountCalendarActivityItemModel(
 /// <param name="PrayerCount">Total de orações feitas no mês exibido.</param>
 /// <param name="Days">Células da grade mensal (de domingo a sábado).</param>
 /// <param name="SelectedDayActivities">Lista de atividades registradas no dia selecionado.</param>
+/// <param name="BibleChallengeCount">Total de dias concluídos do Desafio da Bíblia registrados no mês exibido.</param>
 public sealed record AccountCalendarModel(
   int Year,
   int Month,
@@ -88,4 +96,5 @@ public sealed record AccountCalendarModel(
   int RosaryCount,
   int PrayerCount,
   IReadOnlyList<AccountCalendarDayModel> Days,
-  IReadOnlyList<AccountCalendarActivityItemModel> SelectedDayActivities);
+  IReadOnlyList<AccountCalendarActivityItemModel> SelectedDayActivities,
+  int BibleChallengeCount = 0);

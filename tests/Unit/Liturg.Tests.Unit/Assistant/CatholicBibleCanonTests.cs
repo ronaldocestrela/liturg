@@ -1,4 +1,4 @@
-using Liturg.Modules.Assistant.Domain.Knowledge;
+using Liturg.SharedKernel.Bible;
 
 namespace Liturg.Tests.Unit.Assistant;
 

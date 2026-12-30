@@ -1,0 +1,757 @@
+@using Liturg.Client.Shared.ApiContracts
+@using Liturg.Client.Shared.Services
+@using Liturg.SharedKernel
+@using Liturg.UI.Razor
+@using Liturg.UI.Razor.Models
+@using Liturg.UI.Razor.Screens
+@inject AccountSessionService AccountSession
+@inject BibleChallengeService ChallengeService
+@inject IClock Clock
+@inject SettingsPanelService SettingsPanel
+@inject NavigationManager Navigation
+@implements IDisposable
+
+<PageTitle>@ProductMark.Name — Desafio da Bíblia em 1 Ano</PageTitle>
+
+@if (!AccountSession.IsAuthenticated)
+{
+    <BibleChallengeGuestScreen OnSignInRequested="GoToAccount"
+                               OnOpenSettings="OpenSettings" />
+}
+else if (_isInitialLoading)
+{
+    <section class="screen screen-bible">
+        <div class="liturg-read-width bible-container">
+            <p class="loading-note">Preparando o Desafio da Bíblia…</p>
+        </div>
+    </section>
+}
+else if (ChallengeService.CurrentChallenge is not { HasActiveChallenge: true })
+{
+    <BibleChallengeSetupScreen Model="@BuildSetupModel()"
+                               OnStartDateChanged="HandleSetupStartDateChanged"
+                               OnStartChallenge="StartChallengeAsync"
+                               OnOpenSettings="OpenSettings" />
+}
+else
+{
+    <BibleChallengeScreen Model="@BuildActiveScreenModel()"
+                          OnTabSelected="SelectTabAsync"
+                          OnToggleChapter="ToggleChapterAsync"
+                          OnCompleteViewingDay="CompleteViewingDayAsync"
+                          OnBackToToday="BackToTodayAsync"
+                          OnOpenDay="OpenDayAsync"
+                          OnScheduleFilterChanged="ChangeScheduleFilterAsync"
+                          OnOpenChapter="OpenStandaloneChapterAsync"
+                          OnOpenRecalculateModal="OpenRecalculateModalAsync"
+                          OnCloseRecalculateModal="CloseRecalculateModal"
+                          OnRecalculateNewEndDateChanged="ChangeRecalculateEndDateAsync"
+                          OnConfirmRecalculate="ConfirmRecalculateAsync"
+                          OnOpenRestartModal="OpenRestartModal"
+                          OnCloseRestartModal="CloseRestartModal"
+                          OnRestartStartDateChanged="ChangeRestartStartDate"
+                          OnConfirmRestart="ConfirmRestartAsync"
+                          OnOpenSettings="OpenSettings" />
+}
+
+@code {
+  private readonly CancellationTokenSource _disposeCts = new();
+  private bool _isInitialLoading = true;
+  private bool _isBusyAction;
+  private bool _isLoadingReading;
+  private bool _isLoadingSchedule;
+  private string? _errorMessage;
+  private string? _statusNotice;
+
+  private DateOnly _setupStartDate;
+  private BibleChallengeTabKind _selectedTab = BibleChallengeTabKind.Hoje;
+  private BibleScheduleFilterKind _scheduleFilter = BibleScheduleFilterKind.Todos;
+
+  private int? _viewingDayNumber;
+  private BibleDayReadingJson? _viewingDayReading;
+  private BibleChapterTextJson? _standaloneChapter;
+  private ContentOriginKind _readingOrigin = ContentOriginKind.AoVivo;
+
+  private IReadOnlyList<BibleChallengeScheduleDayJson> _scheduleDays = [];
+  private IReadOnlyList<BibleChallengeCycleSummaryJson> _cycleHistory = [];
+  private bool _historyLoaded;
+
+  private BibleRecalculateModalModel _recalculateModal = new(IsOpen: false);
+  private bool _isRestartModalOpen;
+  private DateOnly _restartStartDate;
+
+  /// <inheritdoc />
+  protected override async Task OnInitializedAsync()
+  {
+    _setupStartDate = Clock.Today;
+    _restartStartDate = Clock.Today;
+
+    AccountSession.Changed += OnSessionChanged;
+    ChallengeService.Changed += OnServiceChanged;
+
+    if (!AccountSession.IsAuthenticated)
+    {
+      _isInitialLoading = false;
+      return;
+    }
+
+    await LoadChallengeInitialAsync();
+  }
+
+  private async Task LoadChallengeInitialAsync()
+  {
+    _isInitialLoading = true;
+    _errorMessage = null;
+    StateHasChanged();
+
+    try
+    {
+      var result = await ChallengeService.RefreshChallengeAsync(_disposeCts.Token);
+      if (result.IsFailure)
+      {
+        _errorMessage = result.Error.Message;
+      }
+      else if (result.Value is { HasActiveChallenge: true, TodayReading: { } today })
+      {
+        await LoadDayReadingAsync(today.DayNumber, today);
+      }
+    }
+    finally
+    {
+      _isInitialLoading = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task LoadDayReadingAsync(int dayNumber, BibleChallengeScheduleDayJson? knownSummary)
+  {
+    _isLoadingReading = true;
+    _standaloneChapter = null;
+    _viewingDayNumber = dayNumber;
+    _errorMessage = null;
+    _statusNotice = null;
+    StateHasChanged();
+
+    try
+    {
+      var result = await ChallengeService.GetDayReadingAsync(
+        dayNumber,
+        knownSummary,
+        preloadNextDays: true,
+        _disposeCts.Token);
+
+      if (result.IsSuccess)
+      {
+        _viewingDayReading = result.Value.Reading;
+        _readingOrigin = result.Value.Origin;
+        if (_readingOrigin == ContentOriginKind.CatalogoOffline)
+        {
+          _statusNotice = "Modo offline: você pode ler os capítulos já salvos neste dispositivo. A marcação de conclusão exige conexão.";
+        }
+      }
+      else
+      {
+        _viewingDayReading = null;
+        _readingOrigin = result.Error.Code == BibleChallengeApiClient.OfflineErrorCode
+          ? ContentOriginKind.CatalogoOffline
+          : ContentOriginKind.AoVivo;
+        _errorMessage = result.Error.Message;
+      }
+    }
+    finally
+    {
+      _isLoadingReading = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task SelectTabAsync(BibleChallengeTabKind tab)
+  {
+    _selectedTab = tab;
+    _errorMessage = null;
+
+    if (tab == BibleChallengeTabKind.Dias && _scheduleDays.Count == 0)
+    {
+      await LoadScheduleAsync(_scheduleFilter);
+    }
+    else if (tab == BibleChallengeTabKind.Livros && !_historyLoaded)
+    {
+      await LoadCycleHistoryAsync();
+    }
+  }
+
+  private async Task LoadScheduleAsync(BibleScheduleFilterKind filter)
+  {
+    _isLoadingSchedule = true;
+    _scheduleFilter = filter;
+    StateHasChanged();
+
+    try
+    {
+      var statusParam = filter switch
+      {
+        BibleScheduleFilterKind.Pendentes => "pendentes",
+        BibleScheduleFilterKind.Concluidos => "concluidos",
+        _ => "todos"
+      };
+
+      var result = await ChallengeService.GetScheduleAsync(statusParam, _disposeCts.Token);
+      if (result.IsSuccess)
+      {
+        _scheduleDays = result.Value.Days;
+      }
+      else
+      {
+        _errorMessage = result.Error.Message;
+      }
+    }
+    finally
+    {
+      _isLoadingSchedule = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task LoadCycleHistoryAsync()
+  {
+    var result = await ChallengeService.ListCyclesAsync(_disposeCts.Token);
+    if (result.IsSuccess)
+    {
+      _cycleHistory = result.Value;
+      _historyLoaded = true;
+      StateHasChanged();
+    }
+  }
+
+  private Task ChangeScheduleFilterAsync(BibleScheduleFilterKind filter) => LoadScheduleAsync(filter);
+
+  private async Task OpenDayAsync(int dayNumber)
+  {
+    _selectedTab = BibleChallengeTabKind.Hoje;
+    var summary = _scheduleDays.FirstOrDefault(d => d.DayNumber == dayNumber)
+      ?? (ChallengeService.CurrentChallenge?.TodayReading?.DayNumber == dayNumber
+        ? ChallengeService.CurrentChallenge.TodayReading
+        : null);
+
+    await LoadDayReadingAsync(dayNumber, summary);
+  }
+
+  private async Task BackToTodayAsync()
+  {
+    _standaloneChapter = null;
+    if (ChallengeService.CurrentChallenge?.TodayReading is { } today)
+    {
+      await LoadDayReadingAsync(today.DayNumber, today);
+    }
+  }
+
+  private async Task OpenStandaloneChapterAsync(int canonicalIndex)
+  {
+    _selectedTab = BibleChallengeTabKind.Hoje;
+    _isLoadingReading = true;
+    _errorMessage = null;
+    _statusNotice = null;
+    StateHasChanged();
+
+    try
+    {
+      var result = await ChallengeService.GetChapterTextAsync(canonicalIndex, _disposeCts.Token);
+      if (result.IsSuccess)
+      {
+        _standaloneChapter = result.Value.Chapter;
+        _readingOrigin = result.Value.Origin;
+        if (_readingOrigin == ContentOriginKind.CatalogoOffline)
+        {
+          _statusNotice = "Modo offline: capítulo carregado do cache local.";
+        }
+      }
+      else
+      {
+        _errorMessage = result.Error.Message;
+      }
+    }
+    finally
+    {
+      _isLoadingReading = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task ToggleChapterAsync((int CanonicalIndex, bool IsCompleted) payload)
+  {
+    _isBusyAction = true;
+    _errorMessage = null;
+    StateHasChanged();
+
+    try
+    {
+      var labels = _viewingDayReading?.Chapters
+        .Select(c => new BibleDayChapterLabel(c.Chapter.BookAbbreviation, c.Chapter.ChapterNumber))
+        .ToArray();
+
+      var result = await ChallengeService.SetChapterCompletionAsync(
+        payload.CanonicalIndex,
+        payload.IsCompleted,
+        labels,
+        _disposeCts.Token);
+
+      if (result.IsFailure)
+      {
+        _errorMessage = result.Error.Message;
+      }
+      else
+      {
+        if (_viewingDayReading is not null)
+        {
+          var updatedChapters = _viewingDayReading.Chapters
+            .Select(c => c.Chapter.CanonicalIndex == payload.CanonicalIndex
+              ? c with { IsCompleted = result.Value.IsCompleted, CompletedOnDate = result.Value.CompletedOnDate }
+              : c)
+            .ToArray();
+
+          _viewingDayReading = _viewingDayReading with
+          {
+            Chapters = updatedChapters,
+            IsCompleted = updatedChapters.All(c => c.IsCompleted)
+          };
+        }
+
+        if (_scheduleDays.Count > 0)
+        {
+          _scheduleDays = [];
+        }
+      }
+    }
+    finally
+    {
+      _isBusyAction = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task CompleteViewingDayAsync()
+  {
+    if (_viewingDayNumber is not { } dayNumber)
+    {
+      return;
+    }
+
+    _isBusyAction = true;
+    _errorMessage = null;
+    StateHasChanged();
+
+    try
+    {
+      var labels = _viewingDayReading?.Chapters
+        .Select(c => new BibleDayChapterLabel(c.Chapter.BookAbbreviation, c.Chapter.ChapterNumber))
+        .ToArray();
+
+      var result = await ChallengeService.CompleteDayAsync(dayNumber, labels, _disposeCts.Token);
+      if (result.IsFailure)
+      {
+        _errorMessage = result.Error.Message;
+      }
+      else
+      {
+        if (_viewingDayReading is not null)
+        {
+          var today = Clock.Today;
+          var updatedChapters = _viewingDayReading.Chapters
+            .Select(c => c with { IsCompleted = true, CompletedOnDate = c.CompletedOnDate ?? today })
+            .ToArray();
+
+          _viewingDayReading = _viewingDayReading with
+          {
+            Chapters = updatedChapters,
+            IsCompleted = true
+          };
+        }
+
+        _scheduleDays = [];
+      }
+    }
+    finally
+    {
+      _isBusyAction = false;
+      StateHasChanged();
+    }
+  }
+
+  private void HandleSetupStartDateChanged(DateOnly date)
+  {
+    _setupStartDate = date;
+  }
+
+  private async Task StartChallengeAsync()
+  {
+    _isBusyAction = true;
+    _errorMessage = null;
+    StateHasChanged();
+
+    try
+    {
+      var result = await ChallengeService.StartChallengeAsync(_setupStartDate, _disposeCts.Token);
+      if (result.IsFailure)
+      {
+        _errorMessage = result.Error.Message;
+      }
+      else if (result.Value.TodayReading is { } today)
+      {
+        await LoadDayReadingAsync(today.DayNumber, today);
+      }
+    }
+    finally
+    {
+      _isBusyAction = false;
+      StateHasChanged();
+    }
+  }
+
+  private async Task OpenRecalculateModalAsync()
+  {
+    var isExpired = ChallengeService.CurrentChallenge?.Pace?.IsDeadlineExpired ?? false;
+    var defaultNewEndDate = Clock.Today.AddDays(30);
+
+    _recalculateModal = new BibleRecalculateModalModel(
+      IsOpen: true,
+      IsLoading: true,
+      RequiresNewEndDate: isExpired,
+      SelectedNewEndDate: isExpired ? defaultNewEndDate : null);
+    StateHasChanged();
+
+    await FetchRecalculatePreviewAsync(isExpired ? defaultNewEndDate : null);
+  }
+
+  private async Task ChangeRecalculateEndDateAsync(DateOnly newEndDate)
+  {
+    _recalculateModal = _recalculateModal with
+    {
+      SelectedNewEndDate = newEndDate,
+      IsLoading = true,
+      ErrorMessage = null
+    };
+    StateHasChanged();
+
+    await FetchRecalculatePreviewAsync(newEndDate);
+  }
+
+  private async Task FetchRecalculatePreviewAsync(DateOnly? newEndDate)
+  {
+    var result = await ChallengeService.PreviewRecalculatePaceAsync(newEndDate, _disposeCts.Token);
+    if (result.IsSuccess)
+    {
+      var preview = result.Value;
+      _recalculateModal = _recalculateModal with
+      {
+        IsLoading = false,
+        EffectiveEndDateText = LiturgicalDateText.Format(preview.EffectiveTargetEndDate),
+        RemainingChapters = preview.RemainingChapters,
+        RemainingDays = preview.RemainingDays,
+        AverageChaptersPerDay = preview.AverageChaptersPerDay,
+        MaxChaptersInSingleDay = preview.MaxChaptersInSingleDay,
+        ErrorMessage = null
+      };
+    }
+    else if (result.Error.Code == BibleChallengeApiClient.DeadlineExpiredErrorCode)
+    {
+      var fallbackDate = Clock.Today.AddDays(30);
+      _recalculateModal = _recalculateModal with
+      {
+        IsLoading = false,
+        RequiresNewEndDate = true,
+        SelectedNewEndDate = fallbackDate,
+        ErrorMessage = "O prazo original encerrou. Selecione uma nova data final para redistribuir os capítulos restantes."
+      };
+    }
+    else
+    {
+      _recalculateModal = _recalculateModal with
+      {
+        IsLoading = false,
+        ErrorMessage = result.Error.Message
+      };
+    }
+
+    StateHasChanged();
+  }
+
+  private async Task ConfirmRecalculateAsync()
+  {
+    _recalculateModal = _recalculateModal with { IsLoading = true, ErrorMessage = null };
+    StateHasChanged();
+
+    var result = await ChallengeService.ApplyRecalculatePaceAsync(
+      _recalculateModal.RequiresNewEndDate ? _recalculateModal.SelectedNewEndDate : null,
+      _disposeCts.Token);
+
+    if (result.IsFailure)
+    {
+      _recalculateModal = _recalculateModal with
+      {
+        IsLoading = false,
+        ErrorMessage = result.Error.Message
+      };
+      StateHasChanged();
+      return;
+    }
+
+    _recalculateModal = new BibleRecalculateModalModel(IsOpen: false);
+    _scheduleDays = [];
+    _statusNotice = "Ritmo recalculado com sucesso.";
+
+    if (ChallengeService.CurrentChallenge?.TodayReading is { } today)
+    {
+      await LoadDayReadingAsync(today.DayNumber, today);
+    }
+  }
+
+  private void CloseRecalculateModal() =>
+    _recalculateModal = new BibleRecalculateModalModel(IsOpen: false);
+
+  private void OpenRestartModal()
+  {
+    _restartStartDate = Clock.Today;
+    _isRestartModalOpen = true;
+  }
+
+  private void CloseRestartModal() => _isRestartModalOpen = false;
+
+  private void ChangeRestartStartDate(DateOnly date) => _restartStartDate = date;
+
+  private async Task ConfirmRestartAsync()
+  {
+    _isBusyAction = true;
+    _errorMessage = null;
+    StateHasChanged();
+
+    try
+    {
+      var result = await ChallengeService.RestartChallengeAsync(_restartStartDate, _disposeCts.Token);
+      if (result.IsFailure)
+      {
+        _errorMessage = result.Error.Message;
+      }
+      else
+      {
+        _isRestartModalOpen = false;
+        _scheduleDays = [];
+        _historyLoaded = false;
+        _selectedTab = BibleChallengeTabKind.Hoje;
+        if (result.Value.NewChallenge.TodayReading is { } today)
+        {
+          await LoadDayReadingAsync(today.DayNumber, today);
+        }
+      }
+    }
+    finally
+    {
+      _isBusyAction = false;
+      StateHasChanged();
+    }
+  }
+
+  private BibleChallengeSetupModel BuildSetupModel()
+  {
+    var estimatedEnd = _setupStartDate.AddDays(364);
+    var current = ChallengeService.CurrentChallenge;
+    return new BibleChallengeSetupModel(
+      SelectedStartDate: _setupStartDate,
+      EstimatedEndDateText: LiturgicalDateText.Format(estimatedEnd),
+      PreviousCyclesCount: current?.PreviousCyclesCount ?? 0,
+      CompletedCyclesCount: current?.CompletedCyclesCount ?? 0,
+      IsBusy: _isBusyAction,
+      ErrorMessage: _errorMessage);
+  }
+
+  private BibleChallengeScreenModel BuildActiveScreenModel()
+  {
+    var challenge = ChallengeService.CurrentChallenge!;
+    var cycle = challenge.ActiveCycle!;
+    var pace = challenge.Pace;
+    var todayDay = challenge.TodayReading;
+
+    var paceKind = ParsePaceStatus(pace?.Status);
+    var paceLabel = FormatPaceLabel(paceKind, pace?.DaysAhead ?? 0, pace?.DaysBehind ?? 0);
+
+    var chapters = _viewingDayReading is null
+      ? Array.Empty<BibleDayChapterViewModel>()
+      : _viewingDayReading.Chapters.Select(MapDayChapter).ToArray();
+
+    BibleDayChapterViewModel? standaloneVm = null;
+    if (_standaloneChapter is { } standalone)
+    {
+      standaloneVm = new BibleDayChapterViewModel(
+        standalone.CanonicalIndex,
+        standalone.BookOrder,
+        standalone.BookAbbreviation,
+        standalone.BookName,
+        standalone.ChapterNumber,
+        standalone.VerseCount,
+        standalone.TranslationName,
+        IsCompleted: false,
+        standalone.Verses.Select(v => new BibleVerseViewModel(v.Number, v.Text)).ToArray());
+    }
+
+    var scheduleItems = _scheduleDays.Select(d => new BibleScheduleDayItemModel(
+      d.DayNumber,
+      LiturgicalDateText.Format(d.ScheduledDate),
+      BibleChallengeService.FormatChapterRange(d.Chapters),
+      d.CompletedChapters,
+      d.TotalChapters,
+      d.TotalVerses,
+      d.IsCompleted,
+      IsToday: todayDay is not null && d.DayNumber == todayDay.DayNumber)).ToArray();
+
+    var testaments = challenge.TestamentProgress.Select(t => new BibleTestamentProgressViewModel(
+      t.Testament,
+      t.Label,
+      t.CompletedBooks,
+      t.TotalBooks,
+      t.CompletedChapters,
+      t.TotalChapters,
+      t.CompletionPercentage)).ToArray();
+
+    var runningChapterIndex = 1;
+    var books = new List<BibleBookProgressViewModel>(challenge.BookProgress.Count);
+    foreach (var b in challenge.BookProgress.OrderBy(x => x.BookOrder))
+    {
+      books.Add(new BibleBookProgressViewModel(
+        b.BookOrder,
+        b.Abbreviation,
+        b.CanonicalName,
+        b.Testament,
+        b.IsDeuterocanonical,
+        b.CompletedChapters,
+        b.TotalChapters,
+        b.CompletionPercentage,
+        b.IsCompleted,
+        FirstCanonicalIndex: runningChapterIndex));
+      runningChapterIndex += b.TotalChapters;
+    }
+
+    var history = _cycleHistory.Select(c => new BibleCycleHistoryItemModel(
+      c.Id,
+      string.Equals(c.Status, "Completed", StringComparison.OrdinalIgnoreCase) ? "Concluído" : "Arquivado",
+      $"{LiturgicalDateText.Format(c.StartDate)} — {LiturgicalDateText.Format(c.TargetEndDate)}",
+      c.CompletedChapters,
+      c.TotalChapters,
+      c.CompletionPercentage)).ToArray();
+
+    var viewingDayTitle = _viewingDayReading is not null
+      ? $"Dia {_viewingDayReading.DayNumber} · {FormatDayReadingRange(_viewingDayReading.Chapters)}"
+      : (_viewingDayNumber.HasValue ? $"Dia {_viewingDayNumber.Value}" : null);
+
+    var viewingDayDate = _viewingDayReading is not null
+      ? LiturgicalDateText.Format(_viewingDayReading.ScheduledDate)
+      : null;
+
+    return new BibleChallengeScreenModel(
+      CompletedChapters: cycle.CompletedChapters,
+      TotalChapters: cycle.TotalChapters,
+      CompletionPercentage: cycle.CompletionPercentage,
+      CurrentStreakDays: pace?.CurrentStreakDays ?? 0,
+      PaceStatus: paceKind,
+      PaceStatusLabel: paceLabel,
+      TargetEndDateText: LiturgicalDateText.Format(cycle.TargetEndDate),
+      Origin: _readingOrigin,
+      SelectedTab: _selectedTab,
+      TodayDayNumber: todayDay?.DayNumber,
+      ViewingDayNumber: _viewingDayNumber ?? todayDay?.DayNumber,
+      ViewingDayTitle: viewingDayTitle,
+      ViewingDayDateText: viewingDayDate,
+      IsViewingDayCompleted: _viewingDayReading?.IsCompleted ?? false,
+      IsLoadingReading: _isLoadingReading,
+      IsBusyAction: _isBusyAction,
+      Chapters: chapters,
+      StandaloneChapter: standaloneVm,
+      ScheduleFilter: _scheduleFilter,
+      IsLoadingSchedule: _isLoadingSchedule,
+      ScheduleDays: scheduleItems,
+      Testaments: testaments,
+      Books: books,
+      CycleHistory: history,
+      RecalculateModal: _recalculateModal,
+      IsRestartModalOpen: _isRestartModalOpen,
+      RestartStartDate: _restartStartDate,
+      StatusNotice: _statusNotice,
+      ErrorMessage: _errorMessage);
+  }
+
+  private static BibleDayChapterViewModel MapDayChapter(BibleDayChapterContentJson content) =>
+    new(
+      content.Chapter.CanonicalIndex,
+      content.Chapter.BookOrder,
+      content.Chapter.BookAbbreviation,
+      content.Chapter.BookName,
+      content.Chapter.ChapterNumber,
+      content.Chapter.VerseCount,
+      content.Chapter.TranslationName,
+      content.IsCompleted,
+      content.Chapter.Verses.Select(v => new BibleVerseViewModel(v.Number, v.Text)).ToArray());
+
+  private static string FormatDayReadingRange(IReadOnlyList<BibleDayChapterContentJson> chapters)
+  {
+    if (chapters.Count == 0)
+    {
+      return string.Empty;
+    }
+
+    var refs = chapters.Select(c => new BibleChallengeDayChapterRefJson(
+      c.Chapter.CanonicalIndex,
+      c.Chapter.BookOrder,
+      c.Chapter.BookAbbreviation,
+      c.Chapter.BookName,
+      c.Chapter.ChapterNumber,
+      c.Chapter.VerseCount,
+      c.IsCompleted,
+      c.CompletedOnDate)).ToArray();
+
+    return BibleChallengeService.FormatChapterRange(refs);
+  }
+
+  private static BiblePaceStatusKind ParsePaceStatus(string? status) =>
+    status?.Trim().ToLowerInvariant() switch
+    {
+      "adiantado" => BiblePaceStatusKind.Adiantado,
+      "atrasado" => BiblePaceStatusKind.Atrasado,
+      "prazovencido" => BiblePaceStatusKind.PrazoVencido,
+      _ => BiblePaceStatusKind.EmDia
+    };
+
+  private static string FormatPaceLabel(BiblePaceStatusKind status, int daysAhead, int daysBehind) =>
+    status switch
+    {
+      BiblePaceStatusKind.Adiantado => daysAhead == 1 ? "1 dia adiantado" : $"{daysAhead} dias adiantado",
+      BiblePaceStatusKind.Atrasado => daysBehind == 1 ? "1 dia em atraso" : $"{daysBehind} dias em atraso",
+      BiblePaceStatusKind.PrazoVencido => "Prazo encerrado",
+      _ => "Em dia"
+    };
+
+  private void GoToAccount() => Navigation.NavigateTo("/conta");
+
+  private void OpenSettings() => SettingsPanel.Open();
+
+  private void OnSessionChanged()
+  {
+    if (AccountSession.IsAuthenticated)
+    {
+      _ = InvokeAsync(LoadChallengeInitialAsync);
+    }
+    else
+    {
+      _isInitialLoading = false;
+      InvokeAsync(StateHasChanged);
+    }
+  }
+
+  private void OnServiceChanged() => InvokeAsync(StateHasChanged);
+
+  /// <inheritdoc />
+  public void Dispose()
+  {
+    AccountSession.Changed -= OnSessionChanged;
+    ChallengeService.Changed -= OnServiceChanged;
+    _disposeCts.Cancel();
+    _disposeCts.Dispose();
+  }
+}

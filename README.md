@@ -1,6 +1,6 @@
 # LITURG
 
-Aplicativo católico multiplataforma (**Web/PWA** e **Mobile Android/iOS**) de **liturgia diária**, **terços guiados**, **orações tradicionais**, **conta com conquistas e calendário devocional**, **assinaturas** e **Assistente Bíblico e Catequético com IA (RAG)**, construído em **.NET 10**.
+Aplicativo católico multiplataforma (**Web/PWA** e **Mobile Android/iOS**) de **liturgia diária**, **terços guiados**, **orações tradicionais**, **Desafio da Bíblia em 1 Ano**, **conta com conquistas e calendário devocional**, **assinaturas** e **Assistente Bíblico e Catequético com IA (RAG)**, construído em **.NET 10**.
 
 A experiência devocional básica funciona **offline-first e sem login**; conta, sincronização multi-dispositivo, calendário/conquistas e o Assistente Bíblico e Catequético expandem o app com segurança e controle de acesso no servidor.
 
@@ -33,11 +33,13 @@ A experiência devocional básica funciona **offline-first e sem login**; conta,
 | [docs/roadmaps/roadmap-pwa-desempenho.md](docs/roadmaps/roadmap-pwa-desempenho.md) | Otimizações de PWA, fontes, cache e desempenho |
 | [docs/roadmaps/roadmap_ai_assistent_implementation.md](docs/roadmaps/roadmap_ai_assistent_implementation.md) | Roteiro de implementação das assinaturas e do Assistente de IA (RAG) |
 | [docs/roadmaps/roadmap_backoffice_implementation.md](docs/roadmaps/roadmap_backoffice_implementation.md) | Roteiro de implementação do Backoffice separado e governança de LLM |
+| [docs/roadmaps/roadmap_bible_challenge_implementation.md](docs/roadmaps/roadmap_bible_challenge_implementation.md) | Roteiro de implementação do Desafio de Leitura da Bíblia em 1 Ano |
 | [docs/calendario-atividades-conta.md](docs/calendario-atividades-conta.md) | Especificação da aba Calendário e log de atividades devocionais |
 | [docs/assistant/configuracao-agente-ia.md](docs/assistant/configuracao-agente-ia.md) | Guia prático de configuração do Assistente de IA (provedores, exemplos e troubleshooting) |
 | [docs/assistant/corpus-curation.md](docs/assistant/corpus-curation.md) | Curadoria do corpus oficial (Bíblia Católica 73 livros + CIC 1–2865) |
 | [docs/assistant/rollout-checklist.md](docs/assistant/rollout-checklist.md) | Checklist operacional de rollout do Assistente e migrações |
 | [docs/backoffice/rollout-checklist.md](docs/backoffice/rollout-checklist.md) | Checklist operacional de Go-Live, proxy reverso e rollback do Backoffice |
+| [docs/bible/rollout-checklist.md](docs/bible/rollout-checklist.md) | Checklist operacional de rollout, ingestão CLI e smoke tests do Desafio da Bíblia |
 | [docs/politica-de-privacidade.md](docs/politica-de-privacidade.md) | Política de Privacidade (exibida em `/privacidade`) |
 | [docs/termos-de-servico.md](docs/termos-de-servico.md) | Termos de Serviço (exibidos em `/termos`) |
 | [first_version/](first_version/) | Protótipo Android original (referência histórica de conteúdo; fora da solution) |
@@ -49,6 +51,7 @@ A experiência devocional básica funciona **offline-first e sem login**; conta,
 - **Liturgia Diária:** busca leituras oficiais via API pública (timeout curto de 6s) com fallback automático para catálogo offline embutido, selo claro de origem (`CNBB • Atualizado` vs. `Modo offline`), cache em SQL Server no backend, `localStorage` no PWA e SQLite no Mobile.
 - **Terços Guiados:** **Santo Terço** (73 passos, seleção automática dos mistérios do dia — Gozosos, Dolorosos, Gloriosos e Luminosos), **Terço da Divina Misericórdia** (60 passos) e **Terço de São José** (63 passos), com arco de contas visual, háptica opcional no mobile e persistência de progresso.
 - **Orações Tradicionais:** catálogo versionado com 16 orações em 5 categorias (*Essenciais*, *Marianas*, *Eucarísticas*, *Manhã e Noite* e *Santos*), busca case-insensitive, favoritos e compartilhamento com assinatura `— Compartilhado via LITURG`.
+- **Desafio da Bíblia em 1 Ano:** jornada gratuita de leitura integral da **Bíblia Católica Apostólica Romana** (**73 livros**, **1.301 capítulos**, **34.746 versículos**) em **365 dias** em ordem canônica, com distribuição balanceada por volume de versículos, data de início configurável, marcação por capítulo ou dia inteiro, recálculo de ritmo por compressão, histórico de ciclos, cache local inteligente (`localStorage` LRU no Web/PWA e SQLite no Mobile) e integração com o **Calendário Devocional** (`DESAFIO_BIBLIA`) e **Conquistas**.
 - **Conta, Conquistas e Calendário Devocional:** cadastro/login por e-mail e senha ou login social (**Google**, **Microsoft** e **Apple**, exibidos dinamicamente conforme o `.env`), abas *Informações*, *Favoritos*, *Conquistas* (com modal celebrativo offline-first) e *Calendário* (log append-only de atividades devocionais), além de sincronização automática para os dados mais recentes no login.
 - **Assinaturas e Controle de Acesso (Entitlements):** integração com **Stripe**, **Google Play** e **Apple App Store**, validação criptográfica de webhooks, verificação de recibos pós-compra, supressão de anúncios para assinantes e política de autorização `RequireActiveSubscription`.
 - **Assistente Bíblico e Catequético (IA / RAG):** chat exclusivo para assinantes ativos, fundamentado exclusivamente na **Bíblia Católica** e no **Catecismo da Igreja Católica (CIC)** com busca vetorial/híbrida no SQL Server 2025, respostas progressivas via **Server-Sent Events (SSE)**, citações verificáveis, guardrails doutrinários, cotas diárias/mensais e observabilidade nativa de latência e custos.
@@ -60,9 +63,9 @@ A experiência devocional básica funciona **offline-first e sem login**; conta,
 
 | Camada | Tecnologia |
 | --- | --- |
-| **Backend** | Monólito modular em C# / **.NET 10** (`Liturg.slnx`) com 7 módulos: `Liturgy`, `Rosary`, `Prayers`, `Account`, `Subscriptions`, `Assistant` e `Backoffice` |
+| **Backend** | Monólito modular em C# / **.NET 10** (`Liturg.slnx`) com 8 módulos: `Liturgy`, `Rosary`, `Prayers`, `Account`, `Subscriptions`, `Assistant`, `Backoffice` e `Bible` |
 | **Host HTTP** | `Liturg.ApiHost` — Minimal APIs, OpenAPI nativo (`/openapi/v1.json`), **Scalar**, compressão Brotli/Gzip, CORS, Rate Limiting, JWT segregado e `/health` |
-| **Persistência** | **SQL Server 2025** + EF Core, com isolamento por schemas (`liturgy`, `rosary`, `prayers`, `account`, `subscriptions`, `assistant`, `backoffice`) e armazenamento vetorial nativo para RAG |
+| **Persistência** | **SQL Server 2025** + EF Core, com isolamento por schemas (`liturgy`, `rosary`, `prayers`, `account`, `subscriptions`, `assistant`, `backoffice`, `bible`) e armazenamento vetorial nativo para RAG |
 | **IA & RAG** | `Microsoft.Extensions.AI` + adaptador HTTP compatível com `/v1/embeddings` e `/v1/chat/completions` (OpenAI, Azure OpenAI, Gemini OpenAI-compat ou Ollama) |
 | **Frontend Web** | Blazor Web (`Liturg.Web`) + WebAssembly (`Liturg.Web.Client`) com suporte a PWA (`manifest.webmanifest`, `service-worker.js`) |
 | **Backoffice Web** | Blazor Web independente (`Liturg.Backoffice`, `InteractiveServer`), container isolado e desacoplado do app público |
@@ -93,8 +96,9 @@ src/
     Subscriptions/                  # Domain, Application, Infrastructure, Api (schema: subscriptions)
     Assistant/                      # Domain, Application, Infrastructure, Api (schema: assistant)
     Backoffice/                     # Domain, Application, Infrastructure, Api (schema: backoffice)
+    Bible/                          # Domain, Application, Infrastructure, Api (schema: bible)
   Host/
-    Liturg.ApiHost/                 # Composição dos 7 módulos, Scalar, CORS, Rate Limit, Auth, Migrations
+    Liturg.ApiHost/                 # Composição dos 8 módulos, Scalar, CORS, Rate Limit, Auth, Migrations
   Client/
     Liturg.Backoffice/              # Backoffice administrativo separado (Blazor InteractiveServer)
     Liturg.UI.Razor/                # Biblioteca visual e componentes (sem acoplamento a módulos)
@@ -108,14 +112,15 @@ tests/
   Ui/Liturg.Tests.Ui/               # Componentes e telas em bUnit
   Integration/Liturg.Tests.Integration/ # Testes HTTP ponta a ponta com SQL Server via Testcontainers
 tools/
-  Liturg.KnowledgeIngestor/         # CLI para validar, ingerir e avaliar o corpus RAG (Bíblia + CIC)
+  Liturg.KnowledgeIngestor/         # CLI para validar, ingerir (RAG e texto bíblico) e avaliar o corpus
   ExportPwaAssets/                  # Scripts Python para ícones PWA e fontes WOFF2
 scripts/
-  generate-migration-scripts.sh     # Gera scripts SQL idempotentes dos 7 DbContexts
+  generate-migration-scripts.sh     # Gera scripts SQL idempotentes dos 8 DbContexts
 docs/
-  adr/                              # ADRs 0001–0047
+  adr/                              # ADRs 0001–0054
   assistant/                        # Curadoria de corpus, dataset de eval e checklist de rollout
   backoffice/                       # Checklist de Go-Live, hardening de proxy e rollback do Backoffice
+  bible/                            # Checklist operacional de rollout e ingestão do Desafio da Bíblia
   roadmaps/                         # Roteiros de evolução do projeto
 ```
 
@@ -192,6 +197,23 @@ Todas as rotas exigem autenticação e assinatura ativa (`RequireActiveSubscript
 | `POST` | `/api/v1/assistant/sessions/{id}/messages/stream` | Envia pergunta e retorna stream **SSE** (`text/event-stream`) com eventos `delta`, `citations`, `completed` e `error`. Erros pré-stream (validação, assinatura, cota) retornam `ProblemDetails`. |
 | `DELETE` | `/api/v1/assistant/sessions/{id}` | Remove a sessão e suas mensagens em cascata. |
 
+### 7. Bible (`schema: bible`)
+
+Todas as rotas exigem autenticação (`RequireAuthorization()`, política de rate limit `autenticado`); as rotas de progresso pessoal retornam `Cache-Control: no-store`:
+
+| Método | Rota | Descrição |
+| --- | --- | --- |
+| `GET` | `/api/v1/biblia/desafio` | Retorna o estado consolidado do desafio ativo (ciclo, leitura do dia, ritmo, streak, progresso por livro/Testamento e histórico). |
+| `POST` | `/api/v1/biblia/desafio/iniciar` | Inicia um novo ciclo balanceado de 365 dias para os 1.301 capítulos canônicos. |
+| `POST` | `/api/v1/biblia/desafio/reiniciar` | Arquiva o ciclo ativo atual no histórico e inicia um novo ciclo atomicamente. |
+| `GET` | `/api/v1/biblia/desafio/cronograma` | Lista os dias do plano atual com estado de conclusão de cada capítulo. |
+| `GET` | `/api/v1/biblia/desafio/dias/{dayNumber}` | Retorna detalhes e texto integral dos capítulos de um dia específico do plano. |
+| `PUT` | `/api/v1/biblia/desafio/capitulos/{canonicalIndex}` | Marca ou desmarca a conclusão de um capítulo específico (`1..1301`). |
+| `POST` | `/api/v1/biblia/desafio/dias/{dayNumber}/concluir` | Conclui todos os capítulos pendentes de um dia em operação transacional. |
+| `POST` | `/api/v1/biblia/desafio/recalcular` | Pré-visualiza (`previewOnly`) ou aplica a redistribuição por compressão dos capítulos restantes. |
+| `GET` | `/api/v1/biblia/desafio/ciclos` | Lista o histórico de ciclos concluídos e arquivados da conta. |
+| `GET` | `/api/v1/biblia/capitulos/{canonicalIndex}` | Retorna o texto imutável de um capítulo canônico com `Cache-Control: private, max-age=86400` e `ETag`. |
+
 ---
 
 ## Clientes (Web/PWA e Mobile MAUI)
@@ -204,6 +226,7 @@ Ambos os clientes compartilham telas e regras por meio de `Liturg.UI.Razor` e `L
 - `/liturgia/{Date}` — Liturgia de uma data específica (`yyyy-MM-dd`)
 - `/tercos` e `/tercos/{Tipo}` — Hub e player guiado de terços
 - `/oracoes` e `/oracoes/{Id}` — Lista, busca e detalhe de orações
+- `/biblia` — Desafio da Bíblia em 1 Ano (leitura integrada, navegador de dias, progresso por livro e recálculo de ritmo)
 - `/assistente` — Assistente Bíblico e Catequético (chat SSE + paywall para não assinantes)
 - `/conta` — Perfil, login próprio/social, favoritos, conquistas e calendário devocional
 - `/privacidade` e `/termos` — Documentos legais
@@ -213,7 +236,7 @@ Ambos os clientes compartilham telas e regras por meio de `Liturg.UI.Razor` e `L
 
 | Aspecto | Web / PWA (`Liturg.Web` + `Liturg.Web.Client`) | Mobile (`Liturg.Mobile` — MAUI Blazor Hybrid) |
 | --- | --- | --- |
-| **Persistência local** | `localStorage` (preferências, progresso do terço, favoritos, cache de liturgia ao vivo) | SQLite em `FileSystem.AppDataDirectory/liturg.db` (`Liturg.Client.Device`) |
+| **Persistência local** | `localStorage` (preferências, progresso do terço, favoritos, cache de liturgia ao vivo e cache LRU de capítulos da Bíblia) | SQLite em `FileSystem.AppDataDirectory/liturg.db` (`Liturg.Client.Device`, incluindo `bible_chapter_cache`) |
 | **Callback OAuth social** | `${WEB_PUBLIC_URL}/conta-callback.html` | `liturg://auth/callback` |
 | **Recursos nativos** | Service Worker (casca PWA), Web Share API, SSR SEO | Háptica ao avançar contas do terço, folha nativa de compartilhamento |
 | **Endereço da API em Debug** | `Api:BaseUrl` em `appsettings.json` (padrão `http://localhost:5001`) | Android: `http://10.0.2.2:5001`; iOS: `http://127.0.0.1:5001` (bypass TLS restrito a `#if DEBUG`) |
@@ -239,13 +262,19 @@ dotnet run --project tools/Liturg.KnowledgeIngestor -- ingest \
 # Avaliar qualidade do retrieval com o dataset de referência
 dotnet run --project tools/Liturg.KnowledgeIngestor -- eval \
   --dataset docs/assistant/retrieval-eval-dataset.json
+
+# Simular ou executar ingestão do texto integral da Bíblia Católica (schema: bible)
+dotnet run --project tools/Liturg.KnowledgeIngestor -- ingest-bible \
+  --bible docs/data_fonts/biblia-catolica.json --dry-run
+dotnet run --project tools/Liturg.KnowledgeIngestor -- ingest-bible \
+  --bible docs/data_fonts/biblia-catolica.json
 ```
 
-Consulte [docs/assistant/corpus-curation.md](docs/assistant/corpus-curation.md) para o formato canônico do corpus.
+Consulte [docs/assistant/corpus-curation.md](docs/assistant/corpus-curation.md) para o formato canônico do corpus e [docs/bible/rollout-checklist.md](docs/bible/rollout-checklist.md) para o procedimento operacional da Bíblia.
 
 ### Scripts SQL idempotentes (`scripts/generate-migration-scripts.sh`)
 
-Gera os scripts `.idempotent.sql` para todos os 7 `DbContext`s (`Liturgy`, `Rosary`, `Prayers`, `Account`, `Subscriptions`, `Assistant`, `Backoffice`) para aplicação controlada em produção (quando `DATABASE_AUTO_MIGRATE=false`):
+Gera os scripts `.idempotent.sql` para todos os 8 `DbContext`s (`Liturgy`, `Rosary`, `Prayers`, `Account`, `Subscriptions`, `Assistant`, `Backoffice`, `Bible`) para aplicação controlada em produção (quando `DATABASE_AUTO_MIGRATE=false`):
 
 ```bash
 dotnet build src/Host/Liturg.ApiHost/Liturg.ApiHost.csproj
@@ -372,9 +401,9 @@ dotnet test tests/Integration/Liturg.Tests.Integration/Liturg.Tests.Integration.
 ### Pipeline CI (`.github/workflows/ci-tests.yml`)
 
 Disparado em push para `main` / `feat/**` e pull requests para `main`, com quatro jobs:
-1. **Build, Unit & UI Tests** (instala `maui-android`, roda `Liturg.Tests.Unit`, `Liturg.Tests.Ui` e valida publish em `Release` de `Liturg.Backoffice`).
+1. **Build, Unit & UI Tests** (instala `maui-android`, roda `Liturg.Tests.Unit`, `Liturg.Tests.Ui`, valida build em `Release` de `Liturg.ApiHost`, `Liturg.Web`, `Liturg.Web.Client` e `Liturg.Mobile`, e valida publish em `Release` de `Liturg.Backoffice`).
 2. **Integration Tests** (roda `Liturg.Tests.Integration` em `Release` com SQL Server).
-3. **Generate Idempotent SQL Migration Scripts** (executa `scripts/generate-migration-scripts.sh`, verifica os 7 arquivos `.idempotent.sql` e publica o artefato `liturg-sql-migrations`).
+3. **Generate Idempotent SQL Migration Scripts** (executa `scripts/generate-migration-scripts.sh`, verifica os 8 arquivos `.idempotent.sql` e publica o artefato `liturg-sql-migrations`).
 4. **Validate Production Compose & Backoffice Docker Image** (valida `docker-compose.prod.yml` e compila `src/Client/Liturg.Backoffice/Dockerfile`).
 
 ---
@@ -423,6 +452,17 @@ Disparado em push para `main` / `feat/**` e pull requests para `main`, com quatr
 | 4 | APIs analíticas de consumo, custos, anomalias e exportação CSV de LLM | **Concluída** |
 | 5 | Aplicação web separada (`Liturg.Backoffice`, Blazor `InteractiveServer` + `bUnit`) | **Concluída** |
 | 6 | Infraestrutura separada (Docker/Compose), endurecimento, CI/CD e Go-Live | **Concluída** |
+
+### Desafio da Bíblia em 1 Ano ([roadmap_bible_challenge_implementation.md](docs/roadmaps/roadmap_bible_challenge_implementation.md))
+
+| Fase | Nome | Status |
+| --- | --- | --- |
+| 0 | Governança, ADRs (`0052–0054`), cânon compartilhado e estrutura do módulo `Bible` | **Concluída** |
+| 1 | Texto bíblico (`schema: bible`), algoritmo de balanceamento por versículos e CLI `ingest-bible` | **Concluída** |
+| 2 | Domínio do desafio (`BibleChallengeCycle`), compressão de ritmo e APIs `/api/v1/biblia/*` | **Concluída** |
+| 3 | Integração com Calendário Devocional (`DESAFIO_BIBLIA`) e Conquistas em `/conta` | **Concluída** |
+| 4 | Interface `/biblia`, navegação e cache local inteligente (PWA LRU / Mobile SQLite) | **Concluída** |
+| 5 | Qualidade, segurança, CI/CD (8 scripts SQL + builds `Release`) e checklist de rollout | **Concluída** |
 
 ---
 
@@ -477,6 +517,9 @@ Disparado em push para `main` / `feat/**` e pull requests para `main`, com quatr
 | [0045](docs/adr/0045-apis-analiticas-custos-anomalias-llm.md) | APIs analíticas de consumo, custos, anomalias e exportação CSV de LLM |
 | [0046](docs/adr/0046-aplicacao-web-separada-backoffice.md) | Aplicação web separada `Liturg.Backoffice` (`InteractiveServer`) |
 | [0047](docs/adr/0047-infraestrutura-isolada-cicd-golive-backoffice.md) | Infraestrutura isolada, endurecimento de rede, CI/CD e Go-Live do Backoffice |
+| [0052](docs/adr/0052-modulo-bible-canon-compartilhado-e-ingestao-cli.md) | Módulo `Liturg.Modules.Bible`, cânon católico compartilhado e ingestão CLI |
+| [0053](docs/adr/0053-dominio-desafio-biblia-balanceamento-e-ciclos.md) | Domínio do Desafio da Bíblia, balanceamento por versículos, compressão e ciclos |
+| [0054](docs/adr/0054-experiencia-biblia-cache-local-e-integracao-conta.md) | Experiência `/biblia`, cache local inteligente e integração com Conta |
 
 ---
 

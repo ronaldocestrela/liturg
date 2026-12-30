@@ -5,7 +5,7 @@ namespace Liturg.Client.Shared.Abstractions;
 /// para histórico offline e sincronização append-only.
 /// </summary>
 /// <param name="Id">Identificador único gerado no cliente.</param>
-/// <param name="ActivityKind">Tipo da atividade (<c>LEITURA_DIARIA</c> ou <c>ORACAO</c>).</param>
+/// <param name="ActivityKind">Tipo da atividade (<c>LEITURA_DIARIA</c>, <c>ORACAO</c> ou <c>DESAFIO_BIBLIA</c>).</param>
 /// <param name="ReferenceDate">Data civil de referência da atividade.</param>
 /// <param name="ReferenceId">Identificador opcional do recurso associado (ex.: id da oração).</param>
 /// <param name="Title">Título legível da atividade no momento do registro.</param>
@@ -32,6 +32,11 @@ public interface IDevotionalActivityStore
   /// Token estável para oração realizada.
   /// </summary>
   const string PrayerKind = "ORACAO";
+
+  /// <summary>
+  /// Token estável para dia concluído no Desafio da Bíblia em 1 Ano.
+  /// </summary>
+  const string BibleChallengeKind = "DESAFIO_BIBLIA";
 
   /// <summary>
   /// Versão conhecida do log sincronizado de atividades.
@@ -82,4 +87,18 @@ public interface IDevotionalActivityStore
       string.Equals(e.ActivityKind, PrayerKind, StringComparison.OrdinalIgnoreCase)
       && e.ReferenceDate == date
       && string.Equals(e.ReferenceId, prayerId, StringComparison.OrdinalIgnoreCase));
+
+  /// <summary>
+  /// Indica se o dia informado do ciclo do Desafio da Bíblia já foi registrado no log local.
+  /// </summary>
+  /// <param name="cycleId">Identificador do ciclo do desafio.</param>
+  /// <param name="dayNumber">Número sequencial do dia no cronograma.</param>
+  /// <returns><c>true</c> quando o dia já consta registrado no log local.</returns>
+  bool HasBibleChallengeDayCompleted(Guid cycleId, int dayNumber)
+  {
+    var referenceId = $"biblia:{cycleId:D}:dia-{dayNumber}";
+    return Entries.Any(e =>
+      string.Equals(e.ActivityKind, BibleChallengeKind, StringComparison.OrdinalIgnoreCase)
+      && string.Equals(e.ReferenceId, referenceId, StringComparison.OrdinalIgnoreCase));
+  }
 }

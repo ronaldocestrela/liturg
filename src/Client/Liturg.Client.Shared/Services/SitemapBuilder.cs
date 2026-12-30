@@ -28,6 +28,7 @@ public static class SitemapBuilder
     {
       ("/", "daily", "1.0"),
       ("/liturgia", "daily", "1.0"),
+      ("/biblia", "weekly", "0.9"),
       ("/tercos", "weekly", "0.9"),
       ("/oracoes", "weekly", "0.9"),
       ("/termos", "yearly", "0.3"),

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Liturg.SharedKernel.Bible;
 
 namespace Liturg.Modules.Assistant.Domain.Knowledge;
 

@@ -70,6 +70,13 @@ jobs:
       - name: Run UI Tests (bUnit - Release)
         run: dotnet test tests/Ui/Liturg.Tests.Ui/Liturg.Tests.Ui.csproj --configuration Release --verbosity normal
 
+      - name: Build ApiHost, Web, Web.Client & Mobile (Release validation)
+        run: |
+          dotnet build src/Host/Liturg.ApiHost/Liturg.ApiHost.csproj --configuration Release --no-restore
+          dotnet build src/Client/Liturg.Web/Liturg.Web.csproj --configuration Release --no-restore
+          dotnet build src/Client/Liturg.Web.Client/Liturg.Web.Client.csproj --configuration Release --no-restore
+          dotnet build src/Client/Liturg.Mobile/Liturg.Mobile.csproj -f net10.0-android --configuration Release --no-restore
+
       - name: Publish Backoffice Web (Release validation)
         run: dotnet publish src/Client/Liturg.Backoffice/Liturg.Backoffice.csproj --configuration Release --no-restore -o artifacts/backoffice-publish
 
@@ -114,7 +121,7 @@ jobs:
       - name: Build ApiHost
         run: dotnet build src/Host/Liturg.ApiHost/Liturg.ApiHost.csproj --configuration Debug
 
-      - name: Generate idempotent SQL scripts for all 7 modules (including account, assistant & backoffice)
+      - name: Generate idempotent SQL scripts for all 8 modules (including account, assistant, backoffice & bible)
         run: |
           chmod +x scripts/generate-migration-scripts.sh
           ./scripts/generate-migration-scripts.sh artifacts/migrations
@@ -128,7 +135,8 @@ jobs:
             04-account.idempotent.sql \
             05-subscriptions.idempotent.sql \
             06-assistant.idempotent.sql \
-            07-backoffice.idempotent.sql; do
+            07-backoffice.idempotent.sql \
+            08-bible.idempotent.sql; do
             test -s "artifacts/migrations/${script}" || { echo "Script ausente ou vazio: ${script}"; exit 1; }
           done
 

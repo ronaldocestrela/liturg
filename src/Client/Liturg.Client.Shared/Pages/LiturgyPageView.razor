@@ -5,7 +5,10 @@
 @inject SettingsPanelService SettingsPanel
 @inject IDevotionalActivityStore Activities
 @inject AccountSyncService AccountSync
+@inject IServiceProvider ServiceProvider
+@implements IDisposable
 @using Liturg.Client.Shared.ApiContracts
+@using Microsoft.Extensions.DependencyInjection
 @using Liturg.Modules.Liturgy.Domain
 
 <PageTitle>@ProductMark.Name — Liturgia</PageTitle>
@@ -25,6 +28,8 @@ else
                    OnShare="ShareAsync"
                    OnOpenSettings="OpenSettings"
                    OnQuickStartRosary="QuickStartRosary"
+                   BibleChallengeShortcut="@(_bibleChallenge?.BuildShortcutModel())"
+                   OnOpenBibleChallenge="OpenBibleChallenge"
                    ShowCompletionAction="true"
                    IsReadingCompleted="@_isReadingCompleted"
                    OnMarkReadingCompleted="MarkReadingCompletedAsync" />
@@ -41,9 +46,29 @@ else
   private DateOnly _date;
   private int _loadGeneration;
   private bool _isReadingCompleted;
+  private bool _bibleShortcutLoaded;
+  private BibleChallengeService? _bibleChallenge;
+  private AccountSessionService? _accountSession;
+
+  protected override void OnInitialized()
+  {
+    _bibleChallenge = ServiceProvider.GetService<BibleChallengeService>();
+    _accountSession = ServiceProvider.GetService<AccountSessionService>();
+    if (_bibleChallenge is not null)
+    {
+      _bibleChallenge.Changed += OnBibleChallengeChanged;
+    }
+  }
 
   protected override async Task OnParametersSetAsync()
   {
+    if (!_bibleShortcutLoaded
+        && _accountSession is { IsAuthenticated: true }
+        && _bibleChallenge is { CurrentChallenge: null })
+    {
+      _bibleShortcutLoaded = true;
+      _ = _bibleChallenge.RefreshChallengeAsync(CancellationToken.None);
+    }
     var newDate = ParseDateOrToday(Date);
     if (newDate == _date && _loadResult is not null)
     {
@@ -138,6 +163,19 @@ else
   private void OpenSettings() => SettingsPanel.Open();
 
   private void QuickStartRosary() => Navigation.NavigateTo("/tercos/SANTO_TERCO");
+
+  private void OpenBibleChallenge() => Navigation.NavigateTo("/biblia");
+
+  private void OnBibleChallengeChanged() => InvokeAsync(StateHasChanged);
+
+  /// <inheritdoc />
+  public void Dispose()
+  {
+    if (_bibleChallenge is not null)
+    {
+      _bibleChallenge.Changed -= OnBibleChallengeChanged;
+    }
+  }
 
   private async Task MarkReadingCompletedAsync()
   {

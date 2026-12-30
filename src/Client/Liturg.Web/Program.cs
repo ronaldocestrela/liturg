@@ -33,13 +33,19 @@ builder.Services.AddScoped<IShareService, ShareService>();
 builder.Services.AddSingleton<IHapticFeedbackService, NullHapticFeedbackService>();
 builder.Services.AddScoped<SettingsPanelService>();
 builder.Services.AddScoped<IAchievementCelebrationStore, WebAchievementCelebrationStore>();
-builder.Services.AddScoped<AchievementCelebrationService>();
 builder.Services.AddScoped<IFavoritesStore, WebFavoritesStore>();
 builder.Services.AddScoped<IRosaryCompletionStore, WebRosaryCompletionStore>();
+builder.Services.AddScoped<IDevotionalActivityStore, WebDevotionalActivityStore>();
 builder.Services.AddScoped<IExternalAuthProviderClient, WebExternalAuthProviderClient>();
 builder.Services.AddScoped<AccountApiClient>();
 builder.Services.AddScoped<AccountSyncService>();
 builder.Services.AddScoped<AccountSessionService>();
+builder.Services.AddScoped<BibleChallengeApiClient>();
+builder.Services.AddScoped<IBibleChallengeApiClient>(sp => sp.GetRequiredService<BibleChallengeApiClient>());
+builder.Services.AddSingleton<IBibleChapterCacheStore, NullBibleChapterCacheStore>();
+builder.Services.AddScoped<BibleChallengeAchievementsStateService>();
+builder.Services.AddScoped<AchievementCelebrationService>();
+builder.Services.AddScoped<BibleChallengeService>();
 builder.Services.AddScoped(sp =>
 {
   var config = sp.GetRequiredService<IConfiguration>();

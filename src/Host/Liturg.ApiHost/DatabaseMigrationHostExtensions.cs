@@ -1,6 +1,7 @@
 using Liturg.Modules.Account.Infrastructure.Persistence;
 using Liturg.Modules.Assistant.Infrastructure.Persistence;
 using Liturg.Modules.Backoffice.Infrastructure.Persistence;
+using Liturg.Modules.Bible.Infrastructure.Persistence;
 using Liturg.Modules.Liturgy.Infrastructure.Persistence;
 using Liturg.Modules.Prayers.Infrastructure.Persistence;
 using Liturg.Modules.Rosary.Infrastructure.Persistence;
@@ -15,7 +16,7 @@ namespace Liturg.ApiHost;
 public static class DatabaseMigrationHostExtensions
 {
   /// <summary>
-  /// Executa <see cref="RelationalDatabaseFacadeExtensions.MigrateAsync(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade, CancellationToken)"/> para Liturgy, Rosary, Prayers, Account, Subscriptions e Assistant,
+  /// Executa <see cref="RelationalDatabaseFacadeExtensions.MigrateAsync(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade, CancellationToken)"/> para Liturgy, Rosary, Prayers, Account, Subscriptions, Assistant, Backoffice e Bible,
   /// respeitando a flag <c>Database:AutoMigrateOnStartup</c> (padrão <c>true</c>) para permitir migrations pré-deploy em produção (ADR-0040).
   /// </summary>
   /// <param name="app">Aplicação ASP.NET Core configurada.</param>
@@ -34,6 +35,7 @@ public static class DatabaseMigrationHostExtensions
     var subscriptions = scope.ServiceProvider.GetRequiredService<SubscriptionsDbContext>();
     var assistant = scope.ServiceProvider.GetRequiredService<AssistantDbContext>();
     var backoffice = scope.ServiceProvider.GetRequiredService<BackofficeDbContext>();
+    var bible = scope.ServiceProvider.GetRequiredService<BibleDbContext>();
 
     await liturgy.Database.MigrateAsync();
     await rosary.Database.MigrateAsync();
@@ -42,5 +44,6 @@ public static class DatabaseMigrationHostExtensions
     await subscriptions.Database.MigrateAsync();
     await assistant.Database.MigrateAsync();
     await backoffice.Database.MigrateAsync();
+    await bible.Database.MigrateAsync();
   }
 }

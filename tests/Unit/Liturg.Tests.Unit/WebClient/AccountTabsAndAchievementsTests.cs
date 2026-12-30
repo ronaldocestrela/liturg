@@ -63,14 +63,14 @@ public sealed class AccountTabsAndAchievementsTests
   }
 
   /// <summary>
-  /// Sem conclusões nem favoritos, todos os marcos permanecem bloqueados com progresso zero.
+  /// Sem conclusões nem favoritos, todos os 14 marcos (6 gerais + 8 do Desafio da Bíblia) permanecem bloqueados com progresso zero.
   /// </summary>
   [Fact]
   public void Avaliador_sem_historico_retorna_todos_marcos_em_progresso()
   {
     var achievements = AccountAchievementsEvaluator.Evaluate([], favoritesCount: 0);
 
-    Assert.Equal(6, achievements.Count);
+    Assert.Equal(14, achievements.Count);
     Assert.All(achievements, a =>
     {
       Assert.False(a.IsUnlocked);
@@ -127,6 +127,48 @@ public sealed class AccountTabsAndAchievementsTests
     Assert.True(achievements["tesouro-oracoes"].IsUnlocked);
     Assert.Equal(3, achievements["tesouro-oracoes"].CurrentProgress);
     Assert.Equal("Alcançada em 5 de dezembro de 2026", achievements["tesouro-oracoes"].UnlockedAtLabel);
+  }
+
+  /// <summary>
+  /// Avalia corretamente os 8 marcos do Desafio da Bíblia a partir do resumo acumulado all-time.
+  /// </summary>
+  [Fact]
+  public void Avaliador_desbloqueia_marcos_do_desafio_da_biblia()
+  {
+    var bible = new BibleChallengeAchievementsSnapshot(
+      TotalCompletedDays: 35,
+      LongestStreakDays: 9,
+      PentateuchCompletedBooks: 5,
+      GospelsCompletedBooks: 4,
+      OldTestamentCompletedBooks: 46,
+      NewTestamentCompletedBooks: 12,
+      CompletedCyclesCount: 0);
+
+    var achievements = AccountAchievementsEvaluator.Evaluate([], favoritesCount: 0, bibleProgress: bible)
+      .ToDictionary(a => a.Id, StringComparer.Ordinal);
+
+    Assert.True(achievements["biblia-primeiro-passo"].IsUnlocked);
+    Assert.True(achievements["biblia-perseveranca-7"].IsUnlocked);
+    Assert.True(achievements["biblia-constancia-30"].IsUnlocked);
+    Assert.True(achievements["biblia-pentateuco"].IsUnlocked);
+    Assert.True(achievements["biblia-evangelhos"].IsUnlocked);
+    Assert.True(achievements["biblia-antigo-testamento"].IsUnlocked);
+
+    Assert.False(achievements["biblia-novo-testamento"].IsUnlocked);
+    Assert.Equal(12, achievements["biblia-novo-testamento"].CurrentProgress);
+    Assert.Equal(27, achievements["biblia-novo-testamento"].TargetProgress);
+
+    Assert.False(achievements["biblia-um-ano"].IsUnlocked);
+    Assert.Equal(0, achievements["biblia-um-ano"].CurrentProgress);
+
+    var completed = AccountAchievementsEvaluator.Evaluate(
+        [],
+        favoritesCount: 0,
+        bibleProgress: bible with { NewTestamentCompletedBooks = 27, CompletedCyclesCount = 1 })
+      .ToDictionary(a => a.Id, StringComparer.Ordinal);
+
+    Assert.True(completed["biblia-novo-testamento"].IsUnlocked);
+    Assert.True(completed["biblia-um-ano"].IsUnlocked);
   }
 
   /// <summary>

@@ -167,6 +167,21 @@ public sealed class PageMetadataResolverTests
   }
 
   /// <summary>
+  /// Rota /biblia retorna metadados indexáveis do Desafio da Bíblia em 1 Ano.
+  /// </summary>
+  [Fact]
+  public void Resolve_bible_route_returns_indexable_metadata()
+  {
+    var meta = PageMetadataResolver.Resolve("/biblia");
+
+    Assert.Equal("LITURG — Desafio da Bíblia em 1 Ano", meta.Title);
+    Assert.Equal("/biblia", meta.CanonicalPath);
+    Assert.Equal("website", meta.OgType);
+    Assert.Equal("index, follow", meta.Robots);
+    Assert.Contains("/biblia", SitemapBuilder.BuildXml("https://liturg.app", "https", "liturg.app"), StringComparison.Ordinal);
+  }
+
+  /// <summary>
   /// Rotas legais (/termos e /privacidade) retornam metadados indexáveis e canônicos.
   /// </summary>
   [Theory]

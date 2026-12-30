@@ -25,6 +25,10 @@ public sealed class ContractsAndPackagingGuardTests
     "Liturg.Modules.Backoffice.Application",
     "Liturg.Modules.Backoffice.Infrastructure",
     "Liturg.Modules.Backoffice.Api",
+    "Liturg.Modules.Bible.Domain",
+    "Liturg.Modules.Bible.Application",
+    "Liturg.Modules.Bible.Infrastructure",
+    "Liturg.Modules.Bible.Api",
     "Liturg.Backoffice",
   ];
 
@@ -129,7 +133,8 @@ public sealed class ContractsAndPackagingGuardTests
         && (buildPropsText.Contains(projectName, StringComparison.OrdinalIgnoreCase)
           || (projectName.StartsWith("Liturg.Modules.Subscriptions.", StringComparison.Ordinal) && buildPropsText.Contains("Liturg.Modules.Subscriptions.", StringComparison.Ordinal))
           || (projectName.StartsWith("Liturg.Modules.Assistant.", StringComparison.Ordinal) && buildPropsText.Contains("Liturg.Modules.Assistant.", StringComparison.Ordinal))
-          || (projectName.StartsWith("Liturg.Modules.Backoffice.", StringComparison.Ordinal) && buildPropsText.Contains("Liturg.Modules.Backoffice.", StringComparison.Ordinal)));
+          || (projectName.StartsWith("Liturg.Modules.Backoffice.", StringComparison.Ordinal) && buildPropsText.Contains("Liturg.Modules.Backoffice.", StringComparison.Ordinal))
+          || (projectName.StartsWith("Liturg.Modules.Bible.", StringComparison.Ordinal) && buildPropsText.Contains("Liturg.Modules.Bible.", StringComparison.Ordinal)));
 
       if (!hasInCsproj && !hasInBuildProps)
       {
