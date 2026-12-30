@@ -46,5 +46,6 @@ public enum LiturgIconKind
   Replay15,
   Forward15,
   Headphones,
-  Download
+  Download,
+  Rosary
 }
