@@ -45,5 +45,6 @@ public enum LiturgIconKind
   SkipNext,
   Replay15,
   Forward15,
-  Headphones
+  Headphones,
+  Download
 }

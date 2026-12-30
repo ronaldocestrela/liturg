@@ -117,6 +117,36 @@
                 </button>
             }
 
+            @if (audio.HasActiveSubscription
+                && audio.SupportsOfflineDownload
+                && (OnDownloadLiturgyAudio.HasDelegate || OnRemoveOfflineLiturgyAudio.HasDelegate))
+            {
+                @if (audio.IsDownloadedOffline && OnRemoveOfflineLiturgyAudio.HasDelegate)
+                {
+                    <button type="button"
+                            class="audio-offline-btn audio-offline-btn-done"
+                            data-liturgy-audio-action="remove-offline"
+                            disabled="@audio.IsDownloadingOffline"
+                            @onclick="OnRemoveOfflineLiturgyAudio">
+                        <LiturgIcon Name="LiturgIconKind.CheckCircle" Size="16" />
+                        <span>Disponível offline</span>
+                    </button>
+                }
+                else if (OnDownloadLiturgyAudio.HasDelegate)
+                {
+                    <button type="button"
+                            class="audio-offline-btn"
+                            data-liturgy-audio-action="download-offline"
+                            disabled="@audio.IsDownloadingOffline"
+                            @onclick="OnDownloadLiturgyAudio">
+                        <LiturgIcon Name="@(audio.IsDownloadingOffline ? LiturgIconKind.Refresh : LiturgIconKind.Download)"
+                                    Size="16"
+                                    CssClass="@(audio.IsDownloadingOffline ? "audio-spin" : null)" />
+                        <span>@(audio.IsDownloadingOffline ? (audio.DownloadProgressLabel ?? "Baixando…") : "Baixar para ouvir offline")</span>
+                    </button>
+                }
+            }
+
             @if (!string.IsNullOrWhiteSpace(audio.ErrorMessage))
             {
                 <p class="audio-inline-error" role="alert" data-liturgy-audio-error="true">@audio.ErrorMessage</p>
@@ -251,6 +281,18 @@
   /// </summary>
   [Parameter]
   public EventCallback<string> OnPlaySectionAudio { get; set; }
+
+  /// <summary>
+  /// Callback opcional (exclusivo Mobile) para baixar os áudios da Liturgia da Palavra para reprodução offline.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnDownloadLiturgyAudio { get; set; }
+
+  /// <summary>
+  /// Callback opcional (exclusivo Mobile) para remover os áudios offline da Liturgia da Palavra exibida.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnRemoveOfflineLiturgyAudio { get; set; }
 
   private string? SelectedTabSectionKey
   {

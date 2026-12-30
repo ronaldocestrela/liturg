@@ -256,4 +256,67 @@ public sealed class AudioPlayerUiTests : BunitContext
 
     Assert.Contains("Preparando narração de Gênesis 1 pela primeira vez", loadingCut.Find("[data-bible-audio-action='play-day']").TextContent);
   }
+
+  [Fact]
+  public void Mobile_offline_download_exibe_botoes_apenas_quando_SupportsOfflineDownload_ativo()
+  {
+    var liturgyModel = new LiturgyScreenModel(
+      DateKicker: "QUARTA-FEIRA • 30 DE DEZEMBRO",
+      CelebrationTitle: "6º Dia na Oitava do Natal",
+      Origin: ContentOriginKind.AoVivo,
+      LiturgicalColor: LiturgicalColor.FromRaw("Branco"),
+      Tabs: [new LiturgyTabModel("primeira", "1ª Leitura", true)],
+      Reading: new ReadingBlockModel("1ª LEITURA", "Leitura", "Texto."),
+      Acclamation: null,
+      Meditation: string.Empty,
+      TodayRosaryMysteryTitle: "Mistérios Gloriosos",
+      IsSelectedDateToday: true);
+
+    // Web/PWA (SupportsOfflineDownload = false): não renderiza botão de download offline.
+    var webCut = Render<LiturgyScreen>(p => p
+      .Add(x => x.Model, liturgyModel)
+      .Add(x => x.AudioAction, new LiturgyAudioActionModel(true, false, null, null, false, SupportsOfflineDownload: false))
+      .Add(x => x.OnPlayLiturgyAudio, () => { })
+      .Add(x => x.OnDownloadLiturgyAudio, () => { }));
+
+    Assert.Empty(webCut.FindAll("[data-liturgy-audio-action='download-offline']"));
+
+    // Mobile (SupportsOfflineDownload = true): renderiza e aciona callback de download offline.
+    var downloadClicked = false;
+    var mobileCut = Render<LiturgyScreen>(p => p
+      .Add(x => x.Model, liturgyModel)
+      .Add(x => x.AudioAction, new LiturgyAudioActionModel(true, false, null, null, false, SupportsOfflineDownload: true))
+      .Add(x => x.OnPlayLiturgyAudio, () => { })
+      .Add(x => x.OnDownloadLiturgyAudio, () => downloadClicked = true));
+
+    var downloadBtn = mobileCut.Find("[data-liturgy-audio-action='download-offline']");
+    Assert.Contains("Baixar para ouvir offline", downloadBtn.TextContent);
+    downloadBtn.Click();
+    Assert.True(downloadClicked);
+  }
+
+  [Fact]
+  public void AccountScreen_exibe_secao_audios_offline_apenas_no_Mobile_com_espaco_e_limpeza()
+  {
+    // Web/PWA (OfflineAudio = null): não renderiza a seção de áudios offline.
+    var webAccount = Render<AccountScreen>(p => p
+      .Add(x => x.Model, new AccountScreenModel(IsAuthenticated: true, DisplayName: "Maria", Email: "maria@liturg.app")));
+    Assert.Empty(webAccount.FindAll("[data-account-offline-audio]"));
+
+    // Mobile (IsSupported = true): exibe espaço ocupado e dispara limpeza.
+    var cleared = false;
+    var mobileAccount = Render<AccountScreen>(p => p
+      .Add(x => x.Model, new AccountScreenModel(
+        IsAuthenticated: true,
+        DisplayName: "Maria",
+        Email: "maria@liturg.app",
+        OfflineAudio: new AccountOfflineAudioModel(IsSupported: true, TrackCount: 4, FormattedSize: "14,2 MB")))
+      .Add(x => x.OnClearOfflineAudio, () => cleared = true));
+
+    Assert.Equal("14,2 MB", mobileAccount.Find("[data-offline-audio-size]").TextContent.Trim());
+    Assert.Contains("4 faixas baixadas", mobileAccount.Find("[data-offline-audio-count]").TextContent);
+
+    mobileAccount.Find("[data-account-action='clear-offline-audio']").Click();
+    Assert.True(cleared);
+  }
 }

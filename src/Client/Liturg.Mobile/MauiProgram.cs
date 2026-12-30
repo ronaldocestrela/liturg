@@ -108,6 +108,7 @@ public static class MauiProgram
     builder.Services.AddSingleton<INativeStoreBillingBridge, NullNativeStoreBillingBridge>();
     builder.Services.AddSingleton<ISubscriptionPurchaseClient, MauiSubscriptionPurchaseClient>();
     builder.Services.AddSingleton<IAdSuppressionService, NullAdSuppressionService>();
+    builder.Services.AddSingleton<IOfflineSubscriptionSnapshotStore, MauiSecureSubscriptionSnapshotStore>();
     builder.Services.AddSingleton<SubscriptionsApiClient>();
     builder.Services.AddSingleton<SubscriptionStateService>();
     builder.Services.AddSingleton<AssistantApiClient>();
@@ -127,8 +128,31 @@ public static class MauiProgram
         Timeout = AudioHttpClient.DefaultTimeout
       });
     });
+    builder.Services.AddSingleton(_ =>
+    {
+      var handler = new HttpClientHandler();
+#if DEBUG
+      handler.ServerCertificateCustomValidationCallback = static (_, _, _, _) => true;
+#endif
+      return new AudioDownloadHttpClient(new HttpClient(handler)
+      {
+        Timeout = AudioDownloadHttpClient.DefaultTimeout
+      });
+    });
+    builder.Services.AddSingleton<IOfflineAudioStore>(sp =>
+      new SqliteOfflineAudioStore(
+        sp.GetRequiredService<LiturgSqliteDatabase>(),
+        Path.Combine(FileSystem.AppDataDirectory, "audio_cache")));
     builder.Services.AddSingleton<IAudioApiClient, AudioApiClient>();
-    builder.Services.AddSingleton<IAudioPlaybackService, NullAudioPlaybackService>();
+#if ANDROID
+    builder.Services.AddSingleton<INativeAudioPlatformPlayer, Platforms.Android.Audio.AndroidNativeAudioPlayer>();
+#elif IOS || MACCATALYST
+    builder.Services.AddSingleton<INativeAudioPlatformPlayer, Platforms.iOS.Audio.IosNativeAudioPlayer>();
+#else
+    builder.Services.AddSingleton<INativeAudioPlatformPlayer, FallbackNativeAudioPlayer>();
+#endif
+    builder.Services.AddSingleton<IAudioPlaybackService, NativeAudioPlaybackService>();
+    builder.Services.AddSingleton<OfflineAudioDownloadManager>();
     builder.Services.AddSingleton<AudioPlayerCoordinator>();
 
 #if DEBUG

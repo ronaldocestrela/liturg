@@ -12,6 +12,8 @@ public sealed class SubscriptionStateService : IDisposable
   private readonly AccountSessionService _accountSession;
   private readonly SubscriptionsApiClient _api;
   private readonly ISubscriptionPurchaseClient _purchaseClient;
+  private readonly IOfflineSubscriptionSnapshotStore _offlineSnapshotStore;
+  private readonly TimeProvider _timeProvider;
   private Task<Result<CurrentSubscriptionJson>>? _inFlightRefresh;
   private Task<Result<SubscriptionPlansJson>>? _inFlightPlans;
 
@@ -26,14 +28,20 @@ public sealed class SubscriptionStateService : IDisposable
   /// <param name="accountSession">Serviço de sessão autenticada da conta.</param>
   /// <param name="api">Cliente HTTP do módulo de assinaturas.</param>
   /// <param name="purchaseClient">Abstração de compra específica da plataforma (Web/MAUI).</param>
+  /// <param name="offlineSnapshotStore">Armazenamento seguro opcional para persistir o snapshot da assinatura para validação offline de 7 dias (ADR-0057).</param>
+  /// <param name="timeProvider">Provedor de relógio UTC opcional.</param>
   public SubscriptionStateService(
     AccountSessionService accountSession,
     SubscriptionsApiClient api,
-    ISubscriptionPurchaseClient purchaseClient)
+    ISubscriptionPurchaseClient purchaseClient,
+    IOfflineSubscriptionSnapshotStore? offlineSnapshotStore = null,
+    TimeProvider? timeProvider = null)
   {
     _accountSession = accountSession ?? throw new ArgumentNullException(nameof(accountSession));
     _api = api ?? throw new ArgumentNullException(nameof(api));
     _purchaseClient = purchaseClient ?? throw new ArgumentNullException(nameof(purchaseClient));
+    _offlineSnapshotStore = offlineSnapshotStore ?? new NullOfflineSubscriptionSnapshotStore();
+    _timeProvider = timeProvider ?? TimeProvider.System;
     _accountSession.Changed += OnAccountSessionChanged;
   }
 
@@ -210,7 +218,7 @@ public sealed class SubscriptionStateService : IDisposable
     var result = await _api.GetCurrentAsync(ct);
     if (result.IsSuccess)
     {
-      Apply(result.Value);
+      await ApplyAsync(result.Value, ct);
       return result;
     }
 
@@ -340,7 +348,7 @@ public sealed class SubscriptionStateService : IDisposable
     var result = await _api.VerifyReceiptAsync(provider, receiptToken, productId, ct);
     if (result.IsSuccess)
     {
-      Apply(result.Value);
+      await ApplyAsync(result.Value, ct);
       return result;
     }
 
@@ -416,6 +424,7 @@ public sealed class SubscriptionStateService : IDisposable
     IsLoaded = true;
     IsOffline = false;
     LastError = null;
+    _ = PersistRevokedSnapshotSafeAsync();
     Changed?.Invoke();
   }
 
@@ -435,7 +444,7 @@ public sealed class SubscriptionStateService : IDisposable
     }
   }
 
-  private void Apply(CurrentSubscriptionJson dto)
+  private async Task ApplyAsync(CurrentSubscriptionJson dto, CancellationToken ct)
   {
     HasActiveAccess = dto.HasActiveAccess;
     Status = dto.Status;
@@ -445,6 +454,21 @@ public sealed class SubscriptionStateService : IDisposable
     IsOffline = false;
     IsLoaded = true;
     LastError = null;
+
+    try
+    {
+      await _offlineSnapshotStore.SaveAsync(
+        new OfflineSubscriptionSnapshot(
+          HasActiveSubscription: dto.HasActiveAccess,
+          LastVerifiedAtUtc: _timeProvider.GetUtcNow(),
+          SubscriptionExpiresAtUtc: dto.CurrentPeriodEndUtc),
+        ct);
+    }
+    catch
+    {
+      // Não bloqueia a atualização de UI se o armazenamento seguro falhar no dispositivo.
+    }
+
     Changed?.Invoke();
   }
 
@@ -458,7 +482,37 @@ public sealed class SubscriptionStateService : IDisposable
     IsOffline = false;
     IsLoaded = loaded;
     LastError = null;
+    _ = ClearSnapshotSafeAsync();
     Changed?.Invoke();
+  }
+
+  private async Task PersistRevokedSnapshotSafeAsync()
+  {
+    try
+    {
+      await _offlineSnapshotStore.SaveAsync(
+        new OfflineSubscriptionSnapshot(
+          HasActiveSubscription: false,
+          LastVerifiedAtUtc: _timeProvider.GetUtcNow(),
+          SubscriptionExpiresAtUtc: null),
+        CancellationToken.None);
+    }
+    catch
+    {
+      // Melhor esforço.
+    }
+  }
+
+  private async Task ClearSnapshotSafeAsync()
+  {
+    try
+    {
+      await _offlineSnapshotStore.ClearAsync(CancellationToken.None);
+    }
+    catch
+    {
+      // Melhor esforço.
+    }
   }
 
   /// <inheritdoc />

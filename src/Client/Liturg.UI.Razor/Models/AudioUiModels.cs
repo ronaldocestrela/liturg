@@ -61,13 +61,21 @@ public sealed record AudioPaywallModalModel(
 /// <param name="ActiveSectionKey">Chave da seção atualmente ativa no player (<c>FirstReading</c>, <c>Psalm</c>, <c>SecondReading</c>, <c>Gospel</c>).</param>
 /// <param name="IsPlaying">Indica se o áudio da Liturgia está tocando neste momento.</param>
 /// <param name="ErrorMessage">Mensagem de erro amigável, quando houver.</param>
+/// <param name="SupportsOfflineDownload">Indica se o host atual (Mobile) suporta download offline (ADR-0057).</param>
+/// <param name="IsDownloadedOffline">Indica se a Liturgia exibida já possui faixas baixadas neste dispositivo.</param>
+/// <param name="IsDownloadingOffline">Indica se há download offline em andamento para esta Liturgia.</param>
+/// <param name="DownloadProgressLabel">Rótulo opcional de progresso do download (ex.: <c>Baixando 2/4…</c>).</param>
 public sealed record LiturgyAudioActionModel(
   bool HasActiveSubscription,
   bool IsLoading,
   string? LoadingMessage,
   string? ActiveSectionKey,
   bool IsPlaying,
-  string? ErrorMessage = null);
+  string? ErrorMessage = null,
+  bool SupportsOfflineDownload = false,
+  bool IsDownloadedOffline = false,
+  bool IsDownloadingOffline = false,
+  string? DownloadProgressLabel = null);
 
 /// <summary>
 /// Estado de apresentação das ações de áudio integradas à tela do Desafio Bíblico (<c>/biblia</c>).
@@ -78,10 +86,33 @@ public sealed record LiturgyAudioActionModel(
 /// <param name="ActiveCanonicalIndex">Índice canônico do capítulo atualmente carregado no player, se houver.</param>
 /// <param name="IsPlaying">Indica se o capítulo ativo está em reprodução.</param>
 /// <param name="ErrorMessage">Mensagem de erro amigável, quando houver.</param>
+/// <param name="SupportsOfflineDownload">Indica se o host atual (Mobile) suporta download offline (ADR-0057).</param>
+/// <param name="IsViewingDayDownloadedOffline">Indica se todos os capítulos do dia exibido já estão baixados offline.</param>
+/// <param name="IsDownloadingOffline">Indica se o dia exibido está sendo baixado no momento.</param>
+/// <param name="DownloadProgressLabel">Rótulo opcional de progresso do download.</param>
 public sealed record BibleAudioActionModel(
   bool HasActiveSubscription,
   bool IsLoading,
   string? LoadingMessage,
   int? ActiveCanonicalIndex,
   bool IsPlaying,
-  string? ErrorMessage = null);
+  string? ErrorMessage = null,
+  bool SupportsOfflineDownload = false,
+  bool IsViewingDayDownloadedOffline = false,
+  bool IsDownloadingOffline = false,
+  string? DownloadProgressLabel = null);
+
+/// <summary>
+/// Estado da seção de gestão de áudios offline exibida em <c>/conta</c> exclusivamente no aplicativo móvel (ADR-0057).
+/// </summary>
+/// <param name="IsSupported">Indica se o dispositivo suporta downloads offline (falso na Web/PWA).</param>
+/// <param name="TrackCount">Quantidade de faixas baixadas atualmente no dispositivo.</param>
+/// <param name="FormattedSize">Espaço total ocupado em disco formatado (ex.: <c>14,2 MB</c>).</param>
+/// <param name="IsBusy">Indica se uma limpeza ou atualização está em andamento.</param>
+/// <param name="StatusMessage">Mensagem discreta de retorno após limpar downloads, quando houver.</param>
+public sealed record AccountOfflineAudioModel(
+  bool IsSupported,
+  int TrackCount,
+  string FormattedSize,
+  bool IsBusy = false,
+  string? StatusMessage = null);

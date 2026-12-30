@@ -172,6 +172,36 @@
                                 }
                             </button>
 
+                            @if (audio.HasActiveSubscription
+                                && audio.SupportsOfflineDownload
+                                && (OnDownloadViewingDayAudio.HasDelegate || OnRemoveOfflineViewingDayAudio.HasDelegate))
+                            {
+                                @if (audio.IsViewingDayDownloadedOffline && OnRemoveOfflineViewingDayAudio.HasDelegate)
+                                {
+                                    <button type="button"
+                                            class="audio-offline-btn audio-offline-btn-done"
+                                            data-bible-audio-action="remove-offline"
+                                            disabled="@audio.IsDownloadingOffline"
+                                            @onclick="OnRemoveOfflineViewingDayAudio">
+                                        <LiturgIcon Name="LiturgIconKind.CheckCircle" Size="16" />
+                                        <span>Disponível offline</span>
+                                    </button>
+                                }
+                                else if (OnDownloadViewingDayAudio.HasDelegate)
+                                {
+                                    <button type="button"
+                                            class="audio-offline-btn"
+                                            data-bible-audio-action="download-day"
+                                            disabled="@audio.IsDownloadingOffline"
+                                            @onclick="OnDownloadViewingDayAudio">
+                                        <LiturgIcon Name="@(audio.IsDownloadingOffline ? LiturgIconKind.Refresh : LiturgIconKind.Download)"
+                                                    Size="16"
+                                                    CssClass="@(audio.IsDownloadingOffline ? "audio-spin" : null)" />
+                                        <span>@(audio.IsDownloadingOffline ? (audio.DownloadProgressLabel ?? "Baixando…") : "Baixar para ouvir offline")</span>
+                                    </button>
+                                }
+                            }
+
                             @if (!string.IsNullOrWhiteSpace(audio.ErrorMessage))
                             {
                                 <p class="audio-inline-error" role="alert" data-bible-audio-error="true">@audio.ErrorMessage</p>
@@ -622,6 +652,18 @@
   /// </summary>
   [Parameter]
   public EventCallback<(int CanonicalIndex, string ChapterTitle)> OnPlayChapterAudio { get; set; }
+
+  /// <summary>
+  /// Callback opcional (exclusivo Mobile) para baixar os capítulos do dia exibido para reprodução offline.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnDownloadViewingDayAudio { get; set; }
+
+  /// <summary>
+  /// Callback opcional (exclusivo Mobile) para remover os capítulos baixados offline do dia exibido.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnRemoveOfflineViewingDayAudio { get; set; }
 
   private RenderFragment RenderChapterCard(BibleDayChapterViewModel chapter) => __builder =>
   {

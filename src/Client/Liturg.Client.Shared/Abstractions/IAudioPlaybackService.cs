@@ -13,6 +13,7 @@ namespace Liturg.Client.Shared.Abstractions;
 /// <param name="AudioUrl">Presigned URL temporária ou caminho de arquivo local (Fase 4).</param>
 /// <param name="ExpiresAtUtc">Instante UTC de expiração da Presigned URL remota.</param>
 /// <param name="DurationSeconds">Duração estimada em segundos inteiros, quando conhecida.</param>
+/// <param name="IsLocalFile">Indica se <paramref name="AudioUrl"/> aponta para um arquivo MP3 salvo localmente em <c>audio_cache/</c>.</param>
 public sealed record AudioTrackItem(
   Guid TrackId,
   string ResourceKey,
@@ -21,7 +22,8 @@ public sealed record AudioTrackItem(
   string? Subtitle,
   string AudioUrl,
   DateTimeOffset ExpiresAtUtc,
-  int? DurationSeconds);
+  int? DurationSeconds,
+  bool IsLocalFile = false);
 
 /// <summary>
 /// Estado reativo imutável do player de áudio compartilhado entre Web/PWA e Mobile (ADR-0057).

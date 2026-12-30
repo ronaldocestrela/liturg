@@ -35,7 +35,9 @@ else
                    OnMarkReadingCompleted="MarkReadingCompletedAsync"
                    AudioAction="@BuildAudioActionModel()"
                    OnPlayLiturgyAudio="PlayLiturgyAudioAsync"
-                   OnPlaySectionAudio="PlayLiturgySectionAudioAsync" />
+                   OnPlaySectionAudio="PlayLiturgySectionAudioAsync"
+                   OnDownloadLiturgyAudio="DownloadLiturgyAudioAsync"
+                   OnRemoveOfflineLiturgyAudio="RemoveOfflineLiturgyAudioAsync" />
 }
 
 @code {
@@ -53,12 +55,14 @@ else
   private BibleChallengeService? _bibleChallenge;
   private AccountSessionService? _accountSession;
   private AudioPlayerCoordinator? _audioCoordinator;
+  private OfflineAudioDownloadManager? _offlineDownloads;
 
   protected override void OnInitialized()
   {
     _bibleChallenge = ServiceProvider.GetService<BibleChallengeService>();
     _accountSession = ServiceProvider.GetService<AccountSessionService>();
     _audioCoordinator = ServiceProvider.GetService<AudioPlayerCoordinator>();
+    _offlineDownloads = ServiceProvider.GetService<OfflineAudioDownloadManager>();
     if (_bibleChallenge is not null)
     {
       _bibleChallenge.Changed += OnBibleChallengeChanged;
@@ -67,6 +71,12 @@ else
     if (_audioCoordinator is not null)
     {
       _audioCoordinator.Changed += OnAudioCoordinatorChanged;
+    }
+
+    if (_offlineDownloads is not null)
+    {
+      _offlineDownloads.Changed += OnAudioCoordinatorChanged;
+      _ = _offlineDownloads.EnsureIndexLoadedAsync();
     }
   }
 
@@ -188,13 +198,18 @@ else
     }
 
     var activeSection = _audioCoordinator.GetActiveLiturgySectionKey(_date);
+    var batchKey = OfflineAudioDownloadManager.BuildLiturgyBatchKey(_date);
     return new LiturgyAudioActionModel(
       HasActiveSubscription: _audioCoordinator.HasActiveSubscription,
       IsLoading: _audioCoordinator.IsLoading,
       LoadingMessage: _audioCoordinator.LoadingMessage,
       ActiveSectionKey: activeSection,
       IsPlaying: activeSection is not null && _audioCoordinator.PlayerState.IsPlaying,
-      ErrorMessage: _audioCoordinator.LastErrorMessage);
+      ErrorMessage: _audioCoordinator.LastErrorMessage ?? _offlineDownloads?.LastErrorMessage,
+      SupportsOfflineDownload: _audioCoordinator.SupportsOfflineDownload,
+      IsDownloadedOffline: _offlineDownloads?.IsLiturgyDownloaded(_date) ?? false,
+      IsDownloadingOffline: _offlineDownloads?.IsBatchDownloading(batchKey) ?? false,
+      DownloadProgressLabel: _offlineDownloads?.GetBatchProgressLabel(batchKey));
   }
 
   private Task PlayLiturgyAudioAsync() =>
@@ -207,6 +222,16 @@ else
       ? Task.CompletedTask
       : _audioCoordinator.PlayLiturgyWordAsync(_date, sectionKey);
 
+  private Task DownloadLiturgyAudioAsync() =>
+    _offlineDownloads is null
+      ? Task.CompletedTask
+      : _offlineDownloads.DownloadLiturgyWordAsync(_date);
+
+  private Task RemoveOfflineLiturgyAudioAsync() =>
+    _offlineDownloads is null
+      ? Task.CompletedTask
+      : _offlineDownloads.RemoveLiturgyWordAsync(_date);
+
   /// <inheritdoc />
   public void Dispose()
   {
@@ -218,6 +243,11 @@ else
     if (_audioCoordinator is not null)
     {
       _audioCoordinator.Changed -= OnAudioCoordinatorChanged;
+    }
+
+    if (_offlineDownloads is not null)
+    {
+      _offlineDownloads.Changed -= OnAudioCoordinatorChanged;
     }
   }
 

@@ -27,6 +27,9 @@ public sealed class AudioPlayerCoordinator : IDisposable
   private readonly IAudioPlaybackService _playback;
   private readonly AccountSessionService _accountSession;
   private readonly SubscriptionStateService _subscriptionState;
+  private readonly IOfflineAudioStore _offlineStore;
+  private readonly OfflineAudioDownloadManager? _downloadManager;
+  private readonly TimeProvider _timeProvider;
 
   private AudioPlaylistSource? _activeSource;
 
@@ -42,21 +45,35 @@ public sealed class AudioPlayerCoordinator : IDisposable
   /// <param name="playback">Motor de reprodução da plataforma atual.</param>
   /// <param name="accountSession">Estado da sessão autenticada.</param>
   /// <param name="subscriptionState">Estado reativo da assinatura ativa.</param>
+  /// <param name="offlineStore">Armazenamento offline opcional (SQLite + arquivos locais no Mobile).</param>
+  /// <param name="downloadManager">Gerenciador de downloads offline opcional no Mobile.</param>
+  /// <param name="timeProvider">Provedor de relógio UTC opcional.</param>
   public AudioPlayerCoordinator(
     IAudioApiClient api,
     IAudioPlaybackService playback,
     AccountSessionService accountSession,
-    SubscriptionStateService subscriptionState)
+    SubscriptionStateService subscriptionState,
+    IOfflineAudioStore? offlineStore = null,
+    OfflineAudioDownloadManager? downloadManager = null,
+    TimeProvider? timeProvider = null)
   {
     _api = api ?? throw new ArgumentNullException(nameof(api));
     _playback = playback ?? throw new ArgumentNullException(nameof(playback));
     _accountSession = accountSession ?? throw new ArgumentNullException(nameof(accountSession));
     _subscriptionState = subscriptionState ?? throw new ArgumentNullException(nameof(subscriptionState));
+    _offlineStore = offlineStore ?? new NullOfflineAudioStore();
+    _downloadManager = downloadManager;
+    _timeProvider = timeProvider ?? TimeProvider.System;
 
     _playback.StateChanged += OnPlaybackStateChanged;
     _playback.TrackUrlRefreshRequested += RefreshTrackUrlAsync;
     _subscriptionState.Changed += OnSubscriptionChanged;
   }
+
+  /// <summary>
+  /// Indica se o host atual suporta download e reprodução offline de áudios (verdadeiro apenas no Mobile — ADR-0057).
+  /// </summary>
+  public bool SupportsOfflineDownload => _playback.SupportsOfflineDownload && _offlineStore.IsSupported;
 
   /// <summary>
   /// Estado atual do motor de reprodução.
@@ -197,12 +214,6 @@ public sealed class AudioPlayerCoordinator : IDisposable
   /// <param name="ct">Token de cancelamento.</param>
   public async Task PlayLiturgyWordAsync(DateOnly date, string? startSectionKey = null, CancellationToken ct = default)
   {
-    if (!HasActiveSubscription)
-    {
-      OpenPaywall("Narração da Liturgia da Palavra");
-      return;
-    }
-
     // Se a mesma liturgia já estiver carregada e a URL ainda for válida, apenas seleciona/retoma a faixa.
     if (_activeSource is AudioPlaylistSource.LiturgyWord loaded && loaded.Date == date && _playback.State.HasActivePlaylist)
     {
@@ -228,6 +239,38 @@ public sealed class AudioPlayerCoordinator : IDisposable
         await (_playback.State.IsPlaying ? _playback.PauseAsync(ct) : _playback.PlayAsync(ct));
         return;
       }
+    }
+
+    // No Mobile, tenta reproduzir diretamente dos arquivos locais baixados (validando tolerância offline de 7 dias).
+    if (SupportsOfflineDownload)
+    {
+      var offlineTracks = await TryLoadOfflineLiturgyTracksAsync(date, ct);
+      if (offlineTracks.Count > 0)
+      {
+        var entitlement = await ValidateOfflinePlaybackEntitlementAsync(ct);
+        if (entitlement.IsFailure)
+        {
+          LastErrorMessage = entitlement.Error.Message;
+          NotifyChanged();
+          return;
+        }
+
+        var offlineStart = string.IsNullOrWhiteSpace(startSectionKey)
+          ? 0
+          : Math.Max(0, FindTrackIndexBySection(offlineTracks, startSectionKey));
+
+        _activeSource = new AudioPlaylistSource.LiturgyWord(date);
+        LastErrorMessage = null;
+        await _playback.LoadPlaylistAsync(offlineTracks, offlineStart, isSampleMode: false, autoPlay: true, ct);
+        await _offlineStore.TouchLastPlayedAsync(offlineTracks[offlineStart].ResourceKey, _timeProvider.GetUtcNow(), ct);
+        return;
+      }
+    }
+
+    if (!HasActiveSubscription)
+    {
+      OpenPaywall("Narração da Liturgia da Palavra");
+      return;
     }
 
     BeginLoading("Preparando narração da Liturgia da Palavra…");
@@ -267,14 +310,12 @@ public sealed class AudioPlayerCoordinator : IDisposable
   /// <param name="dayNumber">Número do dia no cronograma ativo.</param>
   /// <param name="startCanonicalIndex">Capítulo inicial opcional dentro da playlist do dia.</param>
   /// <param name="ct">Token de cancelamento.</param>
-  public async Task PlayBibleDayAsync(int dayNumber, int? startCanonicalIndex = null, CancellationToken ct = default)
+  public async Task PlayBibleDayAsync(
+    int dayNumber,
+    int? startCanonicalIndex = null,
+    CancellationToken ct = default,
+    IReadOnlyList<int>? knownChapterIndices = null)
   {
-    if (!HasActiveSubscription)
-    {
-      OpenPaywall("Narração do Desafio Bíblico");
-      return;
-    }
-
     // Se a playlist do mesmo dia já estiver carregada, navega para o capítulo desejado ou alterna play/pause.
     if (_activeSource is AudioPlaylistSource.BibleDay loaded && loaded.DayNumber == dayNumber && _playback.State.HasActivePlaylist)
     {
@@ -300,6 +341,37 @@ public sealed class AudioPlayerCoordinator : IDisposable
         await (_playback.State.IsPlaying ? _playback.PauseAsync(ct) : _playback.PlayAsync(ct));
         return;
       }
+    }
+
+    if (SupportsOfflineDownload && knownChapterIndices is { Count: > 0 })
+    {
+      var offlineTracks = await TryLoadOfflineBibleDayTracksAsync(knownChapterIndices, ct);
+      if (offlineTracks.Count == knownChapterIndices.Count)
+      {
+        var entitlement = await ValidateOfflinePlaybackEntitlementAsync(ct);
+        if (entitlement.IsFailure)
+        {
+          LastErrorMessage = entitlement.Error.Message;
+          NotifyChanged();
+          return;
+        }
+
+        var offlineStart = startCanonicalIndex.HasValue
+          ? Math.Max(0, FindTrackIndexBySection(offlineTracks, $"chapter-{startCanonicalIndex.Value}"))
+          : 0;
+
+        _activeSource = new AudioPlaylistSource.BibleDay(dayNumber);
+        LastErrorMessage = null;
+        await _playback.LoadPlaylistAsync(offlineTracks, offlineStart, isSampleMode: false, autoPlay: true, ct);
+        await _offlineStore.TouchLastPlayedAsync(offlineTracks[offlineStart].ResourceKey, _timeProvider.GetUtcNow(), ct);
+        return;
+      }
+    }
+
+    if (!HasActiveSubscription)
+    {
+      OpenPaywall("Narração do Desafio Bíblico");
+      return;
     }
 
     BeginLoading("Preparando narração da leitura de hoje… Na primeira vez, a síntese pode levar alguns segundos.");
@@ -341,12 +413,6 @@ public sealed class AudioPlayerCoordinator : IDisposable
   /// <param name="ct">Token de cancelamento.</param>
   public async Task PlayBibleChapterAsync(int canonicalIndex, string? chapterTitle = null, CancellationToken ct = default)
   {
-    if (!HasActiveSubscription)
-    {
-      OpenPaywall("Narração do Desafio Bíblico");
-      return;
-    }
-
     var sectionKey = $"chapter-{canonicalIndex}";
     if (_playback.State.HasActivePlaylist)
     {
@@ -364,6 +430,33 @@ public sealed class AudioPlayerCoordinator : IDisposable
 
         return;
       }
+    }
+
+    if (SupportsOfflineDownload)
+    {
+      var offlineTrack = await TryLoadOfflineBibleChapterAsync(canonicalIndex, ct);
+      if (offlineTrack is not null)
+      {
+        var entitlement = await ValidateOfflinePlaybackEntitlementAsync(ct);
+        if (entitlement.IsFailure)
+        {
+          LastErrorMessage = entitlement.Error.Message;
+          NotifyChanged();
+          return;
+        }
+
+        _activeSource = new AudioPlaylistSource.BibleChapter(canonicalIndex);
+        LastErrorMessage = null;
+        await _playback.LoadPlaylistAsync([offlineTrack], 0, isSampleMode: false, autoPlay: true, ct);
+        await _offlineStore.TouchLastPlayedAsync(offlineTrack.ResourceKey, _timeProvider.GetUtcNow(), ct);
+        return;
+      }
+    }
+
+    if (!HasActiveSubscription)
+    {
+      OpenPaywall("Narração do Desafio Bíblico");
+      return;
     }
 
     var label = string.IsNullOrWhiteSpace(chapterTitle)
@@ -642,6 +735,95 @@ public sealed class AudioPlayerCoordinator : IDisposable
 
     return -1;
   }
+
+  private Task<Result> ValidateOfflinePlaybackEntitlementAsync(CancellationToken ct) =>
+    _downloadManager is not null
+      ? _downloadManager.EnforceOfflineEntitlementAsync(ct)
+      : Task.FromResult(HasActiveSubscription
+        ? Result.Success()
+        : Result.Failure(new Error(
+          "audio.offline_entitlement_expired",
+          "Conecte-se à internet para validar sua assinatura antes de ouvir áudios offline.",
+          ErrorType.Forbidden)));
+
+  private async Task<IReadOnlyList<AudioTrackItem>> TryLoadOfflineLiturgyTracksAsync(DateOnly date, CancellationToken ct)
+  {
+    var prefix = $"liturgy:{date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}:";
+    var records = await _offlineStore.ListByResourcePrefixAsync(prefix, ct);
+    if (records.Count == 0)
+    {
+      return [];
+    }
+
+    var ordered = records
+      .OrderBy(r => GetLiturgySectionOrder(r.SectionKey))
+      .ThenBy(r => r.ResourceKey, StringComparer.OrdinalIgnoreCase);
+
+    var tracks = new List<AudioTrackItem>();
+    foreach (var record in ordered)
+    {
+      var path = _offlineStore.ResolveExistingFilePath(record);
+      if (path is not null)
+      {
+        tracks.Add(MapOfflineRecord(record, path));
+      }
+    }
+
+    return tracks;
+  }
+
+  private async Task<IReadOnlyList<AudioTrackItem>> TryLoadOfflineBibleDayTracksAsync(
+    IReadOnlyList<int> canonicalIndices,
+    CancellationToken ct)
+  {
+    var tracks = new List<AudioTrackItem>(canonicalIndices.Count);
+    foreach (var idx in canonicalIndices)
+    {
+      var track = await TryLoadOfflineBibleChapterAsync(idx, ct);
+      if (track is null)
+      {
+        return [];
+      }
+
+      tracks.Add(track);
+    }
+
+    return tracks;
+  }
+
+  private async Task<AudioTrackItem?> TryLoadOfflineBibleChapterAsync(int canonicalIndex, CancellationToken ct)
+  {
+    var key = $"bible:chapter:{canonicalIndex.ToString(CultureInfo.InvariantCulture)}";
+    var record = await _offlineStore.TryGetAsync(key, ct);
+    if (record is null)
+    {
+      return null;
+    }
+
+    var path = _offlineStore.ResolveExistingFilePath(record);
+    return path is null ? null : MapOfflineRecord(record, path);
+  }
+
+  private static AudioTrackItem MapOfflineRecord(OfflineAudioTrackRecord record, string localFilePath) =>
+    new(
+      TrackId: Guid.Empty,
+      ResourceKey: record.ResourceKey,
+      SectionKey: record.SectionKey,
+      Title: record.Title,
+      Subtitle: record.Subtitle,
+      AudioUrl: localFilePath,
+      ExpiresAtUtc: DateTimeOffset.MaxValue,
+      DurationSeconds: record.DurationSeconds,
+      IsLocalFile: true);
+
+  private static int GetLiturgySectionOrder(string sectionKey) => sectionKey switch
+  {
+    "FirstReading" => 0,
+    "Psalm" => 1,
+    "SecondReading" => 2,
+    "Gospel" => 3,
+    _ => 99
+  };
 
   private void OnPlaybackStateChanged() => NotifyChanged();
 

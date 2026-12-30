@@ -80,6 +80,8 @@ builder.Services.AddScoped(sp =>
   });
 });
 builder.Services.AddScoped<IAudioApiClient, AudioApiClient>();
+builder.Services.AddSingleton<IOfflineAudioStore, NullOfflineAudioStore>();
+builder.Services.AddSingleton<IOfflineSubscriptionSnapshotStore, NullOfflineSubscriptionSnapshotStore>();
 builder.Services.AddSingleton<IAudioPlaybackService, NullAudioPlaybackService>();
 builder.Services.AddScoped<AudioPlayerCoordinator>();
 

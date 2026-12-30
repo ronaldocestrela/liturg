@@ -336,6 +336,49 @@
                             }
                         </article>
                     }
+
+                    @if (Model.OfflineAudio is { IsSupported: true } offlineAudio)
+                    {
+                        <article class="account-card account-section-card"
+                                 data-account-offline-audio="true"
+                                 aria-label="Áudios offline">
+                            <div class="account-section-head">
+                                <div>
+                                    <p class="account-kicker">ARMAZENAMENTO LOCAL</p>
+                                    <h2 class="headline-small account-section-title">Áudios offline</h2>
+                                </div>
+                                <span class="account-summary-pill" data-offline-audio-size="true">@offlineAudio.FormattedSize</span>
+                            </div>
+
+                            <SacredOrnamentDivider />
+
+                            <p class="account-subscription-note" data-offline-audio-count="true">
+                                @(offlineAudio.TrackCount == 0
+                                    ? "Nenhum áudio baixado neste dispositivo. Assinantes podem baixar a Liturgia da Palavra e o Desafio Bíblico para ouvir sem conexão."
+                                    : offlineAudio.TrackCount == 1
+                                        ? "1 faixa baixada neste dispositivo para reprodução offline."
+                                        : $"{offlineAudio.TrackCount} faixas baixadas neste dispositivo para reprodução offline.")
+                            </p>
+
+                            @if (!string.IsNullOrWhiteSpace(offlineAudio.StatusMessage))
+                            {
+                                <p class="account-subscription-note" data-offline-audio-status="true">@offlineAudio.StatusMessage</p>
+                            }
+
+                            @if (OnClearOfflineAudio.HasDelegate)
+                            {
+                                <div class="account-actions-row">
+                                    <button type="button"
+                                            class="account-secondary-btn"
+                                            data-account-action="clear-offline-audio"
+                                            disabled="@(offlineAudio.IsBusy || offlineAudio.TrackCount == 0)"
+                                            @onclick="() => OnClearOfflineAudio.InvokeAsync()">
+                                        @(offlineAudio.IsBusy ? "Limpando…" : "Limpar downloads offline")
+                                    </button>
+                                </div>
+                            }
+                        </article>
+                    }
                 </div>
             }
             else if (Model.SelectedTab == AccountTabKind.Favoritos)
@@ -855,6 +898,12 @@
   /// </summary>
   [Parameter]
   public EventCallback OnOpenBibleChallenge { get; set; }
+
+  /// <summary>
+  /// Callback opcional (exclusivo Mobile) para limpar todos os áudios baixados offline no dispositivo.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnClearOfflineAudio { get; set; }
 
   /// <summary>
   /// Callback acionado ao navegar para o mês anterior na aba Calendário.

@@ -18,6 +18,7 @@ namespace Liturg.UI.Razor.Models;
 /// <param name="Calendar">Estado da aba Calendário com atividades devocionais por dia e mês.</param>
 /// <param name="Subscription">Estado da assinatura exibido na seção Assinatura da tela de Conta.</param>
 /// <param name="BibleChallenge">Resumo opcional para o atalho do Desafio da Bíblia em 1 Ano na aba Informações.</param>
+/// <param name="OfflineAudio">Estado opcional da seção de gerenciamento de áudios offline (exibida apenas no Mobile).</param>
 public sealed record AccountScreenModel(
   bool IsAuthenticated,
   string? DisplayName = null,
@@ -33,4 +34,5 @@ public sealed record AccountScreenModel(
   IReadOnlyList<string>? EnabledSocialProviders = null,
   AccountCalendarModel? Calendar = null,
   AccountSubscriptionModel? Subscription = null,
-  BibleChallengeShortcutModel? BibleChallenge = null);
+  BibleChallengeShortcutModel? BibleChallenge = null,
+  AccountOfflineAudioModel? OfflineAudio = null);
