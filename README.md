@@ -396,7 +396,24 @@ cp .env.example .env
 docker compose --env-file .env -f docker-compose.prod.yml up -d --build
 ```
 
-> **Nota:** `API_PUBLIC_BASE_URL` é embutida no build da imagem `web`; ao alterá-la, reconstrua com `--build`. Para os procedimentos completos de produção, consulte [docs/assistant/rollout-checklist.md](docs/assistant/rollout-checklist.md) e [docs/backoffice/rollout-checklist.md](docs/backoffice/rollout-checklist.md).
+### Teste local via Docker Compose
+
+Para testar toda a stack localmente com [docker-compose.prod.yml](docker-compose.prod.yml) na mesma máquina (sem proxy reverso TLS), ajuste as URLs públicas no `.env` para `localhost`:
+
+```env
+WEB_PUBLIC_URL=http://localhost:8080
+API_PUBLIC_BASE_URL=http://localhost:8081
+BACKOFFICE_PUBLIC_URL=http://localhost:8082
+BACKOFFICE_API_BASE_URL=http://api:8080
+
+AUDIO_MINIO_INTERNAL_ENDPOINT=http://minio:9000
+AUDIO_MINIO_PUBLIC_ENDPOINT=http://localhost:9000
+```
+
+- `AUDIO_MINIO_INTERNAL_ENDPOINT` permanece `http://minio:9000` (comunicação interna da API na rede Docker), enquanto `AUDIO_MINIO_PUBLIC_ENDPOINT=http://localhost:9000` faz com que as **Presigned GET URLs** sejam assinadas (SigV4) para a porta exposta no host e acessíveis pelo navegador.
+- Para testar a partir de outro dispositivo na rede local (ex.: celular), defina `MINIO_API_BIND_ADDRESS=0.0.0.0` e `AUDIO_MINIO_PUBLIC_ENDPOINT=http://<IP_DA_SUA_MAQUINA>:9000` para manter o header `Host` compatível com a assinatura SigV4.
+
+> **Nota:** `API_PUBLIC_BASE_URL` é embutida no build da imagem `web`; ao alterá-la, reconstrua com `--build`. Para os procedimentos completos de produção, consulte [docs/assistant/rollout-checklist.md](docs/assistant/rollout-checklist.md), [docs/backoffice/rollout-checklist.md](docs/backoffice/rollout-checklist.md) e [docs/audio/rollout-checklist.md](docs/audio/rollout-checklist.md).
 
 ---
 
