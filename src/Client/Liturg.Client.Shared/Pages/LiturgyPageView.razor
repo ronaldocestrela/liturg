@@ -48,8 +48,6 @@ else
   private DateOnly _date;
   private int _loadGeneration;
   private bool _isReadingCompleted;
-  private bool _bibleShortcutLoaded;
-  private BibleChallengeService? _bibleChallenge;
   private AccountSessionService? _accountSession;
   private AccountRequiredPromptService? _accountRequiredPrompt;
   private AudioPlayerCoordinator? _audioCoordinator;
@@ -59,7 +57,6 @@ else
 
   protected override void OnInitialized()
   {
-    _bibleChallenge = ServiceProvider.GetService<BibleChallengeService>();
     _accountSession = ServiceProvider.GetService<AccountSessionService>();
     _accountRequiredPrompt = ServiceProvider.GetService<AccountRequiredPromptService>();
     _audioCoordinator = ServiceProvider.GetService<AudioPlayerCoordinator>();
@@ -67,10 +64,6 @@ else
     if (_accountSession is not null)
     {
       _accountSession.Changed += OnAccountSessionChanged;
-    }
-    if (_bibleChallenge is not null)
-    {
-      _bibleChallenge.Changed += OnBibleChallengeChanged;
     }
 
     if (_audioCoordinator is not null)
@@ -247,11 +240,6 @@ else
     if (_accountSession is not null)
     {
       _accountSession.Changed -= OnAccountSessionChanged;
-    }
-
-    if (_bibleChallenge is not null)
-    {
-      _bibleChallenge.Changed -= OnBibleChallengeChanged;
     }
 
     if (_audioCoordinator is not null)
