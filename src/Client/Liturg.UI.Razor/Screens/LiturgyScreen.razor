@@ -51,32 +51,6 @@
     </div>
 
     <div class="liturg-read-width">
-    <button type="button" class="rosary-quick-card" @onclick="OnQuickStartRosary">
-        <span class="rosary-quick-icon" aria-hidden="true">
-            <LiturgIcon Name="LiturgIconKind.AutoAwesome" Size="22" />
-        </span>
-        <span class="rosary-quick-copy">
-            <span class="rosary-quick-kicker">TERÇO DE HOJE</span>
-            <span class="rosary-quick-title">Rezar @Model.TodayRosaryMysteryTitle</span>
-        </span>
-        <LiturgIcon Name="LiturgIconKind.KeyboardArrowRight" Size="22" CssClass="rosary-quick-chevron" />
-    </button>
-
-    @if (BibleChallengeShortcut is { } bibleShortcut && OnOpenBibleChallenge.HasDelegate)
-    {
-        <button type="button" class="bible-quick-card" data-liturgy-bible-shortcut @onclick="OnOpenBibleChallenge">
-            <span class="bible-quick-icon" aria-hidden="true">
-                <LiturgIcon Name="LiturgIconKind.MenuBook" Size="22" />
-            </span>
-            <span class="bible-quick-copy">
-                <span class="bible-quick-kicker">@bibleShortcut.Kicker</span>
-                <span class="bible-quick-title">@bibleShortcut.Title</span>
-                <span class="bible-quick-subtitle">@bibleShortcut.Subtitle</span>
-            </span>
-            <LiturgIcon Name="LiturgIconKind.KeyboardArrowRight" Size="22" CssClass="rosary-quick-chevron" />
-        </button>
-    }
-
     @if (AudioAction is { } audio && OnPlayLiturgyAudio.HasDelegate)
     {
         <div class="audio-action-bar" data-liturgy-audio-bar="true">
@@ -231,9 +205,6 @@
   [Parameter]
   public EventCallback OnOpenSettings { get; set; }
 
-  [Parameter]
-  public EventCallback OnQuickStartRosary { get; set; }
-
   /// <summary>
   /// Exibe o botão para registrar a leitura diária concluída no calendário da conta.
   /// </summary>
@@ -251,18 +222,6 @@
   /// </summary>
   [Parameter]
   public EventCallback OnMarkReadingCompleted { get; set; }
-
-  /// <summary>
-  /// Modelo opcional do cartão de destaque/atalho para o Desafio da Bíblia em 1 Ano (<c>/biblia</c>).
-  /// </summary>
-  [Parameter]
-  public BibleChallengeShortcutModel? BibleChallengeShortcut { get; set; }
-
-  /// <summary>
-  /// Callback acionado ao tocar no cartão do Desafio da Bíblia em 1 Ano.
-  /// </summary>
-  [Parameter]
-  public EventCallback OnOpenBibleChallenge { get; set; }
 
   /// <summary>
   /// Estado opcional do botão de narração em áudio da Liturgia da Palavra.

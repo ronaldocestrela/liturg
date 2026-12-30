@@ -1,7 +1,7 @@
 @namespace Liturg.UI.Razor.Components
 
 <svg class="liturg-icon @CssClass" width="@Size" height="@Size" viewBox="0 0 24 24" aria-hidden="true">
-    <path fill="currentColor" d="@Path" />
+    <path fill="currentColor" fill-rule="@FillRule" clip-rule="@FillRule" d="@Path" />
 </svg>
 
 @code {
@@ -24,4 +24,6 @@
   public string? CssClass { get; set; }
 
   private string Path => LiturgIconPaths.Get(Name);
+
+  private string? FillRule => LiturgIconPaths.GetFillRule(Name);
 }

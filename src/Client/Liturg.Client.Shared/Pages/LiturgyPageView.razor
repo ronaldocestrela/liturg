@@ -27,9 +27,6 @@ else
                    OnRefresh="RefreshAsync"
                    OnShare="ShareAsync"
                    OnOpenSettings="OpenSettings"
-                   OnQuickStartRosary="QuickStartRosary"
-                   BibleChallengeShortcut="@(_bibleChallenge?.BuildShortcutModel())"
-                   OnOpenBibleChallenge="OpenBibleChallenge"
                    ShowCompletionAction="true"
                    IsReadingCompleted="@_isReadingCompleted"
                    OnMarkReadingCompleted="MarkReadingCompletedAsync"
@@ -90,13 +87,6 @@ else
 
   protected override async Task OnParametersSetAsync()
   {
-    if (!_bibleShortcutLoaded
-        && _accountSession is { IsAuthenticated: true }
-        && _bibleChallenge is { CurrentChallenge: null })
-    {
-      _bibleShortcutLoaded = true;
-      _ = _bibleChallenge.RefreshChallengeAsync(CancellationToken.None);
-    }
     var newDate = ParseDateOrToday(Date);
     if (newDate == _date && _loadResult is not null)
     {
@@ -206,12 +196,6 @@ else
   }
 
   private void OpenSettings() => SettingsPanel.Open();
-
-  private void QuickStartRosary() => Navigation.NavigateTo("/tercos/SANTO_TERCO");
-
-  private void OpenBibleChallenge() => Navigation.NavigateTo("/biblia");
-
-  private void OnBibleChallengeChanged() => InvokeAsync(StateHasChanged);
 
   private void OnAudioCoordinatorChanged() => InvokeAsync(StateHasChanged);
 
