@@ -86,4 +86,61 @@ public static class AccountTabNavigation
   public static string ToRoute(AccountTabKind tab) => tab == AccountTabKind.Perfil
     ? "/conta"
     : $"/conta?aba={ToQueryToken(tab)}";
+
+  /// <summary>
+  /// Extrai da URI de <c>/conta</c> se o formulário inicial deve abrir em modo de cadastro (<c>modo=cadastro</c>).
+  /// </summary>
+  /// <param name="uri">URI completa ou relativa.</param>
+  /// <returns><c>true</c> para abrir em criação de conta; <c>false</c> para login.</returns>
+  public static bool ParsePreferRegisterFromUri(string? uri)
+  {
+    var mode = ExtractQueryValue(uri, "modo");
+    return string.Equals(mode?.Trim(), "cadastro", StringComparison.OrdinalIgnoreCase);
+  }
+
+  /// <summary>
+  /// Constrói a rota da página de Conta para acesso deslogado no modo desejado.
+  /// </summary>
+  /// <param name="registerMode">Quando <c>true</c>, direciona para o formulário de cadastro.</param>
+  public static string ToAuthRoute(bool registerMode) => registerMode
+    ? "/conta?modo=cadastro"
+    : "/conta?modo=entrar";
+
+  private static string? ExtractQueryValue(string? uri, string key)
+  {
+    if (string.IsNullOrWhiteSpace(uri))
+    {
+      return null;
+    }
+
+    var queryIndex = uri.IndexOf('?', StringComparison.Ordinal);
+    if (queryIndex < 0 || queryIndex == uri.Length - 1)
+    {
+      return null;
+    }
+
+    var queryPart = uri[(queryIndex + 1)..];
+    var fragmentIndex = queryPart.IndexOf('#', StringComparison.Ordinal);
+    if (fragmentIndex >= 0)
+    {
+      queryPart = queryPart[..fragmentIndex];
+    }
+
+    foreach (var segment in queryPart.Split('&', StringSplitOptions.RemoveEmptyEntries))
+    {
+      var eqIndex = segment.IndexOf('=', StringComparison.Ordinal);
+      if (eqIndex <= 0)
+      {
+        continue;
+      }
+
+      var candidateKey = Uri.UnescapeDataString(segment[..eqIndex]);
+      if (string.Equals(candidateKey, key, StringComparison.OrdinalIgnoreCase))
+      {
+        return Uri.UnescapeDataString(segment[(eqIndex + 1)..]);
+      }
+    }
+
+    return null;
+  }
 }

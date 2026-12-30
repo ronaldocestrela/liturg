@@ -4783,6 +4783,179 @@ body:has(.liturg-aparencia-vigilia) {
   cursor: pointer;
 }
 
+/* Modal de Recurso Exclusivo para Usuários Logados */
+.account-required-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 72;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(20, 17, 15, 0.62);
+}
+
+.account-required-card {
+  width: 100%;
+  max-width: 480px;
+  background: var(--liturg-surface-low);
+  color: var(--liturg-text);
+  border: 1px solid var(--liturg-border);
+  border-radius: var(--liturg-radius-lg, 24px);
+  padding: 22px 22px 20px;
+}
+
+.account-required-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.account-required-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--liturg-secondary-container);
+  color: var(--liturg-on-secondary-container);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.account-required-title {
+  margin: 14px 0 8px;
+  color: var(--liturg-text);
+}
+
+.account-required-lead {
+  margin: 0 0 14px;
+  font-size: 0.94rem;
+  line-height: 1.55;
+  color: var(--liturg-text-muted);
+}
+
+.account-required-benefits {
+  list-style: none;
+  margin: 14px 0 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.account-required-benefit-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.account-required-benefit-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background: var(--liturg-surface);
+  color: var(--liturg-secondary);
+  border: 1px solid var(--liturg-border);
+}
+
+.account-required-benefit-title {
+  display: block;
+  font-size: 0.88rem;
+  color: var(--liturg-text);
+}
+
+.account-required-benefit-desc {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--liturg-text-muted);
+}
+
+.account-required-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.account-required-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--liturg-primary);
+  background: var(--liturg-primary);
+  color: var(--liturg-on-primary);
+  font-size: 0.94rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.account-required-secondary-btn {
+  width: 100%;
+  padding: 11px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--liturg-border);
+  background: var(--liturg-surface);
+  color: var(--liturg-text);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.account-required-dismiss-btn {
+  width: 100%;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--liturg-text-muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .account-required-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .account-required-card {
+    max-width: 100%;
+    border-radius: var(--liturg-radius-lg, 24px) var(--liturg-radius-lg, 24px) 0 0;
+    border-bottom: none;
+    padding: 20px 18px calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.account-pending-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: var(--liturg-radius-md, 16px);
+  background: var(--liturg-secondary-container);
+  color: var(--liturg-on-secondary-container);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.account-pending-banner-icon {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
 .audio-offline-btn {
   display: inline-flex;
   align-items: center;

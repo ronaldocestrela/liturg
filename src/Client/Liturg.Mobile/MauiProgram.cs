@@ -37,6 +37,7 @@ public static class MauiProgram
     builder.Services.AddSingleton<IFavoritesStore, SqliteFavoritesStore>();
     builder.Services.AddSingleton<IRosaryCompletionStore, SqliteRosaryCompletionStore>();
     builder.Services.AddSingleton<IDevotionalActivityStore, SqliteDevotionalActivityStore>();
+    builder.Services.AddSingleton<IPendingAccountActionStore, InMemoryPendingAccountActionStore>();
     builder.Services.AddSingleton<IAchievementCelebrationStore, SqliteAchievementCelebrationStore>();
     builder.Services.AddSingleton<IAccountSessionStore, SqliteAccountSessionStore>();
 
@@ -44,6 +45,7 @@ public static class MauiProgram
     builder.Services.AddSingleton<SettingsPanelService>();
     builder.Services.AddSingleton<AchievementCelebrationService>();
     builder.Services.AddSingleton<ShareFeedbackService>();
+    builder.Services.AddSingleton<AccountRequiredPromptService>();
     builder.Services.AddSingleton<IShareService, MauiShareService>();
     builder.Services.AddSingleton<IHapticFeedbackService, MauiHapticFeedbackService>();
 

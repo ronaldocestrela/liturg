@@ -48,13 +48,30 @@ else
   private DateOnly _date;
   private int _loadGeneration;
   private bool _isReadingCompleted;
+  private bool _bibleShortcutLoaded;
+  private BibleChallengeService? _bibleChallenge;
+  private AccountSessionService? _accountSession;
+  private AccountRequiredPromptService? _accountRequiredPrompt;
   private AudioPlayerCoordinator? _audioCoordinator;
   private OfflineAudioDownloadManager? _offlineDownloads;
 
+  private bool IsAuthenticated => _accountSession?.IsAuthenticated ?? false;
+
   protected override void OnInitialized()
   {
+    _bibleChallenge = ServiceProvider.GetService<BibleChallengeService>();
+    _accountSession = ServiceProvider.GetService<AccountSessionService>();
+    _accountRequiredPrompt = ServiceProvider.GetService<AccountRequiredPromptService>();
     _audioCoordinator = ServiceProvider.GetService<AudioPlayerCoordinator>();
     _offlineDownloads = ServiceProvider.GetService<OfflineAudioDownloadManager>();
+    if (_accountSession is not null)
+    {
+      _accountSession.Changed += OnAccountSessionChanged;
+    }
+    if (_bibleChallenge is not null)
+    {
+      _bibleChallenge.Changed += OnBibleChallengeChanged;
+    }
 
     if (_audioCoordinator is not null)
     {
@@ -77,10 +94,27 @@ else
     }
 
     _date = newDate;
-    await Activities.LoadAsync();
-    _isReadingCompleted = Activities.HasLiturgyCompleted(_date);
+    await RefreshCompletionStateAsync();
     await LoadAsync(refresh: false);
   }
+
+  private async Task RefreshCompletionStateAsync()
+  {
+    if (!IsAuthenticated)
+    {
+      _isReadingCompleted = false;
+      return;
+    }
+
+    await Activities.LoadAsync();
+    _isReadingCompleted = Activities.HasLiturgyCompleted(_date);
+  }
+
+  private void OnAccountSessionChanged() => InvokeAsync(async () =>
+  {
+    await RefreshCompletionStateAsync();
+    StateHasChanged();
+  });
 
   private DateOnly ParseDateOrToday(string? raw) =>
     !string.IsNullOrWhiteSpace(raw) && DateOnly.TryParse(raw, out var d) ? d : Clock.Today;
@@ -210,6 +244,16 @@ else
   /// <inheritdoc />
   public void Dispose()
   {
+    if (_accountSession is not null)
+    {
+      _accountSession.Changed -= OnAccountSessionChanged;
+    }
+
+    if (_bibleChallenge is not null)
+    {
+      _bibleChallenge.Changed -= OnBibleChallengeChanged;
+    }
+
     if (_audioCoordinator is not null)
     {
       _audioCoordinator.Changed -= OnAudioCoordinatorChanged;
@@ -223,7 +267,7 @@ else
 
   private async Task MarkReadingCompletedAsync()
   {
-    if (_isReadingCompleted || _screen is null)
+    if (_screen is null)
     {
       return;
     }
@@ -231,6 +275,22 @@ else
     var title = string.IsNullOrWhiteSpace(_screen.CelebrationTitle)
       ? "Liturgia do Dia"
       : _screen.CelebrationTitle;
+
+    if (!IsAuthenticated)
+    {
+      var returnPath = _date == Clock.Today ? "/liturgia" : $"/liturgia/{_date:yyyy-MM-dd}";
+      _accountRequiredPrompt?.Open(PendingAccountAction.ForLiturgyCompletion(
+        _date,
+        title,
+        returnPath,
+        DateTimeOffset.UtcNow));
+      return;
+    }
+
+    if (_isReadingCompleted)
+    {
+      return;
+    }
 
     await Activities.AddAsync(new LocalDevotionalActivity(
       Guid.NewGuid(),

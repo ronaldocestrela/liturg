@@ -1,0 +1,146 @@
+@namespace Liturg.UI.Razor.Components
+@using Liturg.UI.Razor.Models
+@using Microsoft.AspNetCore.Components.Web
+
+@if (Model.IsOpen)
+{
+    <div class="account-required-overlay"
+         data-account-required-modal="true"
+         data-account-required-kind="@Model.ActionKind"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="account-required-title"
+         aria-describedby="account-required-lead"
+         tabindex="-1"
+         @onclick="OnClose"
+         @onkeydown="HandleKeyDownAsync">
+        <div class="account-required-card" @onclick:stopPropagation="true">
+            <div class="account-required-top">
+                <span class="account-required-badge">
+                    <LiturgIcon Name="LiturgIconKind.LockOutlined" Size="15" />
+                    <span>EXCLUSIVO PARA CONTA GRATUITA</span>
+                </span>
+                <button type="button"
+                        class="audio-mini-close"
+                        data-account-required-action="close"
+                        aria-label="Fechar"
+                        @onclick="OnClose">
+                    <LiturgIcon Name="LiturgIconKind.Close" Size="18" />
+                </button>
+            </div>
+
+            <h2 id="account-required-title" class="headline-medium account-required-title">@ResolveTitle()</h2>
+            <p id="account-required-lead" class="account-required-lead">@ResolveLead()</p>
+
+            <SacredOrnamentDivider />
+
+            <ul class="account-required-benefits" aria-label="Benefícios da conta gratuita">
+                <li class="account-required-benefit-item">
+                    <span class="account-required-benefit-icon" aria-hidden="true">
+                        <LiturgIcon Name="LiturgIconKind.CalendarMonth" Size="18" />
+                    </span>
+                    <div>
+                        <strong class="account-required-benefit-title">Calendário Devocional</strong>
+                        <p class="account-required-benefit-desc">Acompanhe suas leituras, orações e terços dia a dia.</p>
+                    </div>
+                </li>
+                <li class="account-required-benefit-item">
+                    <span class="account-required-benefit-icon" aria-hidden="true">
+                        <LiturgIcon Name="LiturgIconKind.AutoAwesome" Size="18" />
+                    </span>
+                    <div>
+                        <strong class="account-required-benefit-title">Conquistas e constância</strong>
+                        <p class="account-required-benefit-desc">Desbloqueie marcos na sua jornada de oração.</p>
+                    </div>
+                </li>
+                <li class="account-required-benefit-item">
+                    <span class="account-required-benefit-icon" aria-hidden="true">
+                        <LiturgIcon Name="LiturgIconKind.Person" Size="18" />
+                    </span>
+                    <div>
+                        <strong class="account-required-benefit-title">Sincronizado entre dispositivos</strong>
+                        <p class="account-required-benefit-desc">Seu histórico e favoritos ficam salvos na sua conta gratuita.</p>
+                    </div>
+                </li>
+            </ul>
+
+            <div class="account-required-actions">
+                <button type="button"
+                        class="account-required-primary-btn"
+                        data-account-required-action="register"
+                        @onclick="OnRegister">
+                    <LiturgIcon Name="LiturgIconKind.Person" Size="18" />
+                    <span>Criar conta gratuita</span>
+                </button>
+
+                <button type="button"
+                        class="account-required-secondary-btn"
+                        data-account-required-action="signin"
+                        @onclick="OnSignIn">
+                    Já tenho conta · Entrar
+                </button>
+
+                <button type="button"
+                        class="account-required-dismiss-btn"
+                        data-account-required-action="dismiss"
+                        @onclick="OnClose">
+                    Agora não
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+  /// <summary>
+  /// Estado de apresentação do modal de recurso exclusivo para usuários logados.
+  /// </summary>
+  [Parameter, EditorRequired]
+  public AccountRequiredModalModel Model { get; set; } = new(false, AccountRequiredActionKind.LiturgyCompletion);
+
+  /// <summary>
+  /// Callback acionado quando o usuário escolhe criar uma nova conta.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnRegister { get; set; }
+
+  /// <summary>
+  /// Callback acionado quando o usuário escolhe entrar em uma conta existente.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnSignIn { get; set; }
+
+  /// <summary>
+  /// Callback acionado ao fechar ou dispensar o modal.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnClose { get; set; }
+
+  private Task HandleKeyDownAsync(KeyboardEventArgs args) =>
+    string.Equals(args.Key, "Escape", StringComparison.Ordinal)
+      ? OnClose.InvokeAsync()
+      : Task.CompletedTask;
+
+  private string ResolveTitle() => Model.ActionKind switch
+  {
+    AccountRequiredActionKind.LiturgyCompletion => "Crie sua conta para registrar sua leitura",
+    AccountRequiredActionKind.PrayerCompletion => "Crie sua conta para registrar sua oração",
+    AccountRequiredActionKind.PrayerFavorite => "Crie sua conta para favoritar orações",
+    AccountRequiredActionKind.RosaryCompletion => "Crie sua conta para registrar este terço",
+    _ => "Crie sua conta gratuita"
+  };
+
+  private string ResolveLead() => Model.ActionKind switch
+  {
+    AccountRequiredActionKind.LiturgyCompletion =>
+      "Marcar a Liturgia do Dia como concluída é um recurso exclusivo para usuários logados. Crie sua conta gratuita para registrar automaticamente esta leitura.",
+    AccountRequiredActionKind.PrayerCompletion =>
+      "Marcar orações como rezadas é um recurso exclusivo para usuários logados. Crie sua conta gratuita para registrar automaticamente esta oração.",
+    AccountRequiredActionKind.PrayerFavorite =>
+      "Favoritar orações é um recurso exclusivo para usuários logados. Crie sua conta gratuita para guardar suas orações preferidas.",
+    AccountRequiredActionKind.RosaryCompletion =>
+      "Salvar a conclusão do terço no seu histórico é um recurso exclusivo para usuários logados. Crie sua conta gratuita para registrar este terço.",
+    _ =>
+      "Este recurso é exclusivo para usuários logados. Crie sua conta gratuita para continuar."
+  };
+}

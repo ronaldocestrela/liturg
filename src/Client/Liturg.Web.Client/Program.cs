@@ -36,6 +36,7 @@ builder.Services.AddScoped<IAchievementCelebrationStore, WebAchievementCelebrati
 builder.Services.AddScoped<IFavoritesStore, WebFavoritesStore>();
 builder.Services.AddScoped<IRosaryCompletionStore, WebRosaryCompletionStore>();
 builder.Services.AddScoped<IDevotionalActivityStore, WebDevotionalActivityStore>();
+builder.Services.AddScoped<IPendingAccountActionStore, WebPendingAccountActionStore>();
 builder.Services.AddScoped<IExternalAuthProviderClient, WebExternalAuthProviderClient>();
 builder.Services.AddScoped<AccountApiClient>();
 builder.Services.AddScoped<AccountSyncService>();
@@ -45,6 +46,7 @@ builder.Services.AddScoped<IBibleChallengeApiClient>(sp => sp.GetRequiredService
 builder.Services.AddScoped<IBibleChapterCacheStore, LocalStorageBibleChapterCacheStore>();
 builder.Services.AddScoped<BibleChallengeAchievementsStateService>();
 builder.Services.AddScoped<AchievementCelebrationService>();
+builder.Services.AddScoped<AccountRequiredPromptService>();
 builder.Services.AddScoped<BibleChallengeService>();
 builder.Services.AddScoped(sp =>
 {
