@@ -13,15 +13,25 @@
             <p class="player-complete-subtitle">@Model.HeaderTitle</p>
             <p class="player-complete-body">Que a paz de Cristo permaneça em seu coração.</p>
             <div class="player-complete-actions">
+                @if (ShowSaveCompletionPrompt && OnSaveCompletionRequested.HasDelegate)
+                {
+                    <button type="button"
+                            class="player-btn player-btn-primary"
+                            data-rosary-action="save-completion"
+                            @onclick="OnSaveCompletionRequested">
+                        <LiturgIcon Name="LiturgIconKind.Person" Size="18" />
+                        <span>Criar conta para salvar no histórico</span>
+                    </button>
+                }
                 @if (OnShare.HasDelegate)
                 {
-                    <button type="button" class="player-btn player-btn-primary" @onclick="OnShare">
+                    <button type="button" class="player-btn @(ShowSaveCompletionPrompt ? "player-btn-outline" : "player-btn-primary")" @onclick="OnShare">
                         <LiturgIcon Name="LiturgIconKind.Share" Size="18" />
                         <span>Compartilhar</span>
                     </button>
                 }
                 <button type="button" class="player-btn player-btn-outline" @onclick="OnRestart">Recomeçar</button>
-                <button type="button" class="player-btn @(OnShare.HasDelegate ? "player-btn-outline" : "player-btn-primary")" @onclick="OnExit">Voltar aos terços</button>
+                <button type="button" class="player-btn @(OnShare.HasDelegate || ShowSaveCompletionPrompt ? "player-btn-outline" : "player-btn-primary")" @onclick="OnExit">Voltar aos terços</button>
             </div>
         </div>
     }
@@ -115,6 +125,18 @@
 
   [Parameter]
   public EventCallback OnExit { get; set; }
+
+  /// <summary>
+  /// Quando <c>true</c>, exibe na tela de conclusão um CTA para criar conta e registrar o terço no histórico.
+  /// </summary>
+  [Parameter]
+  public bool ShowSaveCompletionPrompt { get; set; }
+
+  /// <summary>
+  /// Callback acionado quando o usuário não autenticado escolhe salvar o terço concluído em uma conta.
+  /// </summary>
+  [Parameter]
+  public EventCallback OnSaveCompletionRequested { get; set; }
 
   [Parameter]
   public EventCallback OnPreviousStep { get; set; }

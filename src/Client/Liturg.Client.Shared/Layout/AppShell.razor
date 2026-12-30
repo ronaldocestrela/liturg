@@ -45,6 +45,13 @@
                                OnSubscribe="OnAudioPaywallSubscribeAsync"
                                OnClose="() => _audioCoordinator.ClosePaywallAsync()" />
         }
+        @if (_accountRequiredPrompt is { IsOpen: true })
+        {
+            <AccountRequiredModal Model="@_accountRequiredPrompt.BuildModalModel()"
+                                  OnRegister="() => OnAccountRequiredNavigateAsync(registerMode: true)"
+                                  OnSignIn="() => OnAccountRequiredNavigateAsync(registerMode: false)"
+                                  OnClose="() => _accountRequiredPrompt.Close()" />
+        }
         @if (SettingsPanel.IsOpen)
         {
             <div class="settings-overlay" @onclick="SettingsPanel.Close">
@@ -85,6 +92,7 @@
 @code {
   private string? _cookieChoice;
   private AudioPlayerCoordinator? _audioCoordinator;
+  private AccountRequiredPromptService? _accountRequiredPrompt;
 
   private bool ShowMiniPlayer =>
     _audioCoordinator is { PlayerState.HasActivePlaylist: true }
@@ -125,6 +133,12 @@
       _audioCoordinator.Changed += OnAudioCoordinatorChanged;
     }
 
+    _accountRequiredPrompt = ServiceProvider.GetService<AccountRequiredPromptService>();
+    if (_accountRequiredPrompt is not null)
+    {
+      _accountRequiredPrompt.Changed += OnAccountRequiredPromptChanged;
+    }
+
     SettingsPanel.Changed += OnSettingsChanged;
     ShareFeedback.Changed += OnShareFeedbackChanged;
     AchievementCelebration.Changed += OnAchievementCelebrationChanged;
@@ -149,6 +163,11 @@
 
   private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(async () =>
   {
+    if (_accountRequiredPrompt is not null && !AccountSession.IsAuthenticated)
+    {
+      await _accountRequiredPrompt.DiscardPendingIfNotOnAccountAsync(e.Location);
+    }
+
     await SyncPageMetadataAsync();
     StateHasChanged();
   });
@@ -290,6 +309,19 @@
 
   private void OnAudioCoordinatorChanged() => InvokeAsync(StateHasChanged);
 
+  private void OnAccountRequiredPromptChanged() => InvokeAsync(StateHasChanged);
+
+  private async Task OnAccountRequiredNavigateAsync(bool registerMode)
+  {
+    if (_accountRequiredPrompt is null)
+    {
+      return;
+    }
+
+    var target = await _accountRequiredPrompt.CommitPendingAndBuildRouteAsync(registerMode);
+    Navigation.NavigateTo(target);
+  }
+
   private void OnShareFeedbackChanged() => InvokeAsync(StateHasChanged);
 
   private AudioMiniPlayerModel? BuildMiniPlayerModel()
@@ -352,6 +384,11 @@
     if (_audioCoordinator is not null)
     {
       _audioCoordinator.Changed -= OnAudioCoordinatorChanged;
+    }
+
+    if (_accountRequiredPrompt is not null)
+    {
+      _accountRequiredPrompt.Changed -= OnAccountRequiredPromptChanged;
     }
 
     SettingsPanel.Changed -= OnSettingsChanged;

@@ -7,6 +7,9 @@
 @inject NavigationManager Navigation
 @inject SettingsPanelService SettingsPanel
 @inject AchievementCelebrationService AchievementCelebration
+@inject IServiceProvider ServiceProvider
+@implements IDisposable
+@using Microsoft.Extensions.DependencyInjection
 
 <PageTitle>@ProductMark.Name — @(_detail?.Title ?? "Oração")</PageTitle>
 
@@ -39,19 +42,69 @@ else
   private PrayerDetailModel? _detail;
   private bool _isFavorite;
   private bool _isPrayedToday;
+  private AccountSessionService? _accountSession;
+  private AccountRequiredPromptService? _accountRequiredPrompt;
+
+  private bool IsAuthenticated => _accountSession?.IsAuthenticated ?? false;
+
+  protected override void OnInitialized()
+  {
+    _accountSession = ServiceProvider.GetService<AccountSessionService>();
+    _accountRequiredPrompt = ServiceProvider.GetService<AccountRequiredPromptService>();
+    if (_accountSession is not null)
+    {
+      _accountSession.Changed += OnAccountSessionChanged;
+    }
+  }
 
   protected override async Task OnParametersSetAsync()
   {
     _detail = await Content.GetPrayerAsync(Id, CancellationToken.None);
+    await RefreshAccountStateAsync();
+  }
+
+  private async Task RefreshAccountStateAsync()
+  {
+    if (!IsAuthenticated)
+    {
+      _isFavorite = false;
+      _isPrayedToday = false;
+      return;
+    }
+
     await Favorites.LoadAsync();
     await Activities.LoadAsync();
     _isFavorite = Favorites.IsFavorite(Id);
     _isPrayedToday = Activities.HasPrayerCompletedOn(Id, Clock.Today);
   }
 
+  private void OnAccountSessionChanged() => InvokeAsync(async () =>
+  {
+    await RefreshAccountStateAsync();
+    StateHasChanged();
+  });
+
+  private string BuildReturnPath() => $"/oracoes/{Uri.EscapeDataString(Id)}";
+
   private async Task MarkAsPrayedAsync()
   {
-    if (_isPrayedToday || _detail is null)
+    if (_detail is null)
+    {
+      return;
+    }
+
+    if (!IsAuthenticated)
+    {
+      _accountRequiredPrompt?.Open(PendingAccountAction.ForPrayerCompletion(
+        Id,
+        _detail.Title,
+        Clock.Today,
+        BuildReturnPath(),
+        DateTimeOffset.UtcNow));
+      return;
+    }
+
+    if (_isPrayedToday)
     {
       return;
     }
@@ -77,11 +130,30 @@ else
 
   private async Task ToggleFavoriteAsync()
   {
+    if (!IsAuthenticated)
+    {
+      _accountRequiredPrompt?.Open(PendingAccountAction.ForPrayerFavorite(
+        Id,
+        _detail?.Title ?? Id,
+        BuildReturnPath(),
+        DateTimeOffset.UtcNow));
+      return;
+    }
+
     var beforeUnlocked = await AchievementCelebration.CaptureUnlockedSnapshotAsync();
     await Favorites.ToggleAsync(Id);
     _isFavorite = Favorites.IsFavorite(Id);
     await AchievementCelebration.CheckForNewAchievementsAsync(beforeUnlocked);
     await AccountSync.TrySyncFavoritesAsync(CancellationToken.None);
+  }
+
+  /// <inheritdoc />
+  public void Dispose()
+  {
+    if (_accountSession is not null)
+    {
+      _accountSession.Changed -= OnAccountSessionChanged;
+    }
   }
 
   private async Task ShareAsync()

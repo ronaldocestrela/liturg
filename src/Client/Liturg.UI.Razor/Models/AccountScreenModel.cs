@@ -19,6 +19,8 @@ namespace Liturg.UI.Razor.Models;
 /// <param name="Subscription">Estado da assinatura exibido na seção Assinatura da tela de Conta.</param>
 /// <param name="BibleChallenge">Resumo opcional para o atalho do Desafio da Bíblia em 1 Ano na aba Informações.</param>
 /// <param name="OfflineAudio">Estado opcional da seção de gerenciamento de áudios offline (exibida apenas no Mobile).</param>
+/// <param name="PreferRegisterMode">Quando <c>true</c>, abre a tela de acesso deslogada já na aba de criação de conta.</param>
+/// <param name="PendingActionNotice">Aviso discreto exibido quando há uma ação pendente que será concluída ao autenticar.</param>
 public sealed record AccountScreenModel(
   bool IsAuthenticated,
   string? DisplayName = null,
@@ -35,4 +37,6 @@ public sealed record AccountScreenModel(
   AccountCalendarModel? Calendar = null,
   AccountSubscriptionModel? Subscription = null,
   BibleChallengeShortcutModel? BibleChallenge = null,
-  AccountOfflineAudioModel? OfflineAudio = null);
+  AccountOfflineAudioModel? OfflineAudio = null,
+  bool PreferRegisterMode = false,
+  string? PendingActionNotice = null);

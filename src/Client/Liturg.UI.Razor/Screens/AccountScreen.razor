@@ -669,6 +669,16 @@
         }
         else
         {
+            @if (!string.IsNullOrWhiteSpace(Model.PendingActionNotice))
+            {
+                <div class="account-pending-banner" data-account-pending-banner="true" role="status">
+                    <span class="account-pending-banner-icon" aria-hidden="true">
+                        <LiturgIcon Name="LiturgIconKind.AutoAwesome" Size="18" />
+                    </span>
+                    <span>@Model.PendingActionNotice</span>
+                </div>
+            }
+
             <article class="account-card account-auth-card" aria-label="Opções de acesso">
                 <div class="settings-segmented account-mode-switch" role="tablist" aria-label="Modo de acesso">
                     <button type="button"
@@ -829,9 +839,20 @@
 
 @code {
   private bool _isRegisterMode;
+  private bool? _lastPreferRegisterMode;
   private string _email = string.Empty;
   private string _password = string.Empty;
   private string _displayName = string.Empty;
+
+  /// <inheritdoc />
+  protected override void OnParametersSet()
+  {
+    if (_lastPreferRegisterMode != Model.PreferRegisterMode)
+    {
+      _lastPreferRegisterMode = Model.PreferRegisterMode;
+      _isRegisterMode = Model.PreferRegisterMode;
+    }
+  }
 
   /// <summary>
   /// Estado atual de autenticação, perfil e sincronização exibido na tela.
