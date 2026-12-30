@@ -49,5 +49,6 @@ public enum LiturgIconKind
   Download,
   Rosary,
   LiturgicalCalendar,
-  PrayingHands
+  PrayingHands,
+  Star
 }

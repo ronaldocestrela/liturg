@@ -57,7 +57,7 @@
                         data-account-tab="conquistas"
                         class="account-tab @(Model.SelectedTab == AccountTabKind.Conquistas ? "account-tab-selected" : "")"
                         @onclick="() => SelectTabAsync(AccountTabKind.Conquistas)">
-                    <LiturgIcon Name="LiturgIconKind.AutoAwesome" Size="18" />
+                    <LiturgIcon Name="LiturgIconKind.Star" Size="18" />
                     <span>Conquistas</span>
                 </button>
                 <button type="button"
@@ -478,7 +478,7 @@
                                         data-achievement-id="@achievement.Id"
                                         data-achievement-unlocked="@(achievement.IsUnlocked ? "true" : "false")">
                                         <div class="account-achievement-icon" aria-hidden="true">
-                                            <LiturgIcon Name="@(achievement.IsUnlocked ? LiturgIconKind.CheckCircle : LiturgIconKind.AutoAwesome)" Size="20" />
+                                            <LiturgIcon Name="@(achievement.IsUnlocked ? LiturgIconKind.CheckCircle : LiturgIconKind.Star)" Size="20" />
                                         </div>
                                         <div class="account-achievement-body">
                                             <div class="account-achievement-top">
@@ -509,7 +509,7 @@
                         }
                         else
                         {
-                            <EmptyState Icon="LiturgIconKind.AutoAwesome"
+                            <EmptyState Icon="LiturgIconKind.Star"
                                         Title="Nenhum marco disponível"
                                         Subtitle="Reze um terço guiado ou salve orações para acompanhar sua caminhada." />
                         }
