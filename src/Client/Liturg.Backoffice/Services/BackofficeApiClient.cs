@@ -4,6 +4,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Liturg.Backoffice.Contracts;
 using Liturg.SharedKernel;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Liturg.Backoffice.Services;
 
@@ -17,19 +19,25 @@ public sealed class BackofficeApiClient : IBackofficeApiClient
 
   private readonly HttpClient _http;
   private readonly IBackofficeSessionStore _session;
+  private readonly ILogger<BackofficeApiClient> _logger;
 
   /// <summary>
   /// Inicializa o cliente HTTP do Backoffice.
   /// </summary>
   /// <param name="http">Instância configurada de <see cref="HttpClient"/> com <c>BaseAddress</c> da API.</param>
   /// <param name="session">Armazenamento da sessão administrativa vigente.</param>
-  public BackofficeApiClient(HttpClient http, IBackofficeSessionStore session)
+  /// <param name="logger">Logger opcional para diagnóstico de falhas de rede/timeout.</param>
+  public BackofficeApiClient(
+    HttpClient http,
+    IBackofficeSessionStore session,
+    ILogger<BackofficeApiClient>? logger = null)
   {
     ArgumentNullException.ThrowIfNull(http);
     ArgumentNullException.ThrowIfNull(session);
 
     _http = http;
     _session = session;
+    _logger = logger ?? NullLogger<BackofficeApiClient>.Instance;
   }
 
   /// <inheritdoc />
@@ -278,6 +286,10 @@ public sealed class BackofficeApiClient : IBackofficeApiClient
     }
     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
     {
+      _logger.LogWarning(
+        ex,
+        "Falha de rede ao exportar CSV da API administrativa (GET {BaseAddress}api/v1/admin/llm/export.csv).",
+        _http.BaseAddress);
       return Result.Failure<BackofficeCsvExportFile>(NetworkError);
     }
   }
@@ -358,6 +370,12 @@ public sealed class BackofficeApiClient : IBackofficeApiClient
     }
     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
     {
+      _logger.LogWarning(
+        ex,
+        "Falha de rede ao chamar a API administrativa ({Method} {BaseAddress}{RelativeUri}).",
+        method,
+        _http.BaseAddress,
+        relativeUri);
       return Result.Failure<T>(NetworkError);
     }
   }
@@ -388,6 +406,12 @@ public sealed class BackofficeApiClient : IBackofficeApiClient
     }
     catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
     {
+      _logger.LogWarning(
+        ex,
+        "Falha de rede ao chamar a API administrativa ({Method} {BaseAddress}{RelativeUri}).",
+        method,
+        _http.BaseAddress,
+        relativeUri);
       return Result.Failure(NetworkError);
     }
   }
