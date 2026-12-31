@@ -21,6 +21,12 @@ public sealed class AssistantAiOptions
   public string ChatModel { get; init; } = string.Empty;
 
   /// <summary>
+  /// Modelo opcional mais rápido ou econômico para expansão doutrinária de consulta e classificação de escopo.
+  /// Quando vazio, utiliza <see cref="ChatModel"/> como fallback.
+  /// </summary>
+  public string QueryExpansionModel { get; init; } = string.Empty;
+
+  /// <summary>
   /// Nome do modelo utilizado para geração de vetores de embedding da Bíblia e do Catecismo.
   /// </summary>
   public string EmbeddingModel { get; init; } = string.Empty;
@@ -31,9 +37,14 @@ public sealed class AssistantAiOptions
   public int EmbeddingDimensions { get; init; } = 1536;
 
   /// <summary>
-  /// Limiar mínimo de similaridade de cosseno exigido para aceitar um trecho recuperado no modo fail-closed.
+  /// Limiar mínimo de similaridade de cosseno para confiança forte na recuperação vetorial.
   /// </summary>
-  public double MinimumSimilarityThreshold { get; init; } = 0.72;
+  public double MinimumSimilarityThreshold { get; init; } = 0.68;
+
+  /// <summary>
+  /// Limiar secundário de similaridade de cosseno para confiança moderada quando nenhum trecho atinge <see cref="MinimumSimilarityThreshold"/>.
+  /// </summary>
+  public double ModerateSimilarityThreshold { get; init; } = 0.50;
 
   /// <summary>
   /// URL base opcional para endpoints compatíveis com <c>/v1/embeddings</c> (OpenAI, Azure OpenAI, Gemini compat ou Ollama).

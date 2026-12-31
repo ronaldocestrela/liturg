@@ -109,6 +109,84 @@ public sealed class AssistantPromptBuilderTests
     Assert.False(AssistantPromptBuilder.IsCanonicalAbstention(userMessage));
     Assert.True(AssistantPromptBuilder.IsCanonicalAbstention(abstentionMessage));
     Assert.False(AssistantPromptBuilder.IsCanonicalAbstention(regularAnswer));
+
+    var outOfScopeMessage = ChatMessage.CreateAssistantMessage(
+      sessionId,
+      userId,
+      AssistantPromptBuilder.OutOfScopeRefusalMessage,
+      [],
+      10,
+      now).Value;
+    Assert.True(AssistantPromptBuilder.IsCanonicalAbstention(outOfScopeMessage));
+  }
+
+  /// <summary>
+  /// Garante que os prompts dos níveis moderado e Nível 2 instruem sobre o aviso explícito e proíbem números de memória.
+  /// </summary>
+  [Fact]
+  public void BuildSystemPrompt_for_moderate_and_level2_forbids_memory_numbers_and_requires_notice()
+  {
+    var moderatePrompt = AssistantPromptBuilder.BuildSystemPrompt(KnowledgeGroundingLevel.Moderate);
+    var level2Prompt = AssistantPromptBuilder.BuildSystemPrompt(KnowledgeGroundingLevel.None);
+
+    Assert.Contains("similaridade moderada", moderatePrompt, StringComparison.OrdinalIgnoreCase);
+    Assert.Contains("PROIBIDO", moderatePrompt, StringComparison.Ordinal);
+
+    Assert.Contains("NÍVEL 2", level2Prompt, StringComparison.Ordinal);
+    Assert.Contains("doutrina católica geral", level2Prompt, StringComparison.OrdinalIgnoreCase);
+    Assert.Contains("PROIBIÇÃO ESTRITA", level2Prompt, StringComparison.Ordinal);
+  }
+
+  /// <summary>
+  /// Garante que o prompt de expansão funciona na primeira mensagem (sem histórico) e orienta tradução de sinônimos doutrinários.
+  /// </summary>
+  [Fact]
+  public void BuildQueryExpansionPrompt_supports_first_message_without_history()
+  {
+    var prompt = AssistantPromptBuilder.BuildQueryExpansionPrompt(
+      "O que a Igreja diz sobre sexo fora do casamento?",
+      []);
+
+    Assert.Contains("sexo fora do casamento", prompt, StringComparison.Ordinal);
+    Assert.Contains("inScope", prompt, StringComparison.Ordinal);
+    Assert.Contains("castidade", prompt, StringComparison.OrdinalIgnoreCase);
+    Assert.DoesNotContain("</HISTORICO_RECENTE>", prompt, StringComparison.Ordinal);
+  }
+
+  /// <summary>
+  /// Garante parsing defensivo do JSON de expansão (in-scope, out-of-scope, markdown fences e fallback em texto inválido).
+  /// </summary>
+  [Fact]
+  public void ParseQueryExpansionResponse_handles_valid_out_of_scope_fenced_and_invalid_payloads()
+  {
+    var inScope = AssistantPromptBuilder.ParseQueryExpansionResponse(
+      """
+      ```json
+      {"inScope": true, "queries": ["sexo fora do casamento", "castidade fornicação sexto mandamento matrimônio"]}
+      ```
+      """,
+      "sexo fora do casamento",
+      2000);
+
+    Assert.True(inScope.IsInScope);
+    Assert.Equal(2, inScope.Queries.Count);
+    Assert.Contains("castidade fornicação sexto mandamento matrimônio", inScope.Queries);
+
+    var outOfScope = AssistantPromptBuilder.ParseQueryExpansionResponse(
+      """{"inScope": false, "queries": []}""",
+      "Qual a receita de bolo?",
+      2000);
+
+    Assert.False(outOfScope.IsInScope);
+    Assert.Empty(outOfScope.Queries);
+
+    var invalid = AssistantPromptBuilder.ParseQueryExpansionResponse(
+      "texto solto sem json",
+      "O que é a castidade?",
+      2000);
+
+    Assert.True(invalid.IsInScope);
+    Assert.Equal(["O que é a castidade?"], invalid.Queries);
   }
 
   /// <summary>

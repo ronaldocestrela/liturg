@@ -13,10 +13,15 @@ public static class SourceCitationExtractor
   /// </summary>
   /// <param name="assistantResponse">Texto final produzido pelo modelo.</param>
   /// <param name="retrievedHits">Trechos oficiais efetivamente recuperados na requisição.</param>
+  /// <param name="requireExplicitReferenceMatch">
+  /// Quando <c>true</c> (usado na faixa de confiança moderada), inclui apenas trechos efetivamente referenciados na resposta,
+  /// retornando lista vazia caso nenhum deles tenha sido citado.
+  /// </param>
   /// <returns>Lista ordenada e deduplicada de <see cref="SourceCitation"/> verificadas.</returns>
   public static IReadOnlyList<SourceCitation> ExtractVerifiedCitations(
     string assistantResponse,
-    IReadOnlyList<KnowledgeSearchHit> retrievedHits)
+    IReadOnlyList<KnowledgeSearchHit> retrievedHits,
+    bool requireExplicitReferenceMatch = false)
   {
     if (retrievedHits is null || retrievedHits.Count == 0)
     {
@@ -39,8 +44,11 @@ public static class SourceCitationExtractor
       }
     }
 
-    // Se nenhuma referência explícita casou no texto, preserva os trechos recuperados que fundamentaram a resposta.
-    var selected = citedHits.Count > 0 ? citedHits : distinctHits;
+    // No modo estrito (confiança moderada), só exibe fontes efetivamente citadas na resposta.
+    // No modo padrão (confiança forte), se nenhuma referência explícita casou no texto, preserva os trechos recuperados.
+    var selected = citedHits.Count > 0
+      ? citedHits
+      : (requireExplicitReferenceMatch ? [] : distinctHits);
 
     var citations = new List<SourceCitation>(selected.Count);
     foreach (var hit in selected
