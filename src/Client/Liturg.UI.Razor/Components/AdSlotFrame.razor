@@ -1,0 +1,50 @@
+@namespace Liturg.UI.Razor.Components
+
+@if (IsVisible && !string.IsNullOrWhiteSpace(PublisherId) && !string.IsNullOrWhiteSpace(SlotId))
+{
+    <aside class="liturg-ad-slot"
+           role="complementary"
+           aria-label="Publicidade"
+           data-slot-key="@SlotKey">
+        <span class="liturg-ad-slot__label">Publicidade</span>
+        <ins id="@ElementId"
+             class="adsbygoogle liturg-ad-slot__unit"
+             style="display:block"
+             data-ad-client="@PublisherId"
+             data-ad-slot="@SlotId"
+             data-ad-format="auto"
+             data-full-width-responsive="true"></ins>
+    </aside>
+}
+
+@code {
+  /// <summary>
+  /// Indica se o bloco de anúncio deve ser renderizado. Quando <c>false</c>, nenhum elemento ou espaço é emitido.
+  /// </summary>
+  [Parameter]
+  public bool IsVisible { get; set; }
+
+  /// <summary>
+  /// Identificador do editor no Google AdSense (ex.: <c>ca-pub-6538169713515319</c>).
+  /// </summary>
+  [Parameter]
+  public string? PublisherId { get; set; }
+
+  /// <summary>
+  /// Identificador do bloco de anúncio (<c>data-ad-slot</c>).
+  /// </summary>
+  [Parameter]
+  public string? SlotId { get; set; }
+
+  /// <summary>
+  /// Chave lógica do slot para rastreabilidade e testes.
+  /// </summary>
+  [Parameter]
+  public string? SlotKey { get; set; }
+
+  /// <summary>
+  /// Identificador DOM único do elemento <c>&lt;ins&gt;</c>.
+  /// </summary>
+  [Parameter]
+  public string ElementId { get; set; } = string.Empty;
+}

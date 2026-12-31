@@ -32,7 +32,9 @@ public static class SitemapBuilder
       ("/tercos", "weekly", "0.9"),
       ("/oracoes", "weekly", "0.9"),
       ("/termos", "yearly", "0.3"),
-      ("/privacidade", "yearly", "0.3")
+      ("/privacidade", "yearly", "0.3"),
+      ("/sobre", "monthly", "0.5"),
+      ("/contato", "monthly", "0.4")
     };
 
     foreach (var rosary in RosaryDefinitions.AllRosaries)

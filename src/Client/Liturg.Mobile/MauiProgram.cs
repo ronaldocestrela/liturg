@@ -111,6 +111,7 @@ public static class MauiProgram
     builder.Services.AddSingleton<INativeStoreBillingBridge, NullNativeStoreBillingBridge>();
     builder.Services.AddSingleton<ISubscriptionPurchaseClient, MauiSubscriptionPurchaseClient>();
     builder.Services.AddSingleton<IAdSuppressionService, NullAdSuppressionService>();
+    builder.Services.AddSingleton<IAdService, NullAdService>();
     builder.Services.AddSingleton<IOfflineSubscriptionSnapshotStore, MauiSecureSubscriptionSnapshotStore>();
     builder.Services.AddSingleton<SubscriptionsApiClient>();
     builder.Services.AddSingleton<SubscriptionStateService>();

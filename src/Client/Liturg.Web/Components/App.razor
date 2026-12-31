@@ -23,9 +23,21 @@
                 for (var i = 0; i < nodes.length; i++) {
                     if (nodes[i].parentNode) nodes[i].parentNode.removeChild(nodes[i]);
                 }
+                window.__liturgAdSense = false;
+            }
+            function ensureAdSenseScript(publisherId) {
+                if (!publisherId || window.__liturgAdSense) return;
+                window.__liturgAdSense = true;
+                var adScript = document.createElement("script");
+                adScript.async = true;
+                adScript.crossOrigin = "anonymous";
+                adScript.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=" + encodeURIComponent(publisherId);
+                document.head.appendChild(adScript);
             }
             window.liturgAds = {
                 isSuppressed: function () { return document.documentElement.dataset.adsSuppressed === "true"; },
+                isOnline: function () { return typeof navigator === "undefined" ? true : navigator.onLine !== false; },
+                clearSlots: function () { removeAdSenseElements(); },
                 setSuppressed: function (suppressed) {
                     var flag = !!suppressed;
                     try {
@@ -39,6 +51,18 @@
                     if (flag) {
                         removeAdSenseElements();
                     }
+                },
+                requestSlot: function (publisherId, slotElementId) {
+                    if (document.documentElement.dataset.cookieConsent !== "analytics") return;
+                    if (document.documentElement.dataset.adsSuppressed === "true") return;
+                    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+                    var slot = document.getElementById(slotElementId);
+                    if (!slot || slot.dataset.liturgAdPushed === "true") return;
+                    slot.dataset.liturgAdPushed = "true";
+                    ensureAdSenseScript(publisherId);
+                    try {
+                        (window.adsbygoogle = window.adsbygoogle || []).push({});
+                    } catch (e) {}
                 }
             };
             if (consent !== "analytics") return;
@@ -51,14 +75,6 @@
                 script.async = true;
                 script.src = "https://www.googletagmanager.com/gtm.js?id=GTM-WQMGTBPX";
                 document.head.appendChild(script);
-            }
-            if (!adsSuppressed && !window.__liturgAdSense) {
-                window.__liturgAdSense = true;
-                var adScript = document.createElement("script");
-                adScript.async = true;
-                adScript.crossOrigin = "anonymous";
-                adScript.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6538169713515319";
-                document.head.appendChild(adScript);
             }
         })();
     </script>
@@ -127,8 +143,56 @@
             font-weight: 500;
         }
 
+        #liturg-ssr-shell {
+            max-width: 720px;
+            margin: 0 auto;
+            padding: 32px 20px 48px;
+            background: #FAF6EE;
+            color: #1F1A17;
+            font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+            line-height: 1.6;
+        }
+
+        #liturg-ssr-shell h1 {
+            margin: 0 0 12px;
+            font-size: 1.65rem;
+            line-height: 1.25;
+            color: #5A1422;
+        }
+
+        #liturg-ssr-shell .ssr-lead {
+            font-size: 1.05rem;
+            color: #5D534A;
+            margin: 0 0 20px;
+        }
+
+        #liturg-ssr-shell ul {
+            padding-left: 20px;
+            margin: 16px 0 24px;
+        }
+
+        #liturg-ssr-shell li {
+            margin-bottom: 8px;
+        }
+
+        #liturg-ssr-shell a {
+            color: #7A1C2E;
+        }
+
+        #liturg-ssr-shell footer {
+            margin-top: 32px;
+            padding-top: 16px;
+            border-top: 1px solid #E6DEC9;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px 20px;
+            font-size: 0.9rem;
+        }
+
         body:has(.app-shell) #liturg-boot,
-        body:has(.liturg-host-page) #liturg-boot {
+        body:has(.liturg-host-page) #liturg-boot,
+        body:has(.app-shell) #liturg-ssr-shell,
+        body:has(.liturg-host-page) #liturg-ssr-shell {
             display: none;
         }
     </style>
@@ -162,6 +226,45 @@
         <img src="_content/Liturg.UI.Razor/marca/icon-512.png" alt="@ProductMark.Name" width="200" height="200" />
         <p>Preparando a Liturgia do Dia…</p>
     </div>
+    @if (_ssrFallback.HasEditorialContent)
+    {
+        <main id="liturg-ssr-shell">
+            <article>
+                <h1>@_ssrFallback.Heading</h1>
+                @if (!string.IsNullOrWhiteSpace(_ssrFallback.Lead))
+                {
+                    <p class="ssr-lead">@_ssrFallback.Lead</p>
+                }
+                @foreach (var paragraph in _ssrFallback.Paragraphs)
+                {
+                    <p>@paragraph</p>
+                }
+                @if (_ssrFallback.Links.Count > 0)
+                {
+                    <nav aria-label="Conteúdo do LITURG">
+                        <ul>
+                            @foreach (var link in _ssrFallback.Links)
+                            {
+                                <li>
+                                    <a href="@link.Href">@link.Title</a>
+                                    @if (!string.IsNullOrWhiteSpace(link.Description))
+                                    {
+                                        <span> — @link.Description</span>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </nav>
+                }
+            </article>
+            <footer>
+                <a href="/sobre">Sobre</a>
+                <a href="/contato">Contato</a>
+                <a href="/privacidade">Política de Privacidade</a>
+                <a href="/termos">Termos de Uso</a>
+            </footer>
+        </main>
+    }
     <Routes />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script src="@Assets["liturgInterop.js"]"></script>
@@ -176,6 +279,7 @@
     private HttpContext? HttpContext { get; set; }
 
     private PageMetadata _meta = PageMetadataResolver.Resolve("/");
+    private SsrContentFallbackModel _ssrFallback = SsrContentFallbackResolver.Resolve("/");
     private string _canonicalUrl = "/";
     private string _imageUrl = "/og-cover.jpg";
     private string _jsonLd = "{}";
@@ -186,6 +290,7 @@
         var path = HttpContext?.Request.Path.Value ?? "/";
         var conjunto = HttpContext?.Request.Query["conjunto"].FirstOrDefault();
         _meta = PageMetadataResolver.Resolve(path, conjunto);
+        _ssrFallback = SsrContentFallbackResolver.Resolve(path);
 
         var publicUrl = Configuration["Site:PublicUrl"];
         var scheme = HttpContext?.Request.Scheme;

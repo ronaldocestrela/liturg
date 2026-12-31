@@ -48,6 +48,22 @@ public sealed class LiturgCssVisualRulesTests
     Assert.Contains("color: var(--liturg-on-primary);", match.Groups["body"].Value, StringComparison.Ordinal);
   }
 
+  /// <summary>
+  /// Garante que o bloco de anúncio respeita margem vertical mínima de 24px (1.5rem), usa token de borda do tema e não usa position fixed.
+  /// </summary>
+  [Fact]
+  public void Ad_slot_respeita_margem_segura_e_tema()
+  {
+    var css = ReadLiturgCss();
+    var match = Regex.Match(css, @"\.liturg-ad-slot\s*\{(?<body>[^}]*)\}", RegexOptions.Singleline);
+
+    Assert.True(match.Success, "A regra .liturg-ad-slot deve existir em liturg.css.");
+    var body = match.Groups["body"].Value;
+    Assert.Contains("margin-block: 1.5rem;", body, StringComparison.Ordinal);
+    Assert.Contains("var(--liturg-border)", body, StringComparison.Ordinal);
+    Assert.DoesNotContain("position: fixed", body, StringComparison.OrdinalIgnoreCase);
+  }
+
   private static string ReadLiturgCss()
   {
     var directory = new DirectoryInfo(AppContext.BaseDirectory);

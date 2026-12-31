@@ -1,0 +1,127 @@
+@namespace Liturg.Client.Shared.Components
+@using Liturg.Client.Shared.Abstractions
+@using Liturg.UI.Razor.Components
+@using Microsoft.Extensions.DependencyInjection
+@inject IServiceProvider ServiceProvider
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@if (_shouldRender && !string.IsNullOrWhiteSpace(_publisherId) && !string.IsNullOrWhiteSpace(_slotId))
+{
+    <AdSlotFrame IsVisible="true"
+                 PublisherId="@_publisherId"
+                 SlotId="@_slotId"
+                 SlotKey="@SlotKey"
+                 ElementId="@_elementId" />
+}
+
+@code {
+  private static readonly IAdService FallbackAdService = new NullAdService();
+  private readonly string _elementId = $"liturg-ad-{Guid.NewGuid():N}";
+  private IAdService _adService = FallbackAdService;
+  private bool _shouldRender;
+  private bool _renderRequested;
+  private string? _publisherId;
+  private string? _slotId;
+
+  /// <summary>
+  /// Chave lógica do slot (ver <see cref="AdSlotKeys"/>).
+  /// </summary>
+  [Parameter, EditorRequired]
+  public string SlotKey { get; set; } = string.Empty;
+
+  /// <summary>
+  /// Indica se a página pai concluiu o carregamento assíncrono (sem spinner ou skeleton).
+  /// </summary>
+  [Parameter]
+  public bool IsContentLoaded { get; set; }
+
+  /// <summary>
+  /// Indica se a página pai possui conteúdo editorial real para exibir (sem erro ou estado vazio).
+  /// </summary>
+  [Parameter]
+  public bool HasContent { get; set; }
+
+  /// <summary>
+  /// Indica se a página pai está operando em Modo offline ou fallback local.
+  /// </summary>
+  [Parameter]
+  public bool IsOffline { get; set; }
+
+  /// <inheritdoc />
+  protected override void OnInitialized()
+  {
+    _adService = ServiceProvider.GetService<IAdService>() ?? FallbackAdService;
+    _adService.Changed += OnAdStateChanged;
+    Navigation.LocationChanged += OnLocationChanged;
+  }
+
+  /// <inheritdoc />
+  protected override void OnParametersSet()
+  {
+    Reevaluate();
+  }
+
+  /// <inheritdoc />
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (firstRender)
+    {
+      await _adService.RefreshStateAsync();
+      var previous = _shouldRender;
+      Reevaluate();
+      if (previous != _shouldRender)
+      {
+        StateHasChanged();
+      }
+    }
+
+    if (_shouldRender && !_renderRequested)
+    {
+      _renderRequested = true;
+      await _adService.RequestSlotRenderAsync(_elementId);
+    }
+  }
+
+  private void Reevaluate()
+  {
+    var request = new AdSlotEvaluationRequest(
+      SlotKey,
+      Navigation.Uri,
+      IsContentLoaded,
+      HasContent,
+      IsOffline);
+
+    var canRender = _adService.CanRenderSlot(request);
+    _publisherId = canRender ? _adService.PublisherId : null;
+    _slotId = canRender ? _adService.ResolveSlotId(SlotKey) : null;
+    _shouldRender = canRender
+      && !string.IsNullOrWhiteSpace(_publisherId)
+      && !string.IsNullOrWhiteSpace(_slotId);
+
+    if (!_shouldRender)
+    {
+      _renderRequested = false;
+    }
+  }
+
+  private void OnAdStateChanged() => InvokeAsync(() =>
+  {
+    Reevaluate();
+    StateHasChanged();
+  });
+
+  private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(() =>
+  {
+    _renderRequested = false;
+    Reevaluate();
+    StateHasChanged();
+  });
+
+  /// <inheritdoc />
+  public void Dispose()
+  {
+    _adService.Changed -= OnAdStateChanged;
+    Navigation.LocationChanged -= OnLocationChanged;
+  }
+}

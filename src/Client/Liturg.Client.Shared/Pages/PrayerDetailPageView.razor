@@ -33,6 +33,11 @@ else
                         OnShare="ShareAsync"
                         OnBack="BackToList"
                         OnOpenSettings="OpenSettings" />
+    <div class="liturg-read-width">
+        <AdSlot SlotKey="@AdSlotKeys.PrayerDetailFooter"
+                IsContentLoaded="@_isLoaded"
+                HasContent="@(_detail is not null && !string.IsNullOrWhiteSpace(_detail.Text))" />
+    </div>
 }
 
 @code {
@@ -40,6 +45,7 @@ else
   public string Id { get; set; } = string.Empty;
 
   private PrayerDetailModel? _detail;
+  private bool _isLoaded;
   private bool _isFavorite;
   private bool _isPrayedToday;
   private AccountSessionService? _accountSession;
@@ -59,7 +65,9 @@ else
 
   protected override async Task OnParametersSetAsync()
   {
+    _isLoaded = false;
     _detail = await Content.GetPrayerAsync(Id, CancellationToken.None);
+    _isLoaded = true;
     await RefreshAccountStateAsync();
   }
 

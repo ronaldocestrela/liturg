@@ -59,6 +59,12 @@ else
                           OnPlayChapterAudio="PlayChapterAudioAsync"
                           OnDownloadViewingDayAudio="DownloadViewingDayAudioAsync"
                           OnRemoveOfflineViewingDayAudio="RemoveOfflineViewingDayAudioAsync" />
+    <div class="liturg-read-width">
+        <AdSlot SlotKey="@AdSlotKeys.BibleFooter"
+                IsContentLoaded="@(!_isInitialLoading && !_isLoadingReading)"
+                HasContent="@(string.IsNullOrWhiteSpace(_errorMessage) && (_viewingDayReading is not null || _standaloneChapter is not null))"
+                IsOffline="@(ChallengeService.IsOffline || _readingOrigin == ContentOriginKind.CatalogoOffline)" />
+    </div>
 }
 
 @code {

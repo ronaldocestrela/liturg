@@ -1,0 +1,3 @@
+# Autorização de vendedores para aplicativos móveis (Google AdMob / App Store / Google Play).
+# Confirme este Publisher ID no painel do Google AdMob antes da publicação nas lojas.
+google.com, pub-6538169713515319, DIRECT, f08c47fec0942fa0

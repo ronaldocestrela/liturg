@@ -10,8 +10,14 @@
                    OnCategoryChanged="OnCategoryAsync"
                    OnSelectPrayer="SelectPrayer"
                    OnOpenSettings="OpenSettings" />
+<div class="liturg-read-width">
+    <AdSlot SlotKey="@AdSlotKeys.PrayersListFooter"
+            IsContentLoaded="@_isLoaded"
+            HasContent="@(_model.Items.Count > 0)" />
+</div>
 
 @code {
+  private bool _isLoaded;
   private PrayersListScreenModel _model = new(
     string.Empty,
     OfflinePrayerFilter.CategoryIds.Todas,
@@ -51,6 +57,7 @@
       CancellationToken.None);
 
     _model = _model with { Items = items };
+    _isLoaded = true;
   }
 
   private void SelectPrayer(string id) => Navigation.NavigateTo($"/oracoes/{id}");

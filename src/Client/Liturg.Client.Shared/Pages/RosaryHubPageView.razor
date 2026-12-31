@@ -20,6 +20,11 @@ else
                      OnResume="Resume"
                      OnShareToday="ShareTodayAsync"
                      OnOpenSettings="OpenSettings" />
+    <div class="liturg-read-width">
+        <AdSlot SlotKey="@AdSlotKeys.RosaryHubFooter"
+                IsContentLoaded="@(_hub is not null)"
+                HasContent="@(_hub is not null)" />
+    </div>
 }
 
 @code {

@@ -35,6 +35,12 @@ else
                    OnPlaySectionAudio="PlayLiturgySectionAudioAsync"
                    OnDownloadLiturgyAudio="DownloadLiturgyAudioAsync"
                    OnRemoveOfflineLiturgyAudio="RemoveOfflineLiturgyAudioAsync" />
+    <div class="liturg-read-width">
+        <AdSlot SlotKey="@AdSlotKeys.LiturgyFooter"
+                IsContentLoaded="@(_screen is not null)"
+                HasContent="@(_screen is not null && _screen.Tabs.Count > 0)"
+                IsOffline="@(_screen?.Origin == ContentOriginKind.CatalogoOffline)" />
+    </div>
 }
 
 @code {

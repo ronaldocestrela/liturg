@@ -184,4 +184,67 @@ public static class LegalDocumentsCatalog
     ],
     RelatedLinkLabel: "Ler Termos de Serviço",
     RelatedLinkHref: "/termos");
+
+  /// <summary>
+  /// Página institucional Sobre o LITURG (<c>/sobre</c>).
+  /// </summary>
+  public static LegalDocumentModel About { get; } = new(
+    Kicker: "INSTITUCIONAL",
+    Title: "Sobre o LITURG",
+    LastUpdatedLabel: "Última atualização: 31 de dezembro de 2026",
+    Intro: "Propósito do projeto, fontes dos textos litúrgicos e compromisso com uma leitura orante serena.",
+    Sections:
+    [
+      new LegalSectionModel(
+        "1. O que é o LITURG",
+        [
+          "O LITURG é um aplicativo católico independente pensado para acompanhar a vida diária de oração sem distrações: Liturgia Diária, Santo Terço guiado conta por conta, catálogo de orações tradicionais da Igreja e Desafio da Bíblia em 1 Ano.",
+          "A interface foi desenhada em torno de dois modos de leitura — Pergaminho (claro) e Vigília (escuro) — com tipografia legível, contraste confortável e suporte completo a uso offline como aplicativo Web (PWA) e nos aplicativos móveis."
+        ]),
+      new LegalSectionModel(
+        "2. Origem dos textos e fidelidade litúrgica",
+        [
+          "Os textos da Liturgia Diária acompanham o calendário litúrgico brasileiro (CNBB), com cache local e catálogo offline alternativo quando não há conexão com a internet. Para celebrações litúrgicas oficiais, recomenda-se sempre a consulta aos livros litúrgicos oficiais da Igreja.",
+          "O catálogo de orações tradicionais e os roteiros do Santo Terço e terços devocionais são mantidos de forma curada pela equipe do LITURG, com revisão contínua de ortografia e clareza."
+        ]),
+      new LegalSectionModel(
+        "3. Uso gratuito, sustentabilidade e privacidade",
+        [
+          "A leitura da Liturgia Diária, dos Terços, das Orações tradicionais e do Desafio da Bíblia permanece acessível gratuitamente. Para sustentar a infraestrutura do projeto, o LITURG conta com assinatura opcional (que remove anúncios e libera recursos adicionais como áudio e assistente) e exibição discreta de publicidade na Web mediante consentimento de cookies.",
+          "Respeitamos integralmente a LGPD: não vendemos dados pessoais e nunca exibimos anúncios para assinantes pagos ou em telas sem conteúdo editorial."
+        ])
+    ],
+    RelatedLinkLabel: "Fale conosco",
+    RelatedLinkHref: "/contato");
+
+  /// <summary>
+  /// Página institucional de Contato (<c>/contato</c>).
+  /// </summary>
+  public static LegalDocumentModel Contact { get; } = new(
+    Kicker: "ATENDIMENTO E SUPORTE",
+    Title: "Contato",
+    LastUpdatedLabel: "Última atualização: 31 de dezembro de 2026",
+    Intro: "Canais oficiais da equipe LITURG para suporte, sugestões, correções de texto e solicitações de privacidade.",
+    Sections:
+    [
+      new LegalSectionModel(
+        "1. Suporte geral, dúvidas e sugestões",
+        [
+          "Para dúvidas sobre o aplicativo, relato de problemas técnicos, sugestões de melhoria ou correções em orações e leituras, escreva para: contato@liturg.app.",
+          "Nosso prazo estimado de resposta é de até 3 dias úteis."
+        ]),
+      new LegalSectionModel(
+        "2. Privacidade, LGPD e exclusão de conta",
+        [
+          "Para solicitações relacionadas à Lei Geral de Proteção de Dados (LGPD), acesso, correção ou exclusão definitiva de conta e dados sincronizados, entre em contato diretamente com nosso canal de privacidade: privacidade@liturg.app.",
+          "Consulte também nossa Política de Privacidade em /privacidade e os Termos de Serviço em /termos."
+        ]),
+      new LegalSectionModel(
+        "3. Informações oficiais do projeto",
+        [
+          "Responsável: Equipe LITURG · Site oficial: https://liturg.app · E-mail geral: contato@liturg.app · Privacidade (LGPD): privacidade@liturg.app."
+        ])
+    ],
+    RelatedLinkLabel: "Sobre o LITURG",
+    RelatedLinkHref: "/sobre");
 }

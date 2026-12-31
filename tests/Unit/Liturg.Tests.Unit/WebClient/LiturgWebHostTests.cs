@@ -324,7 +324,64 @@ public sealed class LiturgWebHostTests : IClassFixture<WebApplicationFactory<Lit
     Assert.Contains("/liturgia</loc>", body, StringComparison.Ordinal);
     Assert.Contains("/tercos/SANTO_TERCO</loc>", body, StringComparison.Ordinal);
     Assert.Contains("/oracoes/pai_nosso</loc>", body, StringComparison.Ordinal);
+    Assert.Contains("/sobre</loc>", body, StringComparison.Ordinal);
+    Assert.Contains("/contato</loc>", body, StringComparison.Ordinal);
     Assert.DoesNotContain("/preview", body, StringComparison.Ordinal);
+  }
+
+  /// <summary>
+  /// Garante que ads.txt e app-ads.txt são servidos com o Publisher ID oficial (ADR-0058).
+  /// </summary>
+  [Theory]
+  [InlineData("/ads.txt")]
+  [InlineData("/app-ads.txt")]
+  public async Task Ads_txt_and_app_ads_txt_are_served_with_publisher_id(string path)
+  {
+    var response = await _client.GetAsync(path);
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    var body = await response.Content.ReadAsStringAsync();
+
+    Assert.Contains("google.com, pub-6538169713515319, DIRECT, f08c47fec0942fa0", body, StringComparison.Ordinal);
+  }
+
+  /// <summary>
+  /// Garante que páginas institucionais /sobre e /contato respondem em SSR com conteúdo real e sem slots de anúncio.
+  /// </summary>
+  [Theory]
+  [InlineData("/sobre", "Sobre o LITURG")]
+  [InlineData("/contato", "contato@liturg.app")]
+  public async Task Institutional_pages_render_ssr_content_without_ads(string path, string expectedText)
+  {
+    var response = await _client.GetAsync(path);
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    var body = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+
+    Assert.Contains(expectedText, body, StringComparison.Ordinal);
+    Assert.DoesNotContain("liturg-ad-slot", body, StringComparison.Ordinal);
+  }
+
+  /// <summary>
+  /// Garante que rotas públicas entregam conteúdo semântico SSR inicial (#liturg-ssr-shell) com links institucionais
+  /// para conformidade com a Política Google AdSense 10502938 (ADR-0058).
+  /// </summary>
+  [Theory]
+  [InlineData("/", "Liturgia Diária")]
+  [InlineData("/oracoes", "Orações Católicas Tradicionais")]
+  [InlineData("/oracoes/pai_nosso", "Pai-Nosso")]
+  [InlineData("/tercos", "Santo Terço")]
+  [InlineData("/biblia", "Desafio da Bíblia")]
+  public async Task Public_editorial_routes_emit_semantic_ssr_fallback_content(string path, string expectedSnippet)
+  {
+    var response = await _client.GetAsync(path);
+    Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    var body = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+
+    Assert.Contains("id=\"liturg-ssr-shell\"", body, StringComparison.Ordinal);
+    Assert.Contains(expectedSnippet, body, StringComparison.Ordinal);
+    Assert.Contains("href=\"/sobre\"", body, StringComparison.Ordinal);
+    Assert.Contains("href=\"/contato\"", body, StringComparison.Ordinal);
+    Assert.Contains("href=\"/privacidade\"", body, StringComparison.Ordinal);
+    Assert.Contains("href=\"/termos\"", body, StringComparison.Ordinal);
   }
 
   private static int CountManualPreloadLinks(string html) =>

@@ -41,7 +41,8 @@ public sealed class AdSuppressionTests
   }
 
   /// <summary>
-  /// Garante que o bootstrap Web em <c>App.razor</c> e <c>cookie-notice.js</c> respeitam a chave <c>liturg.adsSuppressed</c>.
+  /// Garante que o bootstrap Web em <c>App.razor</c> e <c>cookie-notice.js</c> respeitam a chave <c>liturg.adsSuppressed</c>
+  /// e não injetam <c>adsbygoogle.js</c> globalmente no carregamento inicial (ADR-0040 / ADR-0058).
   /// </summary>
   [Fact]
   public void Web_host_scripts_respect_ads_suppressed_flag_before_loading_adsense()
@@ -49,11 +50,14 @@ public sealed class AdSuppressionTests
     var repoRoot = FindRepoRoot();
     var appRazor = File.ReadAllText(Path.Combine(repoRoot, "src/Client/Liturg.Web/Components/App.razor"));
     var cookieNoticeJs = File.ReadAllText(Path.Combine(repoRoot, "src/Client/Liturg.Web/wwwroot/cookie-notice.js"));
+    var mobileIndexHtml = File.ReadAllText(Path.Combine(repoRoot, "src/Client/Liturg.Mobile/wwwroot/index.html"));
 
     Assert.Contains("liturg.adsSuppressed", appRazor, StringComparison.Ordinal);
     Assert.Contains("window.liturgAds", appRazor, StringComparison.Ordinal);
-    Assert.Contains("!adsSuppressed", appRazor, StringComparison.Ordinal);
-    Assert.Contains("window.liturgAds.isSuppressed()", cookieNoticeJs, StringComparison.Ordinal);
+    Assert.Contains("requestSlot:", appRazor, StringComparison.Ordinal);
+    Assert.Contains("liturgAds.clearSlots", cookieNoticeJs, StringComparison.Ordinal);
+    Assert.DoesNotContain("adsbygoogle", cookieNoticeJs, StringComparison.OrdinalIgnoreCase);
+    Assert.DoesNotContain("adsbygoogle", mobileIndexHtml, StringComparison.OrdinalIgnoreCase);
   }
 
   private static string FindRepoRoot()

@@ -5007,3 +5007,57 @@ body:has(.liturg-aparencia-vigilia) {
 .app-shell-with-audio .liturg-toast {
   bottom: calc(156px + env(safe-area-inset-bottom, 0px));
 }
+
+
+/* Bloco de anúncio Google AdSense (Política 10502938 / ADR-0058) */
+.liturg-ad-slot {
+  display: block;
+  margin-block: 1.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--liturg-border);
+  border-radius: var(--liturg-radius-md);
+  background: var(--liturg-surface-low);
+  text-align: center;
+  overflow: hidden;
+}
+
+.liturg-ad-slot__label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--liturg-text-muted);
+}
+
+.liturg-ad-slot__unit {
+  display: block;
+  width: 100%;
+  min-height: 50px;
+}
+
+/* Rodapé institucional discreto na Web */
+.liturg-web-footer {
+  max-width: 720px;
+  margin: 2rem auto 1rem;
+  padding: 1rem 16px 1.5rem;
+  border-top: 1px solid var(--liturg-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 1.25rem;
+  font-size: 0.85rem;
+  color: var(--liturg-text-muted);
+}
+
+.liturg-web-footer a {
+  color: var(--liturg-text-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.liturg-web-footer a:hover {
+  color: var(--liturg-primary);
+}
