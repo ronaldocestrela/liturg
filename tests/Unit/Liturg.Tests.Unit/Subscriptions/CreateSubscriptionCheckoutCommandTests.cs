@@ -164,11 +164,11 @@ public sealed class CreateSubscriptionCheckoutCommandTests
     Assert.Equal(2, result.Value.Plans.Count);
     Assert.Equal("liturg_mensal", result.Value.Plans[0].PlanCode);
     Assert.Equal("month", result.Value.Plans[0].BillingInterval);
-    Assert.Equal("R$ 17,90", result.Value.Plans[0].FormattedPrice);
+    Assert.Equal("R$ 9,99", result.Value.Plans[0].FormattedPrice);
     Assert.Equal(7, result.Value.Plans[0].TrialDays);
     Assert.Equal("liturg_anual", result.Value.Plans[1].PlanCode);
     Assert.Equal("year", result.Value.Plans[1].BillingInterval);
-    Assert.Equal("R$ 179,00", result.Value.Plans[1].FormattedPrice);
+    Assert.Equal("R$ 99,90", result.Value.Plans[1].FormattedPrice);
     Assert.True(result.Value.Plans[1].IsHighlighted);
   }
 
@@ -217,7 +217,7 @@ public sealed class CreateSubscriptionCheckoutCommandTests
           PlanCode.Create("liturg_mensal").Value,
           "Plano Mensal",
           SubscriptionBillingInterval.Month,
-          1790,
+          999,
           "BRL",
           trialDays,
           false).Value,
@@ -227,7 +227,7 @@ public sealed class CreateSubscriptionCheckoutCommandTests
           PlanCode.Create("liturg_anual").Value,
           "Plano Anual",
           SubscriptionBillingInterval.Year,
-          17900,
+          9990,
           "BRL",
           trialDays,
           true).Value,

@@ -178,7 +178,7 @@ public sealed class SubscriptionsInfrastructureTests
           PlanCode = "liturg_mensal",
           DisplayName = "Plano Mensal",
           BillingInterval = "month",
-          AmountCents = 1790,
+          AmountCents = 999,
           Currency = "BRL"
         },
         new StripePlanCatalogItemOptions
@@ -186,7 +186,7 @@ public sealed class SubscriptionsInfrastructureTests
           PlanCode = "liturg_anual",
           DisplayName = "Plano Anual",
           BillingInterval = "year",
-          AmountCents = 17900,
+          AmountCents = 9990,
           Currency = "BRL"
         }
       ]

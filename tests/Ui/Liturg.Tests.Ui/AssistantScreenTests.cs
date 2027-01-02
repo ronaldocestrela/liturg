@@ -266,8 +266,8 @@ public sealed class AssistantScreenTests
       SelectedPlanCode = "liturg_anual",
       AvailablePlans =
       [
-        new SubscriptionPlanOptionModel("liturg_mensal", "LITURG Mensal", "month", "R$ 17,90", "/mês"),
-        new SubscriptionPlanOptionModel("liturg_anual", "LITURG Anual", "year", "R$ 142,80", "/ano", TrialDays: 7, IsHighlighted: true, SavingsLabel: "Economize 20%")
+        new SubscriptionPlanOptionModel("liturg_mensal", "LITURG Mensal", "month", "R$ 9,99", "/mês"),
+        new SubscriptionPlanOptionModel("liturg_anual", "LITURG Anual", "year", "R$ 99,90", "/ano", TrialDays: 7, IsHighlighted: true, SavingsLabel: "Economize 17%")
       ]
     };
 
@@ -277,7 +277,7 @@ public sealed class AssistantScreenTests
 
     var annualOption = cut.Find("[data-plan-option=\"liturg_anual\"]");
     Assert.Equal("true", annualOption.GetAttribute("aria-checked"));
-    Assert.Contains("Economize 20%", annualOption.TextContent, StringComparison.Ordinal);
+    Assert.Contains("Economize 17%", annualOption.TextContent, StringComparison.Ordinal);
 
     cut.Find("[data-plan-option=\"liturg_mensal\"]").Click();
     Assert.Equal("liturg_mensal", selectedPlan);

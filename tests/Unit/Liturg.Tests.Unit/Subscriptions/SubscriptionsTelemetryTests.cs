@@ -167,7 +167,7 @@ public sealed class SubscriptionsTelemetryTests
       PlanCode.Create("liturg_mensal").Value,
       "Mensal",
       SubscriptionBillingInterval.Month,
-      1990,
+      999,
       "BRL",
       0,
       false).Value;

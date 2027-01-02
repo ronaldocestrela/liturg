@@ -51,14 +51,14 @@ stripe products create \
 stripe prices create \
   --product="prod_..." \
   --currency=brl \
-  --unit-amount=1990 \
+  --unit-amount=999 \
   --recurring[interval]=month
 
 # 3. Criar Price Anual (substitua prod_... pelo ID retornado acima)
 stripe prices create \
   --product="prod_..." \
   --currency=brl \
-  --unit-amount=17900 \
+  --unit-amount=9990 \
   --recurring[interval]=year
 ```
 

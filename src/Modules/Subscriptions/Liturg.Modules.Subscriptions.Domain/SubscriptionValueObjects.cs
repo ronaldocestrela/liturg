@@ -335,7 +335,7 @@ public sealed record SubscriptionPlanOption
   public SubscriptionBillingInterval BillingInterval { get; }
 
   /// <summary>
-  /// Valor de exibição em centavos (ex.: <c>1790</c> para R$ 17,90).
+  /// Valor de exibição em centavos (ex.: <c>999</c> para R$ 9,99).
   /// </summary>
   public int AmountCents { get; }
 

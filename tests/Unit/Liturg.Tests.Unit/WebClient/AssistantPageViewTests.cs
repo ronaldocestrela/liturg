@@ -126,7 +126,7 @@ public sealed class AssistantPageViewTests
       if (path == "/assinaturas/planos")
       {
         return Task.FromResult(JsonResponse(
-          """{"isWebCheckoutEnabled":true,"provider":"stripe","plans":[{"planCode":"liturg_mensal","displayName":"LITURG Mensal","billingInterval":"month","amountCents":1790,"currency":"BRL","formattedPrice":"R$ 17,90","trialDays":0,"isHighlighted":false},{"planCode":"liturg_anual","displayName":"LITURG Anual","billingInterval":"year","amountCents":14280,"currency":"BRL","formattedPrice":"R$ 142,80","trialDays":0,"isHighlighted":true}]}"""));
+          """{"isWebCheckoutEnabled":true,"provider":"stripe","plans":[{"planCode":"liturg_mensal","displayName":"LITURG Mensal","billingInterval":"month","amountCents":999,"currency":"BRL","formattedPrice":"R$ 9,99","trialDays":0,"isHighlighted":false},{"planCode":"liturg_anual","displayName":"LITURG Anual","billingInterval":"year","amountCents":9990,"currency":"BRL","formattedPrice":"R$ 99,90","trialDays":0,"isHighlighted":true}]}"""));
       }
 
       if (path == "/assinaturas/atual")
@@ -145,7 +145,7 @@ public sealed class AssistantPageViewTests
     {
       Assert.NotNull(cut.Find("[data-plan-option=\"liturg_mensal\"]"));
       Assert.NotNull(cut.Find("[data-plan-option=\"liturg_anual\"]"));
-      Assert.Contains("Economize 34%", cut.Find("[data-plan-savings=\"liturg_anual\"]").TextContent, StringComparison.Ordinal);
+      Assert.Contains("Economize 17%", cut.Find("[data-plan-savings=\"liturg_anual\"]").TextContent, StringComparison.Ordinal);
     });
 
     cut.Find("[data-plan-option=\"liturg_mensal\"]").Click();
