@@ -49,7 +49,10 @@ public sealed class AudioTrackOrchestrator(
   TimeProvider timeProvider)
 {
   private static readonly TimeSpan GenerationLockTimeout = TimeSpan.FromSeconds(120);
-  private static readonly TimeSpan SharedSynthesisTimeout = TimeSpan.FromSeconds(150);
+  private static readonly TimeSpan BaseSharedSynthesisTimeout = TimeSpan.FromSeconds(150);
+  private static readonly TimeSpan MaxSharedSynthesisTimeout = TimeSpan.FromSeconds(480);
+  private const int EstimatedChunkSizeChars = 4500;
+  private const int AdditionalSecondsPerExtraChunk = 90;
 
   /// <summary>
   /// Tenta resolver uma faixa já pronta (<see cref="AudioTrackStatus.Ready"/>) no cache global para o recurso
@@ -180,7 +183,7 @@ public sealed class AudioTrackOrchestrator(
 
       // Desacopla a síntese global do RequestAborted do cliente: uma vez que a chamada paga ao ElevenLabs
       // seja iniciada, concluímos o upload no MinIO e a persistência no SQL para que o áudio não seja desperdiçado.
-      using var workCts = new CancellationTokenSource(SharedSynthesisTimeout);
+      using var workCts = new CancellationTokenSource(ComputeSharedSynthesisTimeout(request.Normalized.CharacterCount));
       var workCt = workCts.Token;
 
       var nowUtc = timeProvider.GetUtcNow();
@@ -352,7 +355,7 @@ public sealed class AudioTrackOrchestrator(
         return Result.Failure<AudioTrackPlaybackDto>(guardrailResult.Error);
       }
 
-      using var workCts = new CancellationTokenSource(SharedSynthesisTimeout);
+      using var workCts = new CancellationTokenSource(ComputeSharedSynthesisTimeout(request.Normalized.CharacterCount));
       var workCt = workCts.Token;
 
       var nowUtc = timeProvider.GetUtcNow();
@@ -655,6 +658,18 @@ public sealed class AudioTrackOrchestrator(
 
   private static string BuildGenerationLockKey(AudioCacheKey cacheKey) =>
     $"audio:gen:{cacheKey.ResourceKey}:{cacheKey.VoiceId}:{cacheKey.ModelId}:{cacheKey.NormalizerVersion}";
+
+  private static TimeSpan ComputeSharedSynthesisTimeout(int characterCount)
+  {
+    if (characterCount <= EstimatedChunkSizeChars)
+    {
+      return BaseSharedSynthesisTimeout;
+    }
+
+    var estimatedChunks = (int)Math.Ceiling((double)characterCount / EstimatedChunkSizeChars);
+    var totalSeconds = BaseSharedSynthesisTimeout.TotalSeconds + ((estimatedChunks - 1) * AdditionalSecondsPerExtraChunk);
+    return TimeSpan.FromSeconds(Math.Min(totalSeconds, MaxSharedSynthesisTimeout.TotalSeconds));
+  }
 
   private static string BuildObjectKey(AudioTrackScope scope, string resourceKey, string contentHash)
   {

@@ -98,6 +98,11 @@ public sealed class AudioElevenLabsOptions
   public int HttpTimeoutSeconds { get; set; } = 90;
 
   /// <summary>
+  /// Quantidade máxima de caracteres por requisição individual ao ElevenLabs antes de aplicar fatiamento automático.
+  /// </summary>
+  public int MaxChunkCharacters { get; set; } = 4500;
+
+  /// <summary>
   /// Estabilidade da voz (0.0 a 1.0) enviada em <c>voice_settings</c>.
   /// </summary>
   public double VoiceStability { get; set; } = 0.55;

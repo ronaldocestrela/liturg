@@ -93,7 +93,7 @@ public static class Mp3DurationEstimator
     return Math.Max(1, (int)Math.Round(totalSeconds, MidpointRounding.AwayFromZero));
   }
 
-  private static int SkipId3v2Tag(ReadOnlySpan<byte> bytes)
+  internal static int SkipId3v2Tag(ReadOnlySpan<byte> bytes)
   {
     if (bytes.Length >= 10 && bytes[0] == (byte)'I' && bytes[1] == (byte)'D' && bytes[2] == (byte)'3')
     {

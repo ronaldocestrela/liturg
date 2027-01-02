@@ -21,6 +21,7 @@ public static class AudioDotEnvConfigurationExtensions
       ["AUDIO_ELEVENLABS_MODEL_ID"] = "Audio:ElevenLabs:ModelId",
       ["AUDIO_ELEVENLABS_OUTPUT_FORMAT"] = "Audio:ElevenLabs:OutputFormat",
       ["AUDIO_ELEVENLABS_HTTP_TIMEOUT_SECONDS"] = "Audio:ElevenLabs:HttpTimeoutSeconds",
+      ["AUDIO_ELEVENLABS_MAX_CHUNK_CHARACTERS"] = "Audio:ElevenLabs:MaxChunkCharacters",
       ["AUDIO_LIMITS_MAX_ONDEMAND_GENERATIONS_PER_USER_PER_DAY"] = "Audio:Limits:MaxOnDemandGenerationsPerUserPerDay",
       ["AUDIO_LIMITS_MONTHLY_CHARACTER_BUDGET"] = "Audio:Limits:MonthlyCharacterBudget",
       ["AUDIO_DAILY_PREWARM_ENABLED"] = "Audio:DailyPrewarm:Enabled",
