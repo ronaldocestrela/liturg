@@ -6,6 +6,13 @@ using Liturg.SharedKernel;
 namespace Liturg.Client.Shared.Services;
 
 /// <summary>
+/// Metadados leves de um capítulo do Desafio Bíblico já conhecido pela tela para montagem progressiva da playlist.
+/// </summary>
+/// <param name="CanonicalIndex">Índice canônico global do capítulo (1 a 1.301).</param>
+/// <param name="Title">Título amigável do capítulo (ex.: <c>Gênesis 1</c>).</param>
+public sealed record BibleDayChapterAudioDescriptor(int CanonicalIndex, string Title);
+
+/// <summary>
 /// Descreve a origem lógica da playlist atualmente carregada no player para permitir renovação
 /// automática de Presigned URLs após expiração de 15 minutos (ADR-0057).
 /// </summary>
@@ -306,15 +313,20 @@ public sealed class AudioPlayerCoordinator : IDisposable
   /// <summary>
   /// Carrega e reproduz a playlist contínua dos capítulos de um dia do Desafio Bíblico ativo.
   /// Caso o usuário não seja assinante ativo, abre o modal de paywall.
+  /// Quando os capítulos do dia já são conhecidos pela tela, resolve primeiro o capítulo inicial e monta os demais
+  /// sob demanda (lazy), evitando timeouts em dias com múltiplos capítulos ainda fora do cache.
   /// </summary>
   /// <param name="dayNumber">Número do dia no cronograma ativo.</param>
   /// <param name="startCanonicalIndex">Capítulo inicial opcional dentro da playlist do dia.</param>
   /// <param name="ct">Token de cancelamento.</param>
+  /// <param name="knownChapterIndices">Índices canônicos dos capítulos do dia já carregados pela tela.</param>
+  /// <param name="knownChapters">Metadados (índice canônico e título) dos capítulos do dia já carregados pela tela.</param>
   public async Task PlayBibleDayAsync(
     int dayNumber,
     int? startCanonicalIndex = null,
     CancellationToken ct = default,
-    IReadOnlyList<int>? knownChapterIndices = null)
+    IReadOnlyList<int>? knownChapterIndices = null,
+    IReadOnlyList<BibleDayChapterAudioDescriptor>? knownChapters = null)
   {
     // Se a playlist do mesmo dia já estiver carregada, navega para o capítulo desejado ou alterna play/pause.
     if (_activeSource is AudioPlaylistSource.BibleDay loaded && loaded.DayNumber == dayNumber && _playback.State.HasActivePlaylist)
@@ -343,10 +355,15 @@ public sealed class AudioPlayerCoordinator : IDisposable
       }
     }
 
-    if (SupportsOfflineDownload && knownChapterIndices is { Count: > 0 })
+    var chapterDescriptors = ResolveKnownChapterDescriptors(knownChapterIndices, knownChapters);
+    var effectiveIndices = chapterDescriptors.Count > 0
+      ? chapterDescriptors.Select(c => c.CanonicalIndex).ToArray()
+      : null;
+
+    if (SupportsOfflineDownload && effectiveIndices is { Length: > 0 })
     {
-      var offlineTracks = await TryLoadOfflineBibleDayTracksAsync(knownChapterIndices, ct);
-      if (offlineTracks.Count == knownChapterIndices.Count)
+      var offlineTracks = await TryLoadOfflineBibleDayTracksAsync(effectiveIndices, ct);
+      if (offlineTracks.Count == effectiveIndices.Length)
       {
         var entitlement = await ValidateOfflinePlaybackEntitlementAsync(ct);
         if (entitlement.IsFailure)
@@ -374,6 +391,52 @@ public sealed class AudioPlayerCoordinator : IDisposable
       return;
     }
 
+    var subtitle = $"Desafio Bíblico · Dia {dayNumber}";
+
+    // Fluxo progressivo: quando a tela já conhece os capítulos do dia, resolve apenas o capítulo inicial
+    // para iniciar a reprodução rapidamente e mantém os demais capítulos como faixas lazy na playlist.
+    if (chapterDescriptors.Count > 0)
+    {
+      var startIndex = startCanonicalIndex.HasValue
+        ? Math.Max(0, FindDescriptorIndex(chapterDescriptors, startCanonicalIndex.Value))
+        : 0;
+
+      var initialChapter = chapterDescriptors[startIndex];
+      BeginLoading($"Preparando narração de {initialChapter.Title}… Na primeira vez, a síntese pode levar alguns segundos.");
+      try
+      {
+        var firstResult = await _api.GetBibleChapterAsync(initialChapter.CanonicalIndex, ct);
+        if (firstResult.IsFailure)
+        {
+          HandlePaidApiFailure(firstResult.Error, "Narração do Desafio Bíblico");
+          return;
+        }
+
+        var tracks = new AudioTrackItem[chapterDescriptors.Count];
+        for (var i = 0; i < chapterDescriptors.Count; i++)
+        {
+          if (i == startIndex)
+          {
+            tracks[i] = MapTrack(firstResult.Value, subtitle);
+          }
+          else
+          {
+            var descriptor = chapterDescriptors[i];
+            tracks[i] = CreateLazyBibleChapterTrack(descriptor, subtitle);
+          }
+        }
+
+        _activeSource = new AudioPlaylistSource.BibleDay(dayNumber);
+        await _playback.LoadPlaylistAsync(tracks, startIndex, isSampleMode: false, autoPlay: true, ct);
+      }
+      finally
+      {
+        EndLoading();
+      }
+
+      return;
+    }
+
     BeginLoading("Preparando narração da leitura de hoje… Na primeira vez, a síntese pode levar alguns segundos.");
     try
     {
@@ -384,8 +447,8 @@ public sealed class AudioPlayerCoordinator : IDisposable
         return;
       }
 
-      var subtitle = $"Desafio Bíblico · Dia {result.Value.DayNumber}";
-      var tracks = MapPlaylistTracks(result.Value.Tracks, subtitle);
+      var resolvedSubtitle = $"Desafio Bíblico · Dia {result.Value.DayNumber}";
+      var tracks = MapPlaylistTracks(result.Value.Tracks, resolvedSubtitle);
       if (tracks.Count == 0)
       {
         LastErrorMessage = "Nenhum capítulo de áudio disponível para este dia.";
@@ -621,6 +684,18 @@ public sealed class AudioPlayerCoordinator : IDisposable
 
       case AudioPlaylistSource.BibleDay bibleDay:
       {
+        if (TryParseBibleCanonicalIndex(expiredTrack.ResourceKey, out var canonicalIndex))
+        {
+          var refreshedChapter = await _api.GetBibleChapterAsync(canonicalIndex, ct);
+          if (refreshedChapter.IsFailure)
+          {
+            HandlePaidApiFailure(refreshedChapter.Error, "Narração do Desafio Bíblico");
+            return Result.Failure<AudioTrackItem>(refreshedChapter.Error);
+          }
+
+          return Result.Success(MapTrack(refreshedChapter.Value, $"Desafio Bíblico · Dia {bibleDay.DayNumber}"));
+        }
+
         var refreshed = await _api.GetBibleDayPlaylistAsync(bibleDay.DayNumber, ct);
         if (refreshed.IsFailure)
         {
@@ -734,6 +809,68 @@ public sealed class AudioPlayerCoordinator : IDisposable
     }
 
     return -1;
+  }
+
+  private static IReadOnlyList<BibleDayChapterAudioDescriptor> ResolveKnownChapterDescriptors(
+    IReadOnlyList<int>? knownChapterIndices,
+    IReadOnlyList<BibleDayChapterAudioDescriptor>? knownChapters)
+  {
+    if (knownChapters is { Count: > 0 })
+    {
+      return knownChapters;
+    }
+
+    if (knownChapterIndices is { Count: > 0 })
+    {
+      return knownChapterIndices
+        .Select(idx => new BibleDayChapterAudioDescriptor(idx, $"Capítulo {idx}"))
+        .ToArray();
+    }
+
+    return [];
+  }
+
+  private static int FindDescriptorIndex(
+    IReadOnlyList<BibleDayChapterAudioDescriptor> descriptors,
+    int canonicalIndex)
+  {
+    for (var i = 0; i < descriptors.Count; i++)
+    {
+      if (descriptors[i].CanonicalIndex == canonicalIndex)
+      {
+        return i;
+      }
+    }
+
+    return -1;
+  }
+
+  private static AudioTrackItem CreateLazyBibleChapterTrack(
+    BibleDayChapterAudioDescriptor descriptor,
+    string subtitle) =>
+    new(
+      TrackId: Guid.Empty,
+      ResourceKey: $"bible:chapter:{descriptor.CanonicalIndex.ToString(CultureInfo.InvariantCulture)}",
+      SectionKey: $"chapter-{descriptor.CanonicalIndex.ToString(CultureInfo.InvariantCulture)}",
+      Title: string.IsNullOrWhiteSpace(descriptor.Title) ? $"Capítulo {descriptor.CanonicalIndex}" : descriptor.Title,
+      Subtitle: subtitle,
+      AudioUrl: string.Empty,
+      ExpiresAtUtc: DateTimeOffset.MinValue,
+      DurationSeconds: null);
+
+  private static bool TryParseBibleCanonicalIndex(string? resourceKey, out int canonicalIndex)
+  {
+    const string prefix = "bible:chapter:";
+    if (!string.IsNullOrWhiteSpace(resourceKey)
+        && resourceKey.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+        && int.TryParse(resourceKey.AsSpan(prefix.Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out canonicalIndex)
+        && canonicalIndex > 0)
+    {
+      return true;
+    }
+
+    canonicalIndex = 0;
+    return false;
   }
 
   private Task<Result> ValidateOfflinePlaybackEntitlementAsync(CancellationToken ct) =>

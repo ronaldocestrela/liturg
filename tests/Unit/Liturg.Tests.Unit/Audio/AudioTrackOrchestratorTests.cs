@@ -425,47 +425,85 @@ public sealed class AudioTrackOrchestratorTests
 
   internal sealed class InMemoryTrackRepository : IAudioTrackRepository
   {
+    private readonly object _sync = new();
     private readonly List<AudioTrack> _tracks = [];
-    public IReadOnlyList<AudioTrack> AllTracks => _tracks;
+    public IReadOnlyList<AudioTrack> AllTracks
+    {
+      get
+      {
+        lock (_sync)
+        {
+          return _tracks.ToArray();
+        }
+      }
+    }
 
-    public Task<AudioTrack?> GetByCacheKeyAsync(AudioCacheKey cacheKey, CancellationToken cancellationToken = default) =>
-      Task.FromResult(_tracks.FirstOrDefault(t => t.CacheKey == cacheKey));
+    public Task<AudioTrack?> GetByCacheKeyAsync(AudioCacheKey cacheKey, CancellationToken cancellationToken = default)
+    {
+      lock (_sync)
+      {
+        return Task.FromResult(_tracks.FirstOrDefault(t => t.CacheKey == cacheKey));
+      }
+    }
 
-    public Task<AudioTrack?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
-      Task.FromResult(_tracks.FirstOrDefault(t => t.Id == id));
+    public Task<AudioTrack?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+      lock (_sync)
+      {
+        return Task.FromResult(_tracks.FirstOrDefault(t => t.Id == id));
+      }
+    }
 
-    public Task<AudioTrack?> GetLatestReadyByResourceKeyAsync(string resourceKey, CancellationToken cancellationToken = default) =>
-      Task.FromResult(
-        _tracks
-          .Where(t => t.ResourceKey == resourceKey && t.Status == AudioTrackStatus.Ready)
-          .OrderByDescending(t => t.CreatedAtUtc)
-          .FirstOrDefault());
+    public Task<AudioTrack?> GetLatestReadyByResourceKeyAsync(string resourceKey, CancellationToken cancellationToken = default)
+    {
+      lock (_sync)
+      {
+        return Task.FromResult(
+          _tracks
+            .Where(t => t.ResourceKey == resourceKey && t.Status == AudioTrackStatus.Ready)
+            .OrderByDescending(t => t.CreatedAtUtc)
+            .FirstOrDefault());
+      }
+    }
 
     public Task<AudioTrack?> GetReadyByResourceAndIdentityAsync(
       string resourceKey,
       string voiceId,
       string modelId,
       string normalizerVersion,
-      CancellationToken cancellationToken = default) =>
-      Task.FromResult(
-        _tracks
-          .Where(t => t.ResourceKey == resourceKey
-            && t.VoiceId == voiceId
-            && t.ModelId == modelId
-            && t.NormalizerVersion == normalizerVersion
-            && t.Status == AudioTrackStatus.Ready)
-          .OrderByDescending(t => t.CreatedAtUtc)
-          .FirstOrDefault());
+      CancellationToken cancellationToken = default)
+    {
+      lock (_sync)
+      {
+        return Task.FromResult(
+          _tracks
+            .Where(t => t.ResourceKey == resourceKey
+              && t.VoiceId == voiceId
+              && t.ModelId == modelId
+              && t.NormalizerVersion == normalizerVersion
+              && t.Status == AudioTrackStatus.Ready)
+            .OrderByDescending(t => t.CreatedAtUtc)
+            .FirstOrDefault());
+      }
+    }
 
     public Task DeleteAsync(Guid trackId, CancellationToken cancellationToken = default)
     {
-      _tracks.RemoveAll(t => t.Id == trackId);
+      lock (_sync)
+      {
+        _tracks.RemoveAll(t => t.Id == trackId);
+      }
+
       return Task.CompletedTask;
     }
 
     public Task AddAsync(AudioTrack track, CancellationToken cancellationToken = default)
     {
-      _tracks.Add(track);
+      lock (_sync)
+      {
+        _tracks.Add(track);
+      }
+
       return Task.CompletedTask;
     }
 
@@ -474,7 +512,11 @@ public sealed class AudioTrackOrchestratorTests
 
     public Task TouchLastAccessedAsync(Guid trackId, DateTimeOffset accessedAtUtc, CancellationToken cancellationToken = default)
     {
-      _tracks.FirstOrDefault(t => t.Id == trackId)?.TouchAccess(accessedAtUtc);
+      lock (_sync)
+      {
+        _tracks.FirstOrDefault(t => t.Id == trackId)?.TouchAccess(accessedAtUtc);
+      }
+
       return Task.CompletedTask;
     }
 
@@ -529,31 +571,46 @@ public sealed class AudioTrackOrchestratorTests
 
   internal sealed class InMemoryUsageLedger : ITtsUsageLedgerRepository
   {
+    private readonly object _sync = new();
     public List<TtsUsageEvent> Events { get; } = [];
 
     public Task RecordAsync(TtsUsageEvent usageEvent, CancellationToken cancellationToken = default)
     {
-      Events.Add(usageEvent);
+      lock (_sync)
+      {
+        Events.Add(usageEvent);
+      }
+
       return Task.CompletedTask;
     }
 
     public Task<int> CountUserOnDemandGenerationsAsync(
       Guid userId,
       DateTimeOffset sinceUtc,
-      CancellationToken cancellationToken = default) =>
-      Task.FromResult(Events.Count(e =>
-        e.UserId == userId
-        && !e.CacheHit
-        && e.TriggerSource == TtsTriggerSource.OnDemand
-        && e.CreatedAtUtc >= sinceUtc));
+      CancellationToken cancellationToken = default)
+    {
+      lock (_sync)
+      {
+        return Task.FromResult(Events.Count(e =>
+          e.UserId == userId
+          && !e.CacheHit
+          && e.TriggerSource == TtsTriggerSource.OnDemand
+          && e.CreatedAtUtc >= sinceUtc));
+      }
+    }
 
     public Task<long> SumSynthesizedCharactersAsync(
       DateTimeOffset fromUtc,
       DateTimeOffset toUtcExclusive,
-      CancellationToken cancellationToken = default) =>
-      Task.FromResult(Events
-        .Where(e => !e.CacheHit && e.CreatedAtUtc >= fromUtc && e.CreatedAtUtc < toUtcExclusive)
-        .Sum(e => (long)e.CharacterCount));
+      CancellationToken cancellationToken = default)
+    {
+      lock (_sync)
+      {
+        return Task.FromResult(Events
+          .Where(e => !e.CacheHit && e.CreatedAtUtc >= fromUtc && e.CreatedAtUtc < toUtcExclusive)
+          .Sum(e => (long)e.CharacterCount));
+      }
+    }
 
     public Task<TtsUsagePeriodSummary> GetPeriodSummaryAsync(
       DateTimeOffset fromUtc,
@@ -583,14 +640,15 @@ public sealed class AudioTrackOrchestratorTests
 
   internal sealed class CountingGenerationLock : IAudioGenerationLock
   {
-    public int AcquireCalls { get; private set; }
+    private int _acquireCalls;
+    public int AcquireCalls => Volatile.Read(ref _acquireCalls);
 
     public Task<Result<IAsyncDisposable>> TryAcquireAsync(
       string lockKey,
       TimeSpan timeout,
       CancellationToken cancellationToken = default)
     {
-      AcquireCalls++;
+      Interlocked.Increment(ref _acquireCalls);
       return Task.FromResult(Result.Success<IAsyncDisposable>(new NoOpDisposable()));
     }
 
@@ -602,15 +660,16 @@ public sealed class AudioTrackOrchestratorTests
 
   internal sealed class CountingTtsProvider : ITextToSpeechProvider
   {
+    private int _synthesizeCalls;
     public string ProviderName => "ElevenLabs";
-    public int SynthesizeCalls { get; private set; }
+    public int SynthesizeCalls => Volatile.Read(ref _synthesizeCalls);
     public Error? NextFailure { get; set; }
 
     public Task<Result<TtsSynthesisResult>> SynthesizeAsync(
       TtsSynthesisRequest request,
       CancellationToken cancellationToken = default)
     {
-      SynthesizeCalls++;
+      Interlocked.Increment(ref _synthesizeCalls);
       if (NextFailure.HasValue)
       {
         return Task.FromResult(Result.Failure<TtsSynthesisResult>(NextFailure.Value));
@@ -631,6 +690,7 @@ public sealed class AudioTrackOrchestratorTests
 
   internal sealed class InMemoryObjectStorage : IAudioObjectStorage
   {
+    private readonly object _sync = new();
     public List<string> UploadedKeys { get; } = [];
 
     public Task<Result> UploadAsync(
@@ -639,16 +699,29 @@ public sealed class AudioTrackOrchestratorTests
       string contentType,
       CancellationToken cancellationToken = default)
     {
-      UploadedKeys.Add(objectKey);
+      lock (_sync)
+      {
+        UploadedKeys.Add(objectKey);
+      }
+
       return Task.FromResult(Result.Success());
     }
 
-    public Task<Result<bool>> ExistsAsync(string objectKey, CancellationToken cancellationToken = default) =>
-      Task.FromResult(Result.Success(UploadedKeys.Contains(objectKey)));
+    public Task<Result<bool>> ExistsAsync(string objectKey, CancellationToken cancellationToken = default)
+    {
+      lock (_sync)
+      {
+        return Task.FromResult(Result.Success(UploadedKeys.Contains(objectKey)));
+      }
+    }
 
     public Task<Result> DeleteAsync(string objectKey, CancellationToken cancellationToken = default)
     {
-      UploadedKeys.Remove(objectKey);
+      lock (_sync)
+      {
+        UploadedKeys.Remove(objectKey);
+      }
+
       return Task.FromResult(Result.Success());
     }
 

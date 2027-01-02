@@ -117,6 +117,19 @@ public sealed class AudioApiClientTests
     Assert.Equal(ErrorType.ExternalFailure, result.Error.ErrorType);
   }
 
+  [Fact]
+  public async Task GetBibleChapterAsync_em_timeout_http_retorna_audio_timeout_e_nao_offline()
+  {
+    var handler = new StubHttpMessageHandler(_ => throw new TaskCanceledException("Simulated HttpClient timeout."));
+    var client = CreateClient(handler, isAuthenticated: true);
+
+    var result = await client.GetBibleChapterAsync(1);
+
+    Assert.True(result.IsFailure);
+    Assert.Equal(AudioClientErrors.TimeoutCode, result.Error.Code);
+    Assert.Equal(ErrorType.ExternalFailure, result.Error.ErrorType);
+  }
+
   private static AudioApiClient CreateClient(HttpMessageHandler handler, bool isAuthenticated)
   {
     var http = new AudioHttpClient(new HttpClient(handler) { BaseAddress = new Uri("https://api.liturg.test/") });

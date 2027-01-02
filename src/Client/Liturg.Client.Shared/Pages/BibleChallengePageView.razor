@@ -806,9 +806,15 @@ else
     }
 
     var dayNumber = _viewingDayNumber ?? ChallengeService.CurrentChallenge?.TodayReading?.DayNumber;
-    var chapterIndices = _viewingDayReading?.Chapters.Select(c => c.Chapter.CanonicalIndex).ToArray();
+    var chapterDescriptors = _viewingDayReading?.Chapters
+      .Select(c => new BibleDayChapterAudioDescriptor(c.Chapter.CanonicalIndex, $"{c.Chapter.BookName} {c.Chapter.ChapterNumber}"))
+      .ToArray();
     return dayNumber.HasValue
-      ? _audioCoordinator.PlayBibleDayAsync(dayNumber.Value, startCanonicalIndex: null, ct: _disposeCts.Token, knownChapterIndices: chapterIndices)
+      ? _audioCoordinator.PlayBibleDayAsync(
+          dayNumber.Value,
+          startCanonicalIndex: null,
+          ct: _disposeCts.Token,
+          knownChapters: chapterDescriptors)
       : Task.CompletedTask;
   }
 
@@ -825,8 +831,9 @@ else
     }
 
     var dayNumber = _viewingDayNumber ?? ChallengeService.CurrentChallenge?.TodayReading?.DayNumber;
+    var chapterIndices = _viewingDayReading?.Chapters.Select(c => c.Chapter.CanonicalIndex).ToArray();
     return dayNumber.HasValue
-      ? _offlineDownloads.DownloadBibleDayAsync(dayNumber.Value, _disposeCts.Token)
+      ? _offlineDownloads.DownloadBibleDayAsync(dayNumber.Value, _disposeCts.Token, chapterIndices)
       : Task.CompletedTask;
   }
 

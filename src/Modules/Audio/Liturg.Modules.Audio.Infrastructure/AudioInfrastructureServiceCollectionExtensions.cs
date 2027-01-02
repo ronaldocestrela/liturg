@@ -67,7 +67,7 @@ public static class AudioInfrastructureServiceCollectionExtensions
         ? "https://api.elevenlabs.io/"
         : options.BaseUrl.TrimEnd('/') + "/";
       client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
-      client.Timeout = TimeSpan.FromSeconds(Math.Clamp(options.HttpTimeoutSeconds, 5, 120));
+      client.Timeout = TimeSpan.FromSeconds(Math.Clamp(options.HttpTimeoutSeconds, 5, 150));
     });
 
     services.AddAudioApplication();
