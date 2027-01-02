@@ -157,7 +157,7 @@ public sealed class NativeAudioPlaybackServiceTests
     public event Action<double>? DurationChanged;
     public event Action<bool, bool>? PlayStateChanged;
     public event Action? TrackEnded;
-    public event Action<string>? PlaybackError;
+    public event Action<string>? PlaybackError { add { } remove { } }
     public event Action<NativeMediaRemoteCommand>? RemoteCommandReceived;
 
     public Task LoadAsync(NativeAudioSource source, double playbackRate, bool autoPlay, double startPositionSeconds, CancellationToken ct = default)

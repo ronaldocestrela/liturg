@@ -67,7 +67,74 @@ public sealed class SearchKnowledgeQueryTests
 
     Assert.True(result.IsSuccess);
     Assert.False(result.Value.HasSufficientGround);
+    Assert.Equal(KnowledgeGroundingLevel.None, result.Value.GroundingLevel);
     Assert.Empty(result.Value.Hits);
+  }
+
+  [Fact]
+  public async Task ExecuteMultiQueryAsync_returns_moderate_grounding_when_hits_fall_between_moderate_and_strong_thresholds()
+  {
+    var moderateHitId = Guid.NewGuid();
+    var repo = new StubKnowledgeSearchRepository
+    {
+      VectorHits =
+      [
+        new KnowledgeSearchHit(moderateHitId, KnowledgeSourceType.Catechism, "cic:2353", "CIC, n. 2353", "A fornicação é a união carnal fora do matrimônio.", 0.58, KnowledgeMatchKind.SemanticVector),
+        new KnowledgeSearchHit(Guid.NewGuid(), KnowledgeSourceType.Catechism, "cic:1", "CIC, n. 1", "Deus, infinitamente perfeito...", 0.35, KnowledgeMatchKind.SemanticVector)
+      ]
+    };
+
+    var query = new SearchKnowledgeQuery(
+      repo,
+      new IngestKnowledgeCorpusCommandTests.DeterministicTestEmbeddingGenerator(1536),
+      new AssistantAiOptions
+      {
+        EmbeddingModel = "test-embed-v1",
+        EmbeddingDimensions = 1536,
+        MinimumSimilarityThreshold = 0.68,
+        ModerateSimilarityThreshold = 0.50
+      });
+
+    var result = await query.ExecuteMultiQueryAsync(
+      ["sexo fora do casamento", "castidade fornicação sexto mandamento matrimônio"]);
+
+    Assert.True(result.IsSuccess);
+    Assert.True(result.Value.HasSufficientGround);
+    Assert.Equal(KnowledgeGroundingLevel.Moderate, result.Value.GroundingLevel);
+    Assert.Single(result.Value.Hits);
+    Assert.Equal(moderateHitId, result.Value.Hits[0].ChunkId);
+  }
+
+  [Fact]
+  public async Task ExecuteMultiQueryAsync_deduplicates_across_queries_and_returns_strong_when_threshold_met()
+  {
+    var strongHitId = Guid.NewGuid();
+    var repo = new StubKnowledgeSearchRepository
+    {
+      VectorHits =
+      [
+        new KnowledgeSearchHit(strongHitId, KnowledgeSourceType.Catechism, "cic:2353", "CIC, n. 2353", "A fornicação é a união carnal fora do matrimônio.", 0.78, KnowledgeMatchKind.SemanticVector)
+      ]
+    };
+
+    var query = new SearchKnowledgeQuery(
+      repo,
+      new IngestKnowledgeCorpusCommandTests.DeterministicTestEmbeddingGenerator(1536),
+      new AssistantAiOptions
+      {
+        EmbeddingModel = "test-embed-v1",
+        EmbeddingDimensions = 1536,
+        MinimumSimilarityThreshold = 0.68,
+        ModerateSimilarityThreshold = 0.50
+      });
+
+    var result = await query.ExecuteMultiQueryAsync(
+      ["sexo fora do casamento", "castidade fornicação pureza"]);
+
+    Assert.True(result.IsSuccess);
+    Assert.Equal(KnowledgeGroundingLevel.Strong, result.Value.GroundingLevel);
+    Assert.Single(result.Value.Hits);
+    Assert.Equal(strongHitId, result.Value.Hits[0].ChunkId);
   }
 
   private sealed class StubKnowledgeSearchRepository : IKnowledgeSearchRepository

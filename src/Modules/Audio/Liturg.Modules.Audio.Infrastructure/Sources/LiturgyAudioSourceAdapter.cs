@@ -46,6 +46,7 @@ public sealed class LiturgyAudioSourceAdapter(GetLiturgyByDate getLiturgyByDate)
           LiturgyAudioSectionKind.Gospel,
           daily.Gospel.Reference,
           daily.Gospel.Title,
-          daily.Gospel.Text)));
+          daily.Gospel.Text),
+        IsLiveOrigin: string.Equals(daily.Origin, "AoVivo", StringComparison.OrdinalIgnoreCase)));
   }
 }

@@ -140,6 +140,163 @@ public sealed class AudioTrackOrchestratorTests
   }
 
   /// <summary>
+  /// Garante que uma leitura diária da Liturgia já pronta no cache é reutilizada entre usuários mesmo se houver
+  /// pequena variação textual (ContentHash distinto) para o mesmo recurso, voz, modelo e versão do normalizador.
+  /// </summary>
+  [Fact]
+  public async Task Liturgy_section_reuses_ready_track_by_resource_and_identity_even_when_text_drifts()
+  {
+    var normalizer = new LiturgicalTextNormalizer();
+    var settings = new FakeAudioSettings();
+    var repo = new InMemoryTrackRepository();
+    var ledger = new InMemoryUsageLedger();
+    var lockMock = new CountingGenerationLock();
+    var tts = new CountingTtsProvider();
+    var storage = new InMemoryObjectStorage();
+    var orchestrator = new AudioTrackOrchestrator(
+      normalizer,
+      repo,
+      ledger,
+      lockMock,
+      tts,
+      storage,
+      settings,
+      new FixedTimeProvider(FixedNow));
+
+    var textV1 = normalizer.NormalizeLiturgyReading(
+      LiturgyAudioSectionKind.Gospel,
+      "Jo 1,1-5",
+      "Evangelho",
+      "No princípio era a Palavra.").Value;
+
+    var textV2 = normalizer.NormalizeLiturgyReading(
+      LiturgyAudioSectionKind.Gospel,
+      "Jo 1,1-5",
+      "Evangelho",
+      "No princípio era a Palavra, e a Palavra estava com Deus.").Value;
+
+    var first = await orchestrator.ResolveOrGenerateAsync(
+      new ResolveAudioTrackRequest(
+        AudioTrackScope.LiturgySection,
+        "liturgy:2026-12-30:gospel",
+        "Gospel",
+        "Evangelho (Jo 1,1-5)",
+        textV1,
+        TtsTriggerSource.DailyJob,
+        null));
+
+    Assert.True(first.IsSuccess);
+    Assert.False(first.Value.CacheHit);
+    Assert.Equal(1, tts.SynthesizeCalls);
+
+    var secondUser = await orchestrator.ResolveOrGenerateAsync(
+      new ResolveAudioTrackRequest(
+        AudioTrackScope.LiturgySection,
+        "liturgy:2026-12-30:gospel",
+        "Gospel",
+        "Evangelho (Jo 1,1-5)",
+        textV2,
+        TtsTriggerSource.OnDemand,
+        Guid.NewGuid()));
+
+    Assert.True(secondUser.IsSuccess);
+    Assert.True(secondUser.Value.CacheHit);
+    Assert.Equal(first.Value.TrackId, secondUser.Value.TrackId);
+    Assert.Equal(1, tts.SynthesizeCalls);
+    Assert.Single(repo.AllTracks);
+  }
+
+  /// <summary>
+  /// Garante que o cancelamento do cliente durante uma síntese já iniciada não aborta a persistência global
+  /// nem provoca segunda chamada ao ElevenLabs pelo usuário seguinte.
+  /// </summary>
+  [Fact]
+  public async Task Client_cancellation_during_synthesis_still_persists_track_for_subsequent_users()
+  {
+    var normalizer = new LiturgicalTextNormalizer();
+    var settings = new FakeAudioSettings();
+    var repo = new InMemoryTrackRepository();
+    var ledger = new InMemoryUsageLedger();
+    var lockMock = new CountingGenerationLock();
+    using var callerCts = new CancellationTokenSource();
+    var tts = new CancellingOnCallTtsProvider(() => callerCts.Cancel());
+    var storage = new InMemoryObjectStorage();
+    var orchestrator = new AudioTrackOrchestrator(
+      normalizer,
+      repo,
+      ledger,
+      lockMock,
+      tts,
+      storage,
+      settings,
+      new FixedTimeProvider(FixedNow));
+
+    var normalized = normalizer.NormalizeLiturgyReading(
+      LiturgyAudioSectionKind.FirstReading,
+      "Gn 1,1-5",
+      "Primeira Leitura",
+      "No princípio Deus criou o céu e a terra.").Value;
+
+    // A primeira requisição cancela no meio da síntese, mas o trabalho global conclui e salva Ready.
+    var first = await orchestrator.ResolveOrGenerateAsync(
+      new ResolveAudioTrackRequest(
+        AudioTrackScope.LiturgySection,
+        "liturgy:2026-12-30:first-reading",
+        "FirstReading",
+        "Primeira Leitura",
+        normalized,
+        TtsTriggerSource.OnDemand,
+        Guid.NewGuid()),
+      callerCts.Token);
+
+    Assert.True(first.IsSuccess);
+    Assert.Equal(1, tts.SynthesizeCalls);
+    Assert.Single(repo.AllTracks);
+    Assert.Equal(AudioTrackStatus.Ready, repo.AllTracks[0].Status);
+
+    // Segundo usuário reutiliza a faixa pronta sem nova chamada ao ElevenLabs.
+    var second = await orchestrator.ResolveOrGenerateAsync(
+      new ResolveAudioTrackRequest(
+        AudioTrackScope.LiturgySection,
+        "liturgy:2026-12-30:first-reading",
+        "FirstReading",
+        "Primeira Leitura",
+        normalized,
+        TtsTriggerSource.OnDemand,
+        Guid.NewGuid()));
+
+    Assert.True(second.IsSuccess);
+    Assert.True(second.Value.CacheHit);
+    Assert.Equal(1, tts.SynthesizeCalls);
+  }
+
+  private sealed class CancellingOnCallTtsProvider(Action onSynthesize) : ITextToSpeechProvider
+  {
+    public int SynthesizeCalls { get; private set; }
+    public string ProviderName => "ElevenLabs";
+
+    public Task<Result<TtsSynthesisResult>> SynthesizeAsync(
+      TtsSynthesisRequest request,
+      CancellationToken cancellationToken = default)
+    {
+      SynthesizeCalls++;
+      onSynthesize();
+      Assert.False(cancellationToken.IsCancellationRequested);
+
+      byte[] bytes = [0xFF, 0xFB, 0x50, 0x00, 0x01, 0x02];
+      return Task.FromResult(Result.Success(new TtsSynthesisResult(
+        bytes,
+        "audio/mpeg",
+        10,
+        bytes.LongLength,
+        request.NormalizedText.Length,
+        ProviderName,
+        request.VoiceId ?? "voice-liturg-main",
+        request.ModelId ?? AudioModule.DefaultModelId)));
+    }
+  }
+
+  /// <summary>
   /// Garante que o guardrail de cota diária por usuário bloqueia novas gerações (429) mantendo cache hits liberados.
   /// </summary>
   [Fact]
@@ -283,6 +440,28 @@ public sealed class AudioTrackOrchestratorTests
           .Where(t => t.ResourceKey == resourceKey && t.Status == AudioTrackStatus.Ready)
           .OrderByDescending(t => t.CreatedAtUtc)
           .FirstOrDefault());
+
+    public Task<AudioTrack?> GetReadyByResourceAndIdentityAsync(
+      string resourceKey,
+      string voiceId,
+      string modelId,
+      string normalizerVersion,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(
+        _tracks
+          .Where(t => t.ResourceKey == resourceKey
+            && t.VoiceId == voiceId
+            && t.ModelId == modelId
+            && t.NormalizerVersion == normalizerVersion
+            && t.Status == AudioTrackStatus.Ready)
+          .OrderByDescending(t => t.CreatedAtUtc)
+          .FirstOrDefault());
+
+    public Task DeleteAsync(Guid trackId, CancellationToken cancellationToken = default)
+    {
+      _tracks.RemoveAll(t => t.Id == trackId);
+      return Task.CompletedTask;
+    }
 
     public Task AddAsync(AudioTrack track, CancellationToken cancellationToken = default)
     {

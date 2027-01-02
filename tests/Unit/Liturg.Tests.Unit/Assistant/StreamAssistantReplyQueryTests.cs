@@ -68,17 +68,19 @@ public sealed class StreamAssistantReplyQueryTests
   }
 
   /// <summary>
-  /// Garante abstenção fail-closed sem acionar o IChatClient quando nenhum trecho oficial suficiente é recuperado.
+  /// Garante recusa caridosa sem acionar busca vetorial nem streaming quando a classificação de escopo identifica tema fora do escopo.
   /// </summary>
   [Fact]
-  public async Task StreamAsync_abstains_fail_closed_without_calling_llm_when_no_hits_found()
+  public async Task StreamAsync_refuses_out_of_scope_without_calling_streaming_llm()
   {
     var userId = Guid.NewGuid();
     var repo = new ChatSessionUseCasesTests.InMemoryChatSessionRepository();
     var session = ChatSession.Create(userId, null, FixedNow).Value;
     await repo.CreateAsync(session);
 
-    var fakeChat = new FakeChatClient(["Nunca deveria ser chamado"]);
+    var fakeChat = new FakeChatClient(
+      ["Nunca deveria ser chamado"],
+      rewriteResponse: """{"inScope": false, "queries": []}""");
     var sut = BuildSut(
       hasActiveSubscription: true,
       repo: repo,
@@ -90,15 +92,159 @@ public sealed class StreamAssistantReplyQueryTests
 
     var events = await CollectEventsAsync(sut.StreamAsync(prepared.Value));
 
+    Assert.Equal(1, fakeChat.RewriteCallCount);
     Assert.Equal(0, fakeChat.StreamingCallCount);
     Assert.Equal(3, events.Count);
     Assert.Equal(AssistantStreamEvent.DeltaEvent, events[0].EventType);
-    Assert.Equal(AssistantPromptBuilder.InsufficientGroundAbstentionMessage, events[0].Delta);
+    Assert.Equal(AssistantPromptBuilder.OutOfScopeRefusalMessage, events[0].Delta);
     Assert.Equal(AssistantStreamEvent.CitationsEvent, events[1].EventType);
     Assert.Empty(events[1].Citations!);
     Assert.Equal(AssistantStreamEvent.CompletedEvent, events[2].EventType);
     Assert.Equal(0, events[2].TokensUsed);
     Assert.Equal(1, repo.AppendCalls);
+  }
+
+  /// <summary>
+  /// Garante que perguntas em escopo sem trechos indexados acionam o Nível 2 (doutrina católica geral com aviso e lista de citações vazia).
+  /// </summary>
+  [Fact]
+  public async Task StreamAsync_uses_level2_general_doctrine_with_empty_citations_when_no_hits_found()
+  {
+    var userId = Guid.NewGuid();
+    var repo = new ChatSessionUseCasesTests.InMemoryChatSessionRepository();
+    var session = ChatSession.Create(userId, null, FixedNow).Value;
+    await repo.CreateAsync(session);
+
+    var fakeChat = new FakeChatClient(
+      ["Não foram recuperados trechos indexados para esta consulta. Segundo a doutrina católica geral, a castidade ordena a afetividade ao amor verdadeiro."],
+      rewriteResponse: """{"inScope": true, "queries": ["sexo fora do casamento", "castidade fornicação sexto mandamento matrimônio"]}""",
+      totalTokens: 140);
+    var sut = BuildSut(
+      hasActiveSubscription: true,
+      repo: repo,
+      searchHits: [],
+      chatClient: fakeChat);
+
+    var prepared = await sut.PrepareAsync(userId, session.Id, "O que a Igreja diz sobre sexo fora do casamento?");
+    Assert.True(prepared.IsSuccess);
+
+    var events = await CollectEventsAsync(sut.StreamAsync(prepared.Value));
+
+    Assert.Equal(1, fakeChat.RewriteCallCount);
+    Assert.Equal(1, fakeChat.StreamingCallCount);
+    Assert.Contains(
+      fakeChat.LastStreamingMessages,
+      m => m.Text?.Contains("NÍVEL 2", StringComparison.Ordinal) == true);
+    var citationsEvent = Assert.Single(events, e => e.EventType == AssistantStreamEvent.CitationsEvent);
+    Assert.Empty(citationsEvent.Citations!);
+    var completedEvent = Assert.Single(events, e => e.EventType == AssistantStreamEvent.CompletedEvent);
+    Assert.Equal(140, completedEvent.TokensUsed);
+  }
+
+  /// <summary>
+  /// Garante que a etapa de expansão usa QueryExpansionModel quando configurado e contabiliza seus tokens no ledger.
+  /// </summary>
+  [Fact]
+  public async Task StreamAsync_uses_query_expansion_model_and_accounts_expansion_tokens_in_ledger()
+  {
+    var userId = Guid.NewGuid();
+    var repo = new ChatSessionUseCasesTests.InMemoryChatSessionRepository();
+    var session = ChatSession.Create(userId, null, FixedNow).Value;
+    await repo.CreateAsync(session);
+
+    var hit = new KnowledgeSearchHit(
+      Guid.NewGuid(),
+      KnowledgeSourceType.Catechism,
+      "cic:2353",
+      "CIC, n. 2353",
+      "A fornicação é a união carnal fora do matrimônio.",
+      0.81,
+      KnowledgeMatchKind.SemanticVector);
+
+    var options = new AssistantAiOptions
+    {
+      Provider = "openai",
+      ChatModel = "gpt-4o",
+      QueryExpansionModel = "gpt-4o-mini",
+      EmbeddingModel = "text-embedding-3-small",
+      EmbeddingDimensions = 4,
+      MinimumSimilarityThreshold = 0.68,
+      ModerateSimilarityThreshold = 0.50
+    };
+
+    var ledger = new InMemoryLlmUsageEventRepository();
+    var fakeChat = new FakeChatClient(
+      ["A Igreja chama à castidade no matrimônio (cf. CIC, n. 2353)."],
+      rewriteResponse: """{"inScope": true, "queries": ["sexo fora do casamento", "castidade fornicação matrimônio"]}""",
+      inputTokens: 300,
+      outputTokens: 100,
+      totalTokens: 400,
+      expansionInputTokens: 60,
+      expansionOutputTokens: 25);
+
+    var sut = BuildSut(
+      hasActiveSubscription: true,
+      repo: repo,
+      searchHits: [hit],
+      chatClient: fakeChat,
+      optionsOverride: options,
+      usageLedger: ledger);
+
+    var prepared = await sut.PrepareAsync(userId, session.Id, "O que a Igreja diz sobre sexo fora do casamento?");
+    Assert.True(prepared.IsSuccess);
+
+    var events = await CollectEventsAsync(sut.StreamAsync(prepared.Value));
+
+    Assert.Equal("gpt-4o-mini", fakeChat.LastExpansionOptions?.ModelId);
+    var completed = Assert.Single(events, e => e.EventType == AssistantStreamEvent.CompletedEvent);
+    Assert.Equal(485, completed.TokensUsed);
+
+    var ledgerEvent = Assert.Single(ledger.Events);
+    Assert.Equal(360, ledgerEvent.InputTokens);
+    Assert.Equal(125, ledgerEvent.OutputTokens);
+  }
+
+  /// <summary>
+  /// Garante que na faixa de confiança moderada apenas os trechos efetivamente citados na resposta entram nas citações.
+  /// </summary>
+  [Fact]
+  public async Task StreamAsync_with_moderate_grounding_emits_only_explicitly_cited_sources()
+  {
+    var userId = Guid.NewGuid();
+    var repo = new ChatSessionUseCasesTests.InMemoryChatSessionRepository();
+    var session = ChatSession.Create(userId, null, FixedNow).Value;
+    await repo.CreateAsync(session);
+
+    var moderateHit = new KnowledgeSearchHit(
+      Guid.NewGuid(),
+      KnowledgeSourceType.Catechism,
+      "cic:2353",
+      "CIC, n. 2353",
+      "A fornicação é a união carnal fora do matrimônio.",
+      0.58,
+      KnowledgeMatchKind.SemanticVector);
+
+    var fakeChat = new FakeChatClient(
+      ["A castidade é uma virtude que ordena o amor humano segundo a doutrina católica."],
+      rewriteResponse: """{"inScope": true, "queries": ["sexo fora do casamento", "castidade fornicação"]}""",
+      totalTokens: 110);
+
+    var sut = BuildSut(
+      hasActiveSubscription: true,
+      repo: repo,
+      searchHits: [moderateHit],
+      chatClient: fakeChat);
+
+    var prepared = await sut.PrepareAsync(userId, session.Id, "O que a Igreja diz sobre sexo fora do casamento?");
+    Assert.True(prepared.IsSuccess);
+
+    var events = await CollectEventsAsync(sut.StreamAsync(prepared.Value));
+
+    Assert.Contains(
+      fakeChat.LastStreamingMessages,
+      m => m.Text?.Contains("CONFIANÇA MODERADA", StringComparison.Ordinal) == true);
+    var citationsEvent = Assert.Single(events, e => e.EventType == AssistantStreamEvent.CitationsEvent);
+    Assert.Empty(citationsEvent.Citations!);
   }
 
   /// <summary>
@@ -237,8 +383,13 @@ public sealed class StreamAssistantReplyQueryTests
 
     var events = await CollectEventsAsync(sut.StreamAsync(prepared.Value));
 
-    Assert.Equal(0, fakeChat.RewriteCallCount);
+    Assert.Equal(1, fakeChat.RewriteCallCount);
     Assert.Equal(1, fakeChat.StreamingCallCount);
+    Assert.DoesNotContain(
+      fakeChat.LastExpansionMessages,
+      m => m.Text?.Contains("Qual a cotação do dólar hoje?", StringComparison.OrdinalIgnoreCase) == true
+        || m.Text?.Contains("</HISTORICO_RECENTE>", StringComparison.Ordinal) == true
+        || m.Text?.Contains("Não encontrei trechos suficientes", StringComparison.OrdinalIgnoreCase) == true);
     Assert.DoesNotContain(
       fakeChat.LastStreamingMessages,
       m => m.Text?.Contains("cotação do dólar", StringComparison.OrdinalIgnoreCase) == true
@@ -629,8 +780,14 @@ public sealed class StreamAssistantReplyQueryTests
     Assert.True(prepCompleted.IsSuccess);
     _ = await CollectEventsAsync(completedSut.StreamAsync(prepCompleted.Value));
 
-    // 5. abstention
-    var abstentionSut = BuildSut(true, repo, searchHits: [], optionsOverride: options, usageLedger: ledger);
+    // 5. abstention (fora de escopo)
+    var abstentionSut = BuildSut(
+      true,
+      repo,
+      searchHits: [],
+      chatClient: new FakeChatClient(["Não usado"], rewriteResponse: """{"inScope": false, "queries": []}"""),
+      optionsOverride: options,
+      usageLedger: ledger);
     var prepAbst = await abstentionSut.PrepareAsync(userId, session.Id, "Qual o placar do jogo?");
     Assert.True(prepAbst.IsSuccess);
     _ = await CollectEventsAsync(abstentionSut.StreamAsync(prepAbst.Value));
@@ -947,11 +1104,17 @@ public sealed class StreamAssistantReplyQueryTests
     int? inputTokens = null,
     int? outputTokens = null,
     bool throwNotConfigured = false,
-    Exception? exceptionToThrow = null) : IChatClient
+    Exception? exceptionToThrow = null,
+    int? expansionInputTokens = null,
+    int? expansionOutputTokens = null) : IChatClient
   {
     public int StreamingCallCount { get; private set; }
 
     public int RewriteCallCount { get; private set; }
+
+    public IReadOnlyList<AiChatMessage> LastExpansionMessages { get; private set; } = [];
+
+    public ChatOptions? LastExpansionOptions { get; private set; }
 
     public IReadOnlyList<AiChatMessage> LastStreamingMessages { get; private set; } = [];
 
@@ -961,8 +1124,20 @@ public sealed class StreamAssistantReplyQueryTests
       CancellationToken cancellationToken = default)
     {
       RewriteCallCount++;
-      return Task.FromResult(
-        new ChatResponse(new AiChatMessage(ChatRole.Assistant, rewriteResponse ?? "Consulta reescrita")));
+      LastExpansionMessages = messages.ToArray();
+      LastExpansionOptions = options;
+      var response = new ChatResponse(new AiChatMessage(ChatRole.Assistant, rewriteResponse ?? "Consulta reescrita"));
+      if (expansionInputTokens.HasValue || expansionOutputTokens.HasValue)
+      {
+        response.Usage = new UsageDetails
+        {
+          InputTokenCount = expansionInputTokens,
+          OutputTokenCount = expansionOutputTokens,
+          TotalTokenCount = (expansionInputTokens ?? 0) + (expansionOutputTokens ?? 0)
+        };
+      }
+
+      return Task.FromResult(response);
     }
 
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(

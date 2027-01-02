@@ -42,8 +42,20 @@ public sealed class PrewarmLiturgyWordAudioCommand(
         date: date,
         userId: null,
         triggerSource: TtsTriggerSource.DailyJob,
-        forceRefreshLiturgy: true,
+        forceRefreshLiturgy: false,
         cancellationToken: cancellationToken);
+
+      // Se o cache da liturgia continha apenas CatalogoOffline e ainda não há áudio pronto,
+      // tenta uma atualização ao vivo antes de reportar falha.
+      if (result.IsFailure && result.Error.Code == AudioErrors.LiturgyLiveUnavailable.Code)
+      {
+        result = await playlistQuery.ExecuteAsync(
+          date: date,
+          userId: null,
+          triggerSource: TtsTriggerSource.DailyJob,
+          forceRefreshLiturgy: true,
+          cancellationToken: cancellationToken);
+      }
 
       if (result.IsFailure)
       {

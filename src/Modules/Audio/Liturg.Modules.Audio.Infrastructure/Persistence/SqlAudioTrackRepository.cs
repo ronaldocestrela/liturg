@@ -52,6 +52,46 @@ public sealed class SqlAudioTrackRepository(AudioDbContext dbContext) : IAudioTr
   }
 
   /// <inheritdoc />
+  public async Task<AudioTrack?> GetReadyByResourceAndIdentityAsync(
+    string resourceKey,
+    string voiceId,
+    string modelId,
+    string normalizerVersion,
+    CancellationToken cancellationToken = default)
+  {
+    if (string.IsNullOrWhiteSpace(resourceKey)
+      || string.IsNullOrWhiteSpace(voiceId)
+      || string.IsNullOrWhiteSpace(modelId)
+      || string.IsNullOrWhiteSpace(normalizerVersion))
+    {
+      return null;
+    }
+
+    var normalizedKey = resourceKey.Trim();
+    var normalizedVoice = voiceId.Trim();
+    var normalizedModel = modelId.Trim();
+    var normalizedVersion = normalizerVersion.Trim();
+
+    return await dbContext.AudioTracks
+      .AsNoTracking()
+      .Where(x => x.ResourceKey == normalizedKey
+        && x.VoiceId == normalizedVoice
+        && x.ModelId == normalizedModel
+        && x.NormalizerVersion == normalizedVersion
+        && x.Status == AudioTrackStatus.Ready)
+      .OrderByDescending(x => x.CreatedAtUtc)
+      .FirstOrDefaultAsync(cancellationToken);
+  }
+
+  /// <inheritdoc />
+  public async Task DeleteAsync(Guid trackId, CancellationToken cancellationToken = default)
+  {
+    await dbContext.AudioTracks
+      .Where(x => x.Id == trackId)
+      .ExecuteDeleteAsync(cancellationToken);
+  }
+
+  /// <inheritdoc />
   public async Task AddAsync(AudioTrack track, CancellationToken cancellationToken = default)
   {
     ArgumentNullException.ThrowIfNull(track);

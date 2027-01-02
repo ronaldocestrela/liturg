@@ -101,6 +101,25 @@ public sealed class ElevenLabsTextToSpeechProviderTests
   }
 
   [Fact]
+  public async Task SynthesizeAsync_does_not_retry_on_http_timeout()
+  {
+    var attempts = 0;
+    using var handler = new StubHttpMessageHandler((_, _) =>
+    {
+      attempts++;
+      throw new TaskCanceledException("Simulated HttpClient timeout.");
+    });
+
+    var provider = CreateProvider(handler, apiKey: "el-test-key", voiceId: "voice-liturg");
+
+    var result = await provider.SynthesizeAsync(new TtsSynthesisRequest("Evangelho longo."));
+
+    Assert.True(result.IsFailure);
+    Assert.Equal("audio.tts_provider_failure", result.Error.Code);
+    Assert.Equal(1, attempts);
+  }
+
+  [Fact]
   public async Task SynthesizeAsync_returns_provider_not_configured_when_api_key_missing()
   {
     using var handler = new StubHttpMessageHandler((_, _) =>

@@ -95,7 +95,7 @@ public sealed class AudioElevenLabsOptions
   /// <summary>
   /// Timeout HTTP em segundos para cada tentativa de síntese no ElevenLabs.
   /// </summary>
-  public int HttpTimeoutSeconds { get; set; } = 30;
+  public int HttpTimeoutSeconds { get; set; } = 90;
 
   /// <summary>
   /// Estabilidade da voz (0.0 a 1.0) enviada em <c>voice_settings</c>.

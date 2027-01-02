@@ -4,6 +4,7 @@ using Liturg.Modules.Assistant.Application.Knowledge;
 using Liturg.Modules.Assistant.Application.Observability;
 using Liturg.Modules.Assistant.Application.Options;
 using Liturg.Modules.Assistant.Domain.Chat;
+using Liturg.Modules.Assistant.Domain.Knowledge;
 using Liturg.Modules.Subscriptions.Application.Contracts;
 using Liturg.SharedKernel;
 using Microsoft.Extensions.AI;
@@ -202,34 +203,123 @@ public sealed class StreamAssistantReplyQuery(
     var question = prepared.SanitizedQuestion;
     var recentHistory = TakeRecentHistory(session.Messages, options.MaxHistoryMessages);
 
-    // 1. Reescrita/expansão de consulta quando há histórico recente de acompanhamento.
-    var effectiveSearchQuery = question;
-    if (options.EnableQueryRewrite && recentHistory.Count > 0)
+    // 1. Classificação de escopo e expansão doutrinária em multi-consulta (inclusive na 1ª mensagem).
+    var expansion = new QueryExpansionResult(true, [question]);
+    var expansionInputTokens = 0;
+    var expansionOutputTokens = 0;
+    if (options.EnableQueryRewrite)
     {
-      effectiveSearchQuery = await TryRewriteQueryAsync(question, recentHistory, cancellationToken);
+      (expansion, expansionInputTokens, expansionOutputTokens) = await TryExpandQueryAsync(
+        question,
+        recentHistory,
+        cancellationToken);
     }
 
-    // 2. Busca híbrida (lookup exato por referência canônica + similaridade vetorial no SQL Server 2025).
+    var expansionTotalTokens = expansionInputTokens + expansionOutputTokens;
+
+    // Curto-circuito caridoso para perguntas claramente fora do escopo (sem desperdiçar busca vetorial nem geração principal).
+    if (!expansion.IsInScope)
+    {
+      var refusal = AssistantPromptBuilder.OutOfScopeRefusalMessage;
+      yield return AssistantStreamEvent.FromDelta(refusal);
+
+      var refusalPersist = await PersistCompletedExchangeAsync(
+        session,
+        question,
+        refusal,
+        [],
+        tokensUsed: expansionTotalTokens,
+        cancellationToken);
+
+      var refusalCostUsd = AssistantCostEstimator.EstimateUsd(
+        expansionInputTokens,
+        expansionOutputTokens,
+        0,
+        options.InputCostPerMillionTokensUsd,
+        options.OutputCostPerMillionTokensUsd,
+        options.EmbeddingCostPerMillionTokensUsd);
+
+      if (refusalPersist.IsFailure)
+      {
+        var totalMsPersistFail = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
+        telemetry?.RecordRequest(LlmUsageOutcomes.ProviderError);
+        await TryRecordUsageEventAsync(
+          userId: session.UserId,
+          sessionId: session.Id,
+          outcome: LlmUsageOutcomes.ProviderError,
+          inputTokens: expansionInputTokens,
+          outputTokens: expansionOutputTokens,
+          totalTokens: expansionTotalTokens,
+          estimatedCostUsd: refusalCostUsd,
+          totalMs: totalMsPersistFail,
+          errorCode: refusalPersist.Error.Code,
+          cancellationToken: cancellationToken);
+        yield return AssistantStreamEvent.FromError(refusalPersist.Error.Code, refusalPersist.Error.Message);
+        yield break;
+      }
+
+      var totalMsRefusal = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
+      telemetry?.RecordTokensAndCost(expansionInputTokens, expansionOutputTokens, refusalCostUsd);
+      telemetry?.RecordRequest(LlmUsageOutcomes.Abstention);
+      telemetry?.RecordStreamDuration(totalMsRefusal, LlmUsageOutcomes.Abstention);
+      _logger.LogRequestCompleted(
+        session.UserId,
+        session.Id,
+        LlmUsageOutcomes.Abstention,
+        retrievalMs: 0,
+        ttftMs: null,
+        totalMsRefusal,
+        hitsCount: 0,
+        inputTokens: expansionInputTokens,
+        outputTokens: expansionOutputTokens,
+        totalTokens: expansionTotalTokens,
+        estimatedCostUsd: refusalCostUsd);
+
+      await TryRecordUsageEventAsync(
+        userId: session.UserId,
+        sessionId: session.Id,
+        outcome: LlmUsageOutcomes.Abstention,
+        inputTokens: expansionInputTokens,
+        outputTokens: expansionOutputTokens,
+        totalTokens: expansionTotalTokens,
+        estimatedCostUsd: refusalCostUsd,
+        totalMs: totalMsRefusal,
+        hitsCount: 0,
+        cancellationToken: cancellationToken);
+
+      yield return AssistantStreamEvent.FromCitations([]);
+      yield return AssistantStreamEvent.FromCompleted(
+        refusalPersist.Value.Id,
+        expansionTotalTokens,
+        session.Title);
+      yield break;
+    }
+
+    var effectiveQueries = expansion.Queries.Count > 0 ? expansion.Queries : [question];
+
+    // 2. Busca híbrida multi-consulta em lote único com dois limiares (forte e moderado).
     var retrievalStartedAt = timeProvider.GetTimestamp();
-    var searchResult = await searchKnowledgeQuery.ExecuteAsync(
-      effectiveSearchQuery,
+    var searchResult = await searchKnowledgeQuery.ExecuteMultiQueryAsync(
+      effectiveQueries,
       cancellationToken: cancellationToken);
     var embeddingTokens = searchResult.IsSuccess ? Math.Max(0, searchResult.Value.EmbeddingTokensUsed) : 0;
 
-    // Fallback seguro: se a consulta reescrita não encontrou trechos suficientes, tenta novamente com a pergunta original
-    // para evitar que uma reescrita influenciada pelo histórico bloqueie mudanças de assunto.
+    // Fallback seguro: se as consultas expandidas não encontraram nada e a pergunta original não estava no lote,
+    // tenta novamente com a pergunta original para evitar bloqueio por expansão contaminada pelo histórico.
+    var containsOriginalQuestion = effectiveQueries.Any(q =>
+      string.Equals(q, question, StringComparison.OrdinalIgnoreCase));
     if (searchResult.IsSuccess
-        && !searchResult.Value.HasSufficientGround
-        && !string.Equals(effectiveSearchQuery, question, StringComparison.Ordinal))
+        && searchResult.Value.GroundingLevel == KnowledgeGroundingLevel.None
+        && !containsOriginalQuestion)
     {
-      var originalSearchResult = await searchKnowledgeQuery.ExecuteAsync(
-        question,
+      var originalSearchResult = await searchKnowledgeQuery.ExecuteMultiQueryAsync(
+        [question],
         cancellationToken: cancellationToken);
 
       if (originalSearchResult.IsSuccess)
       {
         embeddingTokens += Math.Max(0, originalSearchResult.Value.EmbeddingTokensUsed);
-        if (originalSearchResult.Value.HasSufficientGround)
+        if (originalSearchResult.Value.GroundingLevel != KnowledgeGroundingLevel.None)
         {
           searchResult = originalSearchResult;
         }
@@ -241,6 +331,13 @@ public sealed class StreamAssistantReplyQuery(
     if (searchResult.IsFailure)
     {
       var totalMsFailure = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
+      var failureCostUsd = AssistantCostEstimator.EstimateUsd(
+        expansionInputTokens,
+        expansionOutputTokens,
+        embeddingTokens,
+        options.InputCostPerMillionTokensUsd,
+        options.OutputCostPerMillionTokensUsd,
+        options.EmbeddingCostPerMillionTokensUsd);
       telemetry?.RecordRetrievalDuration(retrievalMs, 0);
       telemetry?.RecordRequest(LlmUsageOutcomes.ProviderError);
       telemetry?.RecordStreamDuration(totalMsFailure, LlmUsageOutcomes.ProviderError);
@@ -250,6 +347,11 @@ public sealed class StreamAssistantReplyQuery(
         userId: session.UserId,
         sessionId: session.Id,
         outcome: LlmUsageOutcomes.ProviderError,
+        inputTokens: expansionInputTokens,
+        outputTokens: expansionOutputTokens,
+        embeddingTokens: embeddingTokens,
+        totalTokens: expansionTotalTokens + embeddingTokens,
+        estimatedCostUsd: failureCostUsd,
         retrievalMs: retrievalMs,
         totalMs: totalMsFailure,
         errorCode: searchResult.Error.Code,
@@ -260,86 +362,11 @@ public sealed class StreamAssistantReplyQuery(
     }
 
     var searchResponse = searchResult.Value;
+    var groundingLevel = searchResponse.GroundingLevel;
     telemetry?.RecordRetrievalDuration(retrievalMs, searchResponse.Hits.Count);
 
-    // 3. Caminho fail-closed determinístico (ADR-0032 / ADR-0038): sem trechos confiáveis, abstém-se sem invocar LLM.
-    if (!searchResponse.HasSufficientGround)
-    {
-      var abstention = AssistantPromptBuilder.InsufficientGroundAbstentionMessage;
-      yield return AssistantStreamEvent.FromDelta(abstention);
-
-      var abstentionPersist = await PersistCompletedExchangeAsync(
-        session,
-        question,
-        abstention,
-        [],
-        tokensUsed: 0,
-        cancellationToken);
-
-      if (abstentionPersist.IsFailure)
-      {
-        var totalMsPersistFail = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
-        telemetry?.RecordRequest(LlmUsageOutcomes.ProviderError);
-        await TryRecordUsageEventAsync(
-          userId: session.UserId,
-          sessionId: session.Id,
-          outcome: LlmUsageOutcomes.ProviderError,
-          embeddingTokens: embeddingTokens,
-          totalTokens: embeddingTokens,
-          estimatedCostUsd: AssistantCostEstimator.EstimateUsd(0, 0, embeddingTokens, 0m, 0m, options.EmbeddingCostPerMillionTokensUsd),
-          retrievalMs: retrievalMs,
-          totalMs: totalMsPersistFail,
-          errorCode: abstentionPersist.Error.Code,
-          cancellationToken: cancellationToken);
-        yield return AssistantStreamEvent.FromError(abstentionPersist.Error.Code, abstentionPersist.Error.Message);
-        yield break;
-      }
-
-      var totalMsAbstention = timeProvider.GetElapsedTime(streamStartedAt).TotalMilliseconds;
-      var abstentionCostUsd = AssistantCostEstimator.EstimateUsd(
-        0,
-        0,
-        embeddingTokens,
-        0m,
-        0m,
-        options.EmbeddingCostPerMillionTokensUsd);
-      telemetry?.RecordRequest(LlmUsageOutcomes.Abstention);
-      telemetry?.RecordStreamDuration(totalMsAbstention, LlmUsageOutcomes.Abstention);
-      _logger.LogRequestCompleted(
-        session.UserId,
-        session.Id,
-        LlmUsageOutcomes.Abstention,
-        retrievalMs,
-        ttftMs: null,
-        totalMsAbstention,
-        hitsCount: 0,
-        inputTokens: 0,
-        outputTokens: 0,
-        totalTokens: embeddingTokens,
-        estimatedCostUsd: abstentionCostUsd);
-
-      await TryRecordUsageEventAsync(
-        userId: session.UserId,
-        sessionId: session.Id,
-        outcome: LlmUsageOutcomes.Abstention,
-        embeddingTokens: embeddingTokens,
-        totalTokens: embeddingTokens,
-        estimatedCostUsd: abstentionCostUsd,
-        retrievalMs: retrievalMs,
-        totalMs: totalMsAbstention,
-        hitsCount: 0,
-        cancellationToken: cancellationToken);
-
-      yield return AssistantStreamEvent.FromCitations([]);
-      yield return AssistantStreamEvent.FromCompleted(
-        abstentionPersist.Value.Id,
-        0,
-        session.Title);
-      yield break;
-    }
-
-    // 4. Montagem do prompt doutrinário com grounding estrito e consumo em streaming do IChatClient.
-    var aiMessages = BuildAiMessages(question, recentHistory, searchResponse.Hits);
+    // 3. Montagem do prompt doutrinário adaptado ao nível de confiança (Strong, Moderate ou Nível 2 / None) e consumo em streaming.
+    var aiMessages = BuildAiMessages(question, recentHistory, searchResponse.Hits, groundingLevel);
     var chatOptions = new ChatOptions
     {
       ModelId = string.IsNullOrWhiteSpace(options.ChatModel) ? null : options.ChatModel.Trim(),
@@ -533,18 +560,25 @@ public sealed class StreamAssistantReplyQuery(
       yield break;
     }
 
-    // 5. Extração de citações verificadas exclusivamente contra os trechos recuperados.
-    var verifiedCitations = SourceCitationExtractor.ExtractVerifiedCitations(finalAnswer, searchResponse.Hits);
+    // 4. Extração de citações verificadas exclusivamente contra os trechos recuperados.
+    // Na faixa de confiança moderada, inclui apenas trechos efetivamente referenciados; no Nível 2 (None), lista vazia.
+    var verifiedCitations = groundingLevel == KnowledgeGroundingLevel.None
+      ? []
+      : SourceCitationExtractor.ExtractVerifiedCitations(
+        finalAnswer,
+        searchResponse.Hits,
+        requireExplicitReferenceMatch: groundingLevel == KnowledgeGroundingLevel.Moderate);
 
-    var effectiveInputTokens = reportedInputTokens > 0
+    var effectiveInputTokens = (reportedInputTokens > 0
       ? reportedInputTokens
-      : EstimateFallbackTokens(question);
-    var effectiveOutputTokens = reportedOutputTokens > 0
+      : EstimateFallbackTokens(question)) + expansionInputTokens;
+    var effectiveOutputTokens = (reportedOutputTokens > 0
       ? reportedOutputTokens
-      : EstimateFallbackTokens(finalAnswer);
-    var effectiveChatTotalTokens = reportedTotalTokens > 0
+      : EstimateFallbackTokens(finalAnswer)) + expansionOutputTokens;
+    var effectiveChatTotalTokens = (reportedTotalTokens > 0
       ? reportedTotalTokens
-      : effectiveInputTokens + effectiveOutputTokens;
+      : (effectiveInputTokens - expansionInputTokens) + (effectiveOutputTokens - expansionOutputTokens))
+      + expansionTotalTokens;
     var ledgerTotalTokens = effectiveChatTotalTokens + embeddingTokens;
 
     var estimatedCostUsd = AssistantCostEstimator.EstimateUsd(
@@ -651,31 +685,43 @@ public sealed class StreamAssistantReplyQuery(
       session.Title);
   }
 
-  private async Task<string> TryRewriteQueryAsync(
+  private async Task<(QueryExpansionResult Expansion, int InputTokens, int OutputTokens)> TryExpandQueryAsync(
     string question,
     IReadOnlyList<Domain.Chat.ChatMessage> recentHistory,
     CancellationToken cancellationToken)
   {
     try
     {
-      var rewritePrompt = AssistantPromptBuilder.BuildQueryRewritePrompt(question, recentHistory);
-      var rewriteOptions = new ChatOptions
+      var expansionPrompt = AssistantPromptBuilder.BuildQueryExpansionPrompt(question, recentHistory);
+      var expansionModel = !string.IsNullOrWhiteSpace(options.QueryExpansionModel)
+        ? options.QueryExpansionModel.Trim()
+        : (string.IsNullOrWhiteSpace(options.ChatModel) ? null : options.ChatModel.Trim());
+
+      var expansionOptions = new ChatOptions
       {
-        ModelId = string.IsNullOrWhiteSpace(options.ChatModel) ? null : options.ChatModel.Trim(),
+        ModelId = expansionModel,
         Temperature = 0.0f,
-        MaxOutputTokens = 128
+        MaxOutputTokens = 256
       };
 
       var response = await chatClient.GetResponseAsync(
-        [new AiChatMessage(AiChatRole.User, rewritePrompt)],
-        rewriteOptions,
+        [new AiChatMessage(AiChatRole.User, expansionPrompt)],
+        expansionOptions,
         cancellationToken);
 
-      var rewritten = response.Text?.Trim();
-      if (!string.IsNullOrWhiteSpace(rewritten) && rewritten.Length <= options.MaxQuestionLength)
-      {
-        return rewritten;
-      }
+      var inputTokens = response.Usage?.InputTokenCount is { } inTokens
+        ? (int)Math.Clamp(inTokens, 0, int.MaxValue)
+        : 0;
+      var outputTokens = response.Usage?.OutputTokenCount is { } outTokens
+        ? (int)Math.Clamp(outTokens, 0, int.MaxValue)
+        : 0;
+
+      var parsed = AssistantPromptBuilder.ParseQueryExpansionResponse(
+        response.Text,
+        question,
+        options.MaxQuestionLength);
+
+      return (parsed, inputTokens, outputTokens);
     }
     catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
     {
@@ -683,10 +729,9 @@ public sealed class StreamAssistantReplyQuery(
     }
     catch
     {
-      // Fallback seguro: se a reescrita falhar ou expirar, prossegue com a pergunta original do usuário.
+      // Fallback seguro: se a expansão falhar ou expirar, prossegue em escopo com a pergunta original.
+      return (new QueryExpansionResult(true, [question]), 0, 0);
     }
-
-    return question;
   }
 
   private async Task<Result<Domain.Chat.ChatMessage>> PersistCompletedExchangeAsync(
@@ -767,11 +812,12 @@ public sealed class StreamAssistantReplyQuery(
   private static List<AiChatMessage> BuildAiMessages(
     string question,
     IReadOnlyList<Domain.Chat.ChatMessage> recentHistory,
-    IReadOnlyList<Domain.Knowledge.KnowledgeSearchHit> hits)
+    IReadOnlyList<Domain.Knowledge.KnowledgeSearchHit> hits,
+    KnowledgeGroundingLevel groundingLevel)
   {
     var result = new List<AiChatMessage>(recentHistory.Count + 2)
     {
-      new(AiChatRole.System, AssistantPromptBuilder.BuildSystemPrompt())
+      new(AiChatRole.System, AssistantPromptBuilder.BuildSystemPrompt(groundingLevel))
     };
 
     foreach (var message in recentHistory)
@@ -780,7 +826,7 @@ public sealed class StreamAssistantReplyQuery(
       result.Add(new AiChatMessage(role, PromptInjectionGuard.NeutralizeDelimiters(message.Content)));
     }
 
-    result.Add(new AiChatMessage(AiChatRole.User, AssistantPromptBuilder.BuildGroundedUserPrompt(question, hits)));
+    result.Add(new AiChatMessage(AiChatRole.User, AssistantPromptBuilder.BuildGroundedUserPrompt(question, hits, groundingLevel)));
     return result;
   }
 

@@ -48,7 +48,52 @@ public sealed class AudioTrackOrchestrator(
   IAudioSynthesisSettings settings,
   TimeProvider timeProvider)
 {
-  private static readonly TimeSpan GenerationLockTimeout = TimeSpan.FromSeconds(45);
+  private static readonly TimeSpan GenerationLockTimeout = TimeSpan.FromSeconds(90);
+  private static readonly TimeSpan SharedSynthesisTimeout = TimeSpan.FromSeconds(120);
+
+  /// <summary>
+  /// Tenta resolver uma faixa já pronta (<see cref="AudioTrackStatus.Ready"/>) no cache global para o recurso
+  /// e a identidade de síntese atual (voz, modelo e versão do normalizador), sem disparar nova síntese TTS.
+  /// </summary>
+  /// <param name="resourceKey">Chave canônica do recurso.</param>
+  /// <param name="sectionKey">Chave curta da seção para o player.</param>
+  /// <param name="title">Título amigável da faixa.</param>
+  /// <param name="triggerSource">Origem operacional da requisição.</param>
+  /// <param name="userId">Identificador do usuário assinante, ou <c>null</c> para jobs/CLI.</param>
+  /// <param name="cancellationToken">Token de cancelamento.</param>
+  /// <returns>
+  /// <c>null</c> quando não há faixa pronta em cache; caso contrário, <see cref="Result{T}"/> com a Presigned URL ou erro de storage.
+  /// </returns>
+  public async Task<Result<AudioTrackPlaybackDto>?> TryResolveReadyByResourceAsync(
+    string resourceKey,
+    string sectionKey,
+    string title,
+    TtsTriggerSource triggerSource,
+    Guid? userId,
+    CancellationToken cancellationToken = default)
+  {
+    var voiceId = ResolveVoiceId();
+    var modelId = ResolveModelId();
+    var existing = await trackRepository.GetReadyByResourceAndIdentityAsync(
+      resourceKey,
+      voiceId,
+      modelId,
+      LiturgicalTextNormalizer.CurrentVersion,
+      cancellationToken);
+
+    if (existing is null)
+    {
+      return null;
+    }
+
+    return await CompleteCacheHitAsync(
+      existing,
+      sectionKey,
+      title,
+      triggerSource,
+      userId,
+      cancellationToken);
+  }
 
   /// <summary>
   /// Verifica se uma faixa já se encontra pronta no cache global sem disparar síntese nem gravar eventos.
@@ -100,14 +145,15 @@ public sealed class AudioTrackOrchestrator(
     var cacheKey = BuildCacheKey(request.ResourceKey, request.Normalized);
 
     // Fast path sem lock: se já está pronta no catálogo, registra cache hit e emite Presigned URL.
-    var existing = await trackRepository.GetByCacheKeyAsync(cacheKey, cancellationToken);
-    if (existing is not null && existing.Status == AudioTrackStatus.Ready)
+    var existing = await FindReusableReadyTrackAsync(request.Scope, cacheKey, cancellationToken);
+    if (existing is not null)
     {
       return await CompleteCacheHitAsync(existing, request, cancellationToken);
     }
 
-    // Slow path protegido por lock single-flight (impede thundering herd para o mesmo conteúdo).
-    var lockKey = $"audio:gen:{cacheKey.ContentHash}";
+    // Slow path protegido por lock single-flight por recurso + identidade de síntese (impede thundering herd
+    // e concorrência duplicada mesmo sob microvariações de texto para a mesma leitura).
+    var lockKey = BuildGenerationLockKey(cacheKey);
     var lockResult = await generationLock.TryAcquireAsync(lockKey, GenerationLockTimeout, cancellationToken);
     if (lockResult.IsFailure)
     {
@@ -117,11 +163,13 @@ public sealed class AudioTrackOrchestrator(
     await using (lockResult.Value)
     {
       // Double-check após adquirir o lock: outra requisição pode ter concluído a faixa enquanto aguardávamos.
-      var afterLock = await trackRepository.GetByCacheKeyAsync(cacheKey, cancellationToken);
-      if (afterLock is not null && afterLock.Status == AudioTrackStatus.Ready)
+      var reusableAfterLock = await FindReusableReadyTrackAsync(request.Scope, cacheKey, cancellationToken);
+      if (reusableAfterLock is not null)
       {
-        return await CompleteCacheHitAsync(afterLock, request, cancellationToken);
+        return await CompleteCacheHitAsync(reusableAfterLock, request, cancellationToken);
       }
+
+      var afterLock = await trackRepository.GetByCacheKeyAsync(cacheKey, cancellationToken);
 
       // Guardrails de custo são avaliados exclusivamente em cache miss real antes de chamar o ElevenLabs.
       var guardrailResult = await CheckGuardrailsAsync(request, cancellationToken);
@@ -129,6 +177,11 @@ public sealed class AudioTrackOrchestrator(
       {
         return Result.Failure<AudioTrackPlaybackDto>(guardrailResult.Error);
       }
+
+      // Desacopla a síntese global do RequestAborted do cliente: uma vez que a chamada paga ao ElevenLabs
+      // seja iniciada, concluímos o upload no MinIO e a persistência no SQL para que o áudio não seja desperdiçado.
+      using var workCts = new CancellationTokenSource(SharedSynthesisTimeout);
+      var workCt = workCts.Token;
 
       var nowUtc = timeProvider.GetUtcNow();
       var objectKey = BuildObjectKey(request.Scope, request.ResourceKey, cacheKey.ContentHash);
@@ -153,46 +206,64 @@ public sealed class AudioTrackOrchestrator(
         }
 
         track = createResult.Value;
-        await trackRepository.AddAsync(track, cancellationToken);
+        await trackRepository.AddAsync(track, workCt);
       }
       else
       {
         track = afterLock;
         track.MarkGenerating(nowUtc);
-        await trackRepository.UpdateAsync(track, cancellationToken);
+        await trackRepository.UpdateAsync(track, workCt);
       }
 
-      var synthesisResult = await ttsProvider.SynthesizeAsync(
-        new TtsSynthesisRequest(
-          NormalizedText: request.Normalized.NormalizedText,
-          VoiceId: cacheKey.VoiceId,
-          ModelId: cacheKey.ModelId,
-          OutputFormat: settings.OutputFormat),
-        cancellationToken);
-
-      if (synthesisResult.IsFailure)
+      TtsSynthesisResult synthesis;
+      try
       {
-        track.MarkFailed(synthesisResult.Error.Message, timeProvider.GetUtcNow());
-        await trackRepository.UpdateAsync(track, cancellationToken);
-        return Result.Failure<AudioTrackPlaybackDto>(synthesisResult.Error);
-      }
+        var synthesisResult = await ttsProvider.SynthesizeAsync(
+          new TtsSynthesisRequest(
+            NormalizedText: request.Normalized.NormalizedText,
+            VoiceId: cacheKey.VoiceId,
+            ModelId: cacheKey.ModelId,
+            OutputFormat: settings.OutputFormat),
+          workCt);
 
-      var synthesis = synthesisResult.Value;
-
-      await using (var uploadStream = new MemoryStream(synthesis.AudioBytes, writable: false))
-      {
-        var uploadResult = await objectStorage.UploadAsync(
-          objectKey,
-          uploadStream,
-          synthesis.MimeType,
-          cancellationToken);
-
-        if (uploadResult.IsFailure)
+        if (synthesisResult.IsFailure)
         {
-          track.MarkFailed(uploadResult.Error.Message, timeProvider.GetUtcNow());
-          await trackRepository.UpdateAsync(track, cancellationToken);
-          return Result.Failure<AudioTrackPlaybackDto>(uploadResult.Error);
+          track.MarkFailed(synthesisResult.Error.Message, timeProvider.GetUtcNow());
+          await trackRepository.UpdateAsync(track, workCt);
+          return Result.Failure<AudioTrackPlaybackDto>(synthesisResult.Error);
         }
+
+        synthesis = synthesisResult.Value;
+
+        await using (var uploadStream = new MemoryStream(synthesis.AudioBytes, writable: false))
+        {
+          var uploadResult = await objectStorage.UploadAsync(
+            objectKey,
+            uploadStream,
+            synthesis.MimeType,
+            workCt);
+
+          if (uploadResult.IsFailure)
+          {
+            track.MarkFailed(uploadResult.Error.Message, timeProvider.GetUtcNow());
+            await trackRepository.UpdateAsync(track, workCt);
+            return Result.Failure<AudioTrackPlaybackDto>(uploadResult.Error);
+          }
+        }
+      }
+      catch (Exception ex)
+      {
+        try
+        {
+          track.MarkFailed(ex.Message, timeProvider.GetUtcNow());
+          await trackRepository.UpdateAsync(track, CancellationToken.None);
+        }
+        catch
+        {
+          // Best-effort: preserva a exceção original caso o banco também esteja indisponível.
+        }
+
+        throw;
       }
 
       var completedAtUtc = timeProvider.GetUtcNow();
@@ -207,7 +278,7 @@ public sealed class AudioTrackOrchestrator(
         return Result.Failure<AudioTrackPlaybackDto>(readyResult.Error);
       }
 
-      await trackRepository.UpdateAsync(track, cancellationToken);
+      await trackRepository.UpdateAsync(track, workCt);
 
       var estimatedCost = EstimateCostUsd(synthesis.CharacterCount);
       var usageEventResult = TtsUsageEvent.Create(
@@ -224,7 +295,7 @@ public sealed class AudioTrackOrchestrator(
 
       if (usageEventResult.IsSuccess)
       {
-        await usageLedger.RecordAsync(usageEventResult.Value, cancellationToken);
+        await usageLedger.RecordAsync(usageEventResult.Value, workCt);
       }
 
       var presignedResult = await objectStorage.GetPresignedReadUrlAsync(
@@ -266,7 +337,7 @@ public sealed class AudioTrackOrchestrator(
     ArgumentNullException.ThrowIfNull(request);
 
     var cacheKey = BuildCacheKey(request.ResourceKey, request.Normalized);
-    var lockKey = $"audio:gen:{cacheKey.ContentHash}";
+    var lockKey = BuildGenerationLockKey(cacheKey);
     var lockResult = await generationLock.TryAcquireAsync(lockKey, GenerationLockTimeout, cancellationToken);
     if (lockResult.IsFailure)
     {
@@ -281,14 +352,36 @@ public sealed class AudioTrackOrchestrator(
         return Result.Failure<AudioTrackPlaybackDto>(guardrailResult.Error);
       }
 
+      using var workCts = new CancellationTokenSource(SharedSynthesisTimeout);
+      var workCt = workCts.Token;
+
       var nowUtc = timeProvider.GetUtcNow();
       var objectKey = BuildObjectKey(request.Scope, request.ResourceKey, cacheKey.ContentHash);
 
-      var existing = await trackRepository.GetByCacheKeyAsync(cacheKey, cancellationToken);
+      var existing = await trackRepository.GetByCacheKeyAsync(cacheKey, workCt);
       AudioTrack track;
 
       if (existing is null)
       {
+        // Higieniza eventual faixa Ready anterior do mesmo recurso/identidade com ContentHash antigo
+        // para não deixar linhas Ready duplicadas no catálogo nem objetos órfãos no MinIO.
+        var previousReady = await trackRepository.GetReadyByResourceAndIdentityAsync(
+          cacheKey.ResourceKey,
+          cacheKey.VoiceId,
+          cacheKey.ModelId,
+          cacheKey.NormalizerVersion,
+          workCt);
+
+        if (previousReady is not null)
+        {
+          if (!string.IsNullOrWhiteSpace(previousReady.ObjectKey))
+          {
+            await objectStorage.DeleteAsync(previousReady.ObjectKey, workCt);
+          }
+
+          await trackRepository.DeleteAsync(previousReady.Id, workCt);
+        }
+
         var createResult = AudioTrack.CreateGenerating(
           scope: request.Scope,
           resourceKey: cacheKey.ResourceKey,
@@ -306,19 +399,19 @@ public sealed class AudioTrackOrchestrator(
         }
 
         track = createResult.Value;
-        await trackRepository.AddAsync(track, cancellationToken);
+        await trackRepository.AddAsync(track, workCt);
       }
       else
       {
         if (!string.IsNullOrWhiteSpace(existing.ObjectKey))
         {
           // Best-effort: remove o objeto anterior antes de sobrescrever; ausência no bucket não impede re-geração.
-          await objectStorage.DeleteAsync(existing.ObjectKey, cancellationToken);
+          await objectStorage.DeleteAsync(existing.ObjectKey, workCt);
         }
 
         track = existing;
         track.MarkGenerating(nowUtc);
-        await trackRepository.UpdateAsync(track, cancellationToken);
+        await trackRepository.UpdateAsync(track, workCt);
       }
 
       var synthesisResult = await ttsProvider.SynthesizeAsync(
@@ -327,12 +420,12 @@ public sealed class AudioTrackOrchestrator(
           VoiceId: cacheKey.VoiceId,
           ModelId: cacheKey.ModelId,
           OutputFormat: settings.OutputFormat),
-        cancellationToken);
+        workCt);
 
       if (synthesisResult.IsFailure)
       {
         track.MarkFailed(synthesisResult.Error.Message, timeProvider.GetUtcNow());
-        await trackRepository.UpdateAsync(track, cancellationToken);
+        await trackRepository.UpdateAsync(track, workCt);
         return Result.Failure<AudioTrackPlaybackDto>(synthesisResult.Error);
       }
 
@@ -344,12 +437,12 @@ public sealed class AudioTrackOrchestrator(
           objectKey,
           uploadStream,
           synthesis.MimeType,
-          cancellationToken);
+          workCt);
 
         if (uploadResult.IsFailure)
         {
           track.MarkFailed(uploadResult.Error.Message, timeProvider.GetUtcNow());
-          await trackRepository.UpdateAsync(track, cancellationToken);
+          await trackRepository.UpdateAsync(track, workCt);
           return Result.Failure<AudioTrackPlaybackDto>(uploadResult.Error);
         }
       }
@@ -366,7 +459,7 @@ public sealed class AudioTrackOrchestrator(
         return Result.Failure<AudioTrackPlaybackDto>(readyResult.Error);
       }
 
-      await trackRepository.UpdateAsync(track, cancellationToken);
+      await trackRepository.UpdateAsync(track, workCt);
 
       var estimatedCost = EstimateCostUsd(synthesis.CharacterCount);
       var usageEventResult = TtsUsageEvent.Create(
@@ -383,7 +476,7 @@ public sealed class AudioTrackOrchestrator(
 
       if (usageEventResult.IsSuccess)
       {
-        await usageLedger.RecordAsync(usageEventResult.Value, cancellationToken);
+        await usageLedger.RecordAsync(usageEventResult.Value, workCt);
       }
 
       var presignedResult = await objectStorage.GetPresignedReadUrlAsync(
@@ -411,9 +504,50 @@ public sealed class AudioTrackOrchestrator(
     }
   }
 
-  private async Task<Result<AudioTrackPlaybackDto>> CompleteCacheHitAsync(
+  private async Task<AudioTrack?> FindReusableReadyTrackAsync(
+    AudioTrackScope scope,
+    AudioCacheKey cacheKey,
+    CancellationToken cancellationToken)
+  {
+    var exact = await trackRepository.GetByCacheKeyAsync(cacheKey, cancellationToken);
+    if (exact is not null && exact.Status == AudioTrackStatus.Ready)
+    {
+      return exact;
+    }
+
+    // Para leituras diárias da Liturgia, uma vez sintetizada a seção com a mesma voz/modelo/normalizador,
+    // reutilizamos a faixa pronta globalmente para evitar duplicação por microvariações da fonte externa.
+    if (scope == AudioTrackScope.LiturgySection)
+    {
+      return await trackRepository.GetReadyByResourceAndIdentityAsync(
+        cacheKey.ResourceKey,
+        cacheKey.VoiceId,
+        cacheKey.ModelId,
+        cacheKey.NormalizerVersion,
+        cancellationToken);
+    }
+
+    return null;
+  }
+
+  private Task<Result<AudioTrackPlaybackDto>> CompleteCacheHitAsync(
     AudioTrack track,
     ResolveAudioTrackRequest request,
+    CancellationToken cancellationToken) =>
+    CompleteCacheHitAsync(
+      track,
+      request.SectionKey,
+      request.Title,
+      request.TriggerSource,
+      request.UserId,
+      cancellationToken);
+
+  private async Task<Result<AudioTrackPlaybackDto>> CompleteCacheHitAsync(
+    AudioTrack track,
+    string sectionKey,
+    string title,
+    TtsTriggerSource triggerSource,
+    Guid? userId,
     CancellationToken cancellationToken)
   {
     var presignedResult = await objectStorage.GetPresignedReadUrlAsync(
@@ -430,8 +564,8 @@ public sealed class AudioTrackOrchestrator(
     await trackRepository.TouchLastAccessedAsync(track.Id, nowUtc, cancellationToken);
 
     var usageEventResult = TtsUsageEvent.Create(
-      userId: request.UserId,
-      triggerSource: request.TriggerSource,
+      userId: userId,
+      triggerSource: triggerSource,
       resourceKey: track.ResourceKey,
       provider: ttsProvider.ProviderName,
       modelId: track.ModelId,
@@ -450,8 +584,8 @@ public sealed class AudioTrackOrchestrator(
       new AudioTrackPlaybackDto(
         TrackId: track.Id,
         ResourceKey: track.ResourceKey,
-        SectionKey: request.SectionKey,
-        Title: request.Title,
+        SectionKey: sectionKey,
+        Title: title,
         AudioUrl: presignedResult.Value.Url,
         ExpiresAtUtc: presignedResult.Value.ExpiresAtUtc,
         DurationSeconds: track.DurationSeconds,
@@ -497,8 +631,8 @@ public sealed class AudioTrackOrchestrator(
 
   private AudioCacheKey BuildCacheKey(string resourceKey, NormalizedNarrationText normalized)
   {
-    var voiceId = string.IsNullOrWhiteSpace(settings.VoiceId) ? "default" : settings.VoiceId.Trim();
-    var modelId = string.IsNullOrWhiteSpace(settings.ModelId) ? AudioModule.DefaultModelId : settings.ModelId.Trim();
+    var voiceId = ResolveVoiceId();
+    var modelId = ResolveModelId();
     var contentHash = normalizer.ComputeContentHash(
       normalized.NormalizedText,
       voiceId,
@@ -512,6 +646,15 @@ public sealed class AudioTrackOrchestrator(
       ModelId: modelId,
       NormalizerVersion: normalized.NormalizerVersion);
   }
+
+  private string ResolveVoiceId() =>
+    string.IsNullOrWhiteSpace(settings.VoiceId) ? "default" : settings.VoiceId.Trim();
+
+  private string ResolveModelId() =>
+    string.IsNullOrWhiteSpace(settings.ModelId) ? AudioModule.DefaultModelId : settings.ModelId.Trim();
+
+  private static string BuildGenerationLockKey(AudioCacheKey cacheKey) =>
+    $"audio:gen:{cacheKey.ResourceKey}:{cacheKey.VoiceId}:{cacheKey.ModelId}:{cacheKey.NormalizerVersion}";
 
   private static string BuildObjectKey(AudioTrackScope scope, string resourceKey, string contentHash)
   {

@@ -52,6 +52,7 @@ public sealed class GetLiturgyWordAudioPlaylistQuery(
       nameof(LiturgyAudioSectionKind.FirstReading),
       FormatReadingTitle("Primeira Leitura", source.FirstReading.Reference),
       source.FirstReading,
+      source.IsLiveOrigin,
       triggerSource,
       userId,
       cancellationToken);
@@ -63,25 +64,50 @@ public sealed class GetLiturgyWordAudioPlaylistQuery(
     tracks.Add(first.Value);
 
     // 2. Salmo Responsorial
-    var psalmNorm = normalizer.NormalizeLiturgyPsalm(
-      source.Psalm.Reference,
-      source.Psalm.Refrain,
-      source.Psalm.Text);
-    if (psalmNorm.IsFailure)
+    var psalmResourceKey = $"liturgy:{dateKey}:psalm";
+    var psalmTitle = FormatReadingTitle("Salmo Responsorial", source.Psalm.Reference);
+    Result<AudioTrackPlaybackDto> psalm;
+
+    if (!source.IsLiveOrigin)
     {
-      return Result.Failure<LiturgyWordAudioPlaylistDto>(psalmNorm.Error);
+      var cachedPsalm = await orchestrator.TryResolveReadyByResourceAsync(
+        psalmResourceKey,
+        nameof(LiturgyAudioSectionKind.Psalm),
+        psalmTitle,
+        triggerSource,
+        userId,
+        cancellationToken);
+
+      if (cachedPsalm is null)
+      {
+        return Result.Failure<LiturgyWordAudioPlaylistDto>(AudioErrors.LiturgyLiveUnavailable);
+      }
+
+      psalm = cachedPsalm.Value;
+    }
+    else
+    {
+      var psalmNorm = normalizer.NormalizeLiturgyPsalm(
+        source.Psalm.Reference,
+        source.Psalm.Refrain,
+        source.Psalm.Text);
+      if (psalmNorm.IsFailure)
+      {
+        return Result.Failure<LiturgyWordAudioPlaylistDto>(psalmNorm.Error);
+      }
+
+      psalm = await orchestrator.ResolveOrGenerateAsync(
+        new ResolveAudioTrackRequest(
+          Scope: AudioTrackScope.LiturgySection,
+          ResourceKey: psalmResourceKey,
+          SectionKey: nameof(LiturgyAudioSectionKind.Psalm),
+          Title: psalmTitle,
+          Normalized: psalmNorm.Value,
+          TriggerSource: triggerSource,
+          UserId: userId),
+        cancellationToken);
     }
 
-    var psalm = await orchestrator.ResolveOrGenerateAsync(
-      new ResolveAudioTrackRequest(
-        Scope: AudioTrackScope.LiturgySection,
-        ResourceKey: $"liturgy:{dateKey}:psalm",
-        SectionKey: nameof(LiturgyAudioSectionKind.Psalm),
-        Title: FormatReadingTitle("Salmo Responsorial", source.Psalm.Reference),
-        Normalized: psalmNorm.Value,
-        TriggerSource: triggerSource,
-        UserId: userId),
-      cancellationToken);
     if (psalm.IsFailure)
     {
       return Result.Failure<LiturgyWordAudioPlaylistDto>(psalm.Error);
@@ -98,6 +124,7 @@ public sealed class GetLiturgyWordAudioPlaylistQuery(
         nameof(LiturgyAudioSectionKind.SecondReading),
         FormatReadingTitle("Segunda Leitura", source.SecondReading.Reference),
         source.SecondReading,
+        source.IsLiveOrigin,
         triggerSource,
         userId,
         cancellationToken);
@@ -116,6 +143,7 @@ public sealed class GetLiturgyWordAudioPlaylistQuery(
       nameof(LiturgyAudioSectionKind.Gospel),
       FormatReadingTitle("Evangelho", source.Gospel.Reference),
       source.Gospel,
+      source.IsLiveOrigin,
       triggerSource,
       userId,
       cancellationToken);
@@ -139,10 +167,26 @@ public sealed class GetLiturgyWordAudioPlaylistQuery(
     string sectionKey,
     string title,
     LiturgyReadingAudioInput input,
+    bool isLiveOrigin,
     TtsTriggerSource triggerSource,
     Guid? userId,
     CancellationToken cancellationToken)
   {
+    var resourceKey = $"liturgy:{dateKey}:{resourceSuffix}";
+
+    if (!isLiveOrigin)
+    {
+      var cached = await orchestrator.TryResolveReadyByResourceAsync(
+        resourceKey,
+        sectionKey,
+        title,
+        triggerSource,
+        userId,
+        cancellationToken);
+
+      return cached ?? Result.Failure<AudioTrackPlaybackDto>(AudioErrors.LiturgyLiveUnavailable);
+    }
+
     var normalized = normalizer.NormalizeLiturgyReading(
       input.Section,
       input.Reference,
@@ -157,7 +201,7 @@ public sealed class GetLiturgyWordAudioPlaylistQuery(
     return await orchestrator.ResolveOrGenerateAsync(
       new ResolveAudioTrackRequest(
         Scope: AudioTrackScope.LiturgySection,
-        ResourceKey: $"liturgy:{dateKey}:{resourceSuffix}",
+        ResourceKey: resourceKey,
         SectionKey: sectionKey,
         Title: title,
         Normalized: normalized.Value,

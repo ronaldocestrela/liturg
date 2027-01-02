@@ -273,7 +273,7 @@ public sealed class OfflineAudioDownloadManagerTests : IDisposable
     public AudioPlayerState State { get; private set; } = AudioPlayerState.Empty;
     public bool SupportsOfflineDownload => true;
     public event Action? StateChanged;
-    public event Func<AudioTrackItem, CancellationToken, Task<Result<AudioTrackItem>>>? TrackUrlRefreshRequested;
+    public event Func<AudioTrackItem, CancellationToken, Task<Result<AudioTrackItem>>>? TrackUrlRefreshRequested { add { } remove { } }
 
     public Task LoadPlaylistAsync(IReadOnlyList<AudioTrackItem> tracks, int startIndex = 0, bool isSampleMode = false, bool autoPlay = true, CancellationToken ct = default)
     {
