@@ -32,6 +32,30 @@ public interface IAudioTrackRepository
   Task<AudioTrack?> GetLatestReadyByResourceKeyAsync(string resourceKey, CancellationToken cancellationToken = default);
 
   /// <summary>
+  /// Busca a faixa pronta (<see cref="AudioTrackStatus.Ready"/>) mais recente para o recurso e a identidade de síntese informados
+  /// (<paramref name="voiceId"/>, <paramref name="modelId"/> e <paramref name="normalizerVersion"/>), independentemente de microvariações em <c>ContentHash</c>.
+  /// </summary>
+  /// <param name="resourceKey">Chave canônica do recurso.</param>
+  /// <param name="voiceId">Identificador da voz TTS.</param>
+  /// <param name="modelId">Identificador do modelo TTS.</param>
+  /// <param name="normalizerVersion">Versão do normalizador.</param>
+  /// <param name="cancellationToken">Token de cancelamento.</param>
+  /// <returns>A faixa pronta correspondente ou <c>null</c>.</returns>
+  Task<AudioTrack?> GetReadyByResourceAndIdentityAsync(
+    string resourceKey,
+    string voiceId,
+    string modelId,
+    string normalizerVersion,
+    CancellationToken cancellationToken = default);
+
+  /// <summary>
+  /// Remove uma faixa do catálogo pelo identificador único (utilizado na higienização de re-geração administrativa).
+  /// </summary>
+  /// <param name="trackId">Identificador da faixa.</param>
+  /// <param name="cancellationToken">Token de cancelamento.</param>
+  Task DeleteAsync(Guid trackId, CancellationToken cancellationToken = default);
+
+  /// <summary>
   /// Persiste uma nova faixa no catálogo.
   /// </summary>
   /// <param name="track">Faixa a ser adicionada.</param>

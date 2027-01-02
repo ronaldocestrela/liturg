@@ -84,6 +84,37 @@ public sealed class GetLiturgyByDateTests
     Assert.Equal(LiturgySource.CatalogoOffline, result.Origin);
   }
 
+  [Fact]
+  public async Task ForceRefresh_com_falha_nao_sobrescreve_cache_ao_vivo()
+  {
+    var cache = new InMemoryLiturgyCache();
+    var error = new Error("liturgy.timeout", "timeout", ErrorType.ExternalFailure);
+    var gateway = new SequenceLiveGateway([
+      Result.Success(SampleLive()),
+      Result.Failure<LiveLiturgyPayload>(error)
+    ]);
+    var sut = new GetLiturgyByDate(new CatalogRepository(), gateway, cache);
+
+    var first = await sut.ExecuteAsync(FixedDate, forceRefresh: false, CancellationToken.None);
+    Assert.Equal(LiturgySource.AoVivo, first.Origin);
+
+    var afterFailedRefresh = await sut.ExecuteAsync(FixedDate, forceRefresh: true, CancellationToken.None);
+    Assert.Equal(LiturgySource.AoVivo, afterFailedRefresh.Origin);
+    Assert.Equal("Evangelho ao vivo", afterFailedRefresh.Gospel.Text);
+  }
+
+  private sealed class SequenceLiveGateway(IReadOnlyList<Result<LiveLiturgyPayload>> responses) : ILiveLiturgyGateway
+  {
+    private int _index;
+
+    public Task<Result<LiveLiturgyPayload>> FetchAsync(DateOnly date, CancellationToken cancellationToken)
+    {
+      var response = responses[Math.Min(_index, responses.Count - 1)];
+      _index++;
+      return Task.FromResult(response);
+    }
+  }
+
   private static LiveLiturgyPayload SampleLive() => new(
     CelebrationTitle: null,
     RawColor: "verde",

@@ -36,13 +36,15 @@ public sealed record LiturgyPsalmAudioInput(
 /// <param name="Psalm">Salmo Responsorial.</param>
 /// <param name="SecondReading">Segunda Leitura (quando prevista).</param>
 /// <param name="Gospel">Proclamação do Santo Evangelho.</param>
+/// <param name="IsLiveOrigin">Indica se os textos vieram da liturgia ao vivo (<c>AoVivo</c>) e não do catálogo offline de fallback.</param>
 public sealed record LiturgyWordAudioSource(
   DateOnly Date,
   string CelebrationTitle,
   LiturgyReadingAudioInput FirstReading,
   LiturgyPsalmAudioInput Psalm,
   LiturgyReadingAudioInput? SecondReading,
-  LiturgyReadingAudioInput Gospel);
+  LiturgyReadingAudioInput Gospel,
+  bool IsLiveOrigin = true);
 
 /// <summary>
 /// Projeção enxuta de um capítulo bíblico canônico pronto para normalização e síntese em áudio.

@@ -36,14 +36,11 @@ public sealed class GetLiturgyByDate
     CancellationToken cancellationToken)
   {
     var dateKey = date.ToString("yyyy-MM-dd");
+    var cached = await _cache.FindAsync(dateKey, cancellationToken);
 
-    if (!forceRefresh)
+    if (!forceRefresh && cached is not null)
     {
-      var cached = await _cache.FindAsync(dateKey, cancellationToken);
-      if (cached is not null)
-      {
-        return cached;
-      }
+      return cached;
     }
 
     var catalog = _catalog.GetByDate(date);
@@ -51,6 +48,12 @@ public sealed class GetLiturgyByDate
 
     if (liveResult.IsFailure || !LiturgyLiveMerge.HasMandatoryReadings(liveResult.Value))
     {
+      // Nunca sobrescreve uma liturgia AoVivo já cacheada com o catálogo offline em caso de falha transitória.
+      if (cached is not null && cached.Origin == LiturgySource.AoVivo)
+      {
+        return cached;
+      }
+
       await _cache.StoreAsync(dateKey, catalog, cancellationToken);
       return catalog;
     }

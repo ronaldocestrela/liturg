@@ -8,6 +8,8 @@ using Liturg.Modules.Audio.Infrastructure.Persistence;
 using Liturg.Modules.Bible.Application.Ingestion;
 using Liturg.Modules.Bible.Domain;
 using Liturg.Modules.Bible.Infrastructure.Persistence;
+using Liturg.Modules.Liturgy.Application;
+using Liturg.Modules.Liturgy.Infrastructure.Persistence;
 using Liturg.Modules.Subscriptions.Api;
 using Liturg.Modules.Subscriptions.Domain;
 using Liturg.SharedKernel;
@@ -107,6 +109,8 @@ public sealed class AudioEndpointsTests : IDisposable
   public async Task Active_subscriber_gets_liturgy_word_playlist_and_second_call_is_cached()
   {
     await CleanAudioTablesAsync(_factory.Services);
+    await ClearLiturgyDayCacheAsync(_factory.Services, "2026-12-30");
+    _factory.LiveState.Next = Result.Success(CreateSampleLiveLiturgy());
 
     var token = await RegisterActiveSubscriberAsync(_client, _factory);
     _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -299,5 +303,21 @@ public sealed class AudioEndpointsTests : IDisposable
     var verify = await client.SendAsync(req);
     verify.EnsureSuccessStatusCode();
     return token;
+  }
+
+  private static LiveLiturgyPayload CreateSampleLiveLiturgy() => new(
+    CelebrationTitle: "Sexto Dia na Oitava do Natal",
+    RawColor: "branco",
+    FirstReading: new LiveLiturgyReading("1Jo 2,12-17", "Primeira Leitura", "Filhinhos, eu vos escrevo porque os vossos pecados foram perdoados."),
+    Psalm: new LiveLiturgyPsalm("Sl 95(96)", "Alegre-se o céu e exulte a terra.", "Cantai ao Senhor um canto novo, cantai ao Senhor, terra inteira."),
+    SecondReading: null,
+    Gospel: new LiveLiturgyReading("Lc 2,36-40", "Evangelho", "Naquele tempo, havia uma profetisa chamada Ana, filha de Fanuel."),
+    Prayers: null);
+
+  private static async Task ClearLiturgyDayCacheAsync(IServiceProvider services, string dateKey)
+  {
+    await using var scope = services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<LiturgyDbContext>();
+    await db.DayCache.Where(e => e.DateKey == dateKey).ExecuteDeleteAsync();
   }
 }

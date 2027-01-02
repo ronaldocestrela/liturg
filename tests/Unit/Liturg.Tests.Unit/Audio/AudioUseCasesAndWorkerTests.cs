@@ -50,6 +50,61 @@ public sealed class AudioUseCasesAndWorkerTests
   }
 
   /// <summary>
+  /// Garante que a playlist da Liturgia não sintetiza áudio quando a fonte retornada é CatalogoOffline e não há cache.
+  /// </summary>
+  [Fact]
+  public async Task Liturgy_playlist_query_refuses_to_synthesize_offline_fallback_when_not_cached()
+  {
+    var (orchestrator, _, _, tts, _) = CreateOrchestrator();
+    var liturgySource = new FakeLiturgyAudioSource(includeSecondReading: false, isLiveOrigin: false);
+    var query = new GetLiturgyWordAudioPlaylistQuery(liturgySource, new LiturgicalTextNormalizer(), orchestrator);
+
+    var result = await query.ExecuteAsync(new DateOnly(2026, 12, 30), Guid.NewGuid());
+
+    Assert.True(result.IsFailure);
+    Assert.Equal(AudioErrors.LiturgyLiveUnavailable.Code, result.Error.Code);
+    Assert.Equal(0, tts.SynthesizeCalls);
+  }
+
+  /// <summary>
+  /// Garante que, uma vez cacheadas as faixas da Liturgia AoVivo, elas continuam sendo servidas mesmo que a fonte
+  /// externa fique indisponível (CatalogoOffline) ou que o prewarm rode novamente no dia seguinte.
+  /// </summary>
+  [Fact]
+  public async Task Liturgy_playlist_serves_cached_tracks_when_source_falls_back_and_prewarm_is_idempotent()
+  {
+    var (orchestrator, repo, _, tts, _) = CreateOrchestrator();
+    var liturgySource = new MutableLiturgyAudioSource(isLiveOrigin: true, gospelSuffix: "Versão D-1.");
+    var query = new GetLiturgyWordAudioPlaylistQuery(liturgySource, new LiturgicalTextNormalizer(), orchestrator);
+    var prewarm = new PrewarmLiturgyWordAudioCommand(query, orchestrator);
+    var date = new DateOnly(2026, 12, 30);
+
+    // 1. Prewarm em D-1 sintetiza 3 faixas AoVivo.
+    var firstRun = await prewarm.ExecuteAsync([date]);
+    Assert.True(firstRun.IsSuccess);
+    Assert.Equal(3, firstRun.Value.SynthesizedCount);
+    Assert.Equal(0, firstRun.Value.CacheHits);
+    Assert.Equal(3, tts.SynthesizeCalls);
+
+    // 2. Prewarm em D com microvariação textual deve ser 100% cache hit (zero novas sínteses).
+    liturgySource.GospelSuffix = "Versão D com ajuste editorial.";
+    var secondRun = await prewarm.ExecuteAsync([date]);
+    Assert.True(secondRun.IsSuccess);
+    Assert.Equal(0, secondRun.Value.SynthesizedCount);
+    Assert.Equal(3, secondRun.Value.CacheHits);
+    Assert.Equal(3, tts.SynthesizeCalls);
+
+    // 3. Mesmo se a API externa cair para CatalogoOffline, assinantes continuam recebendo as faixas cacheadas.
+    liturgySource.IsLiveOrigin = false;
+    var userPlay = await query.ExecuteAsync(date, Guid.NewGuid());
+    Assert.True(userPlay.IsSuccess);
+    Assert.Equal(3, userPlay.Value.Tracks.Count);
+    Assert.All(userPlay.Value.Tracks, t => Assert.True(t.CacheHit));
+    Assert.Equal(3, tts.SynthesizeCalls);
+    Assert.Equal(3, repo.AllTracks.Count);
+  }
+
+  /// <summary>
   /// Garante que o modo --dry-run do PrewarmBibleAudioCommand não chama ElevenLabs nem MinIO e calcula caracteres/custo.
   /// </summary>
   [Fact]
@@ -159,7 +214,7 @@ public sealed class AudioUseCasesAndWorkerTests
     return (orchestrator, repo, ledger, tts, storage);
   }
 
-  private sealed class FakeLiturgyAudioSource(bool includeSecondReading) : ILiturgyAudioSource
+  private sealed class FakeLiturgyAudioSource(bool includeSecondReading, bool isLiveOrigin = true) : ILiturgyAudioSource
   {
     public Task<Result<LiturgyWordAudioSource>> GetLiturgyWordAsync(
       DateOnly date,
@@ -176,8 +231,28 @@ public sealed class AudioUseCasesAndWorkerTests
         FirstReading: new LiturgyReadingAudioInput(LiturgyAudioSectionKind.FirstReading, "Gn 1,1-5", "Primeira Leitura", "No princípio Deus criou o céu e a terra."),
         Psalm: new LiturgyPsalmAudioInput("Sl 22(23)", "O Senhor é o pastor que me conduz.", "Pelos prados e campinas verdejantes ele me leva a descansar."),
         SecondReading: second,
-        Gospel: new LiturgyReadingAudioInput(LiturgyAudioSectionKind.Gospel, "Jo 1,1-5", "Evangelho", "No princípio era a Palavra."))));
+        Gospel: new LiturgyReadingAudioInput(LiturgyAudioSectionKind.Gospel, "Jo 1,1-5", "Evangelho", "No princípio era a Palavra."),
+        IsLiveOrigin: isLiveOrigin)));
     }
+  }
+
+  private sealed class MutableLiturgyAudioSource(bool isLiveOrigin, string gospelSuffix) : ILiturgyAudioSource
+  {
+    public bool IsLiveOrigin { get; set; } = isLiveOrigin;
+    public string GospelSuffix { get; set; } = gospelSuffix;
+
+    public Task<Result<LiturgyWordAudioSource>> GetLiturgyWordAsync(
+      DateOnly date,
+      bool forceRefresh = false,
+      CancellationToken cancellationToken = default) =>
+      Task.FromResult(Result.Success(new LiturgyWordAudioSource(
+        Date: date,
+        CelebrationTitle: "Feria do Tempo do Natal",
+        FirstReading: new LiturgyReadingAudioInput(LiturgyAudioSectionKind.FirstReading, "Gn 1,1-5", "Primeira Leitura", "No princípio Deus criou o céu e a terra."),
+        Psalm: new LiturgyPsalmAudioInput("Sl 22(23)", "O Senhor é o pastor que me conduz.", "Pelos prados e campinas verdejantes ele me leva a descansar."),
+        SecondReading: null,
+        Gospel: new LiturgyReadingAudioInput(LiturgyAudioSectionKind.Gospel, "Jo 1,1-5", "Evangelho", $"No princípio era a Palavra. {GospelSuffix}"),
+        IsLiveOrigin: IsLiveOrigin)));
   }
 
   private sealed class FakeBibleAudioSource : IBibleAudioSource

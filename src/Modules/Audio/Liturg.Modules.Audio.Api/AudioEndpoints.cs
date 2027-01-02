@@ -195,6 +195,7 @@ public static class AudioEndpoints
   private static int ResolveHttpStatus(Error error)
   {
     if (error.Code == AudioErrors.MonthlyBudgetExceeded.Code
+      || error.Code == AudioErrors.LiturgyLiveUnavailable.Code
       || error.Code == AudioErrors.ProviderNotConfigured.Code
       || error.Code == AudioErrors.StorageNotConfigured.Code)
     {

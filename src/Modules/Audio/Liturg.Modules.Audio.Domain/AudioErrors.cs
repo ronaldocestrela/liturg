@@ -160,6 +160,14 @@ public static class AudioErrors
     ErrorType.ExternalFailure);
 
   /// <summary>
+  /// A liturgia ao vivo não está disponível no momento (apenas catálogo offline) e não há áudio em cache para a data.
+  /// </summary>
+  public static readonly Error LiturgyLiveUnavailable = new(
+    "audio.liturgy_live_unavailable",
+    "A liturgia ao vivo do dia está temporariamente indisponível para gerar a narração em áudio. Tente novamente em instantes.",
+    ErrorType.ExternalFailure);
+
+  /// <summary>
   /// Amostra fixa gratuita de voz ainda não foi publicada no catálogo.
   /// </summary>
   public static readonly Error FreeSampleNotConfigured = new(

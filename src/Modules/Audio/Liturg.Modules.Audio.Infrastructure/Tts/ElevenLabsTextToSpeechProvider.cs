@@ -120,7 +120,10 @@ public sealed class ElevenLabsTextToSpeechProvider : ITextToSpeechProvider
         }
 
         var statusCode = (int)response.StatusCode;
-        var isTransient = response.StatusCode == HttpStatusCode.TooManyRequests || statusCode >= 500;
+        var isTransient = response.StatusCode is HttpStatusCode.TooManyRequests
+          or HttpStatusCode.BadGateway
+          or HttpStatusCode.ServiceUnavailable
+          or HttpStatusCode.GatewayTimeout;
 
         if (isTransient && attempt < MaxAttempts)
         {
@@ -144,14 +147,24 @@ public sealed class ElevenLabsTextToSpeechProvider : ITextToSpeechProvider
         return Result.Failure<TtsSynthesisResult>(
           AudioErrors.ProviderFailure($"HTTP {statusCode} retornado pelo ElevenLabs."));
       }
-      catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+      catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+      {
+        // Não faz retry após timeout HTTP: o POST já foi enviado ao ElevenLabs e pode ter sido sintetizado/cobrado.
+        _logger.LogError(
+          ex,
+          "Timeout ao aguardar resposta do ElevenLabs na tentativa {Attempt}. Retry suprimido para evitar cobrança duplicada.",
+          attempt);
+        return Result.Failure<TtsSynthesisResult>(
+          AudioErrors.ProviderFailure("Timeout ao aguardar resposta do ElevenLabs."));
+      }
+      catch (HttpRequestException ex) when (!cancellationToken.IsCancellationRequested)
       {
         if (attempt < MaxAttempts)
         {
           var delay = ComputeBackoffDelay(attempt);
           _logger.LogWarning(
             ex,
-            "Erro transitório de rede/timeout ao chamar ElevenLabs na tentativa {Attempt}/{MaxAttempts}.",
+            "Erro transitório de conexão ao chamar ElevenLabs na tentativa {Attempt}/{MaxAttempts}.",
             attempt,
             MaxAttempts);
 
@@ -159,8 +172,8 @@ public sealed class ElevenLabsTextToSpeechProvider : ITextToSpeechProvider
           continue;
         }
 
-        _logger.LogError(ex, "Falha de rede/timeout ao chamar ElevenLabs após {MaxAttempts} tentativas.", MaxAttempts);
-        return Result.Failure<TtsSynthesisResult>(AudioErrors.ProviderFailure("Timeout ou falha de conexão com o ElevenLabs."));
+        _logger.LogError(ex, "Falha de conexão ao chamar ElevenLabs após {MaxAttempts} tentativas.", MaxAttempts);
+        return Result.Failure<TtsSynthesisResult>(AudioErrors.ProviderFailure("Falha de conexão com o ElevenLabs."));
       }
     }
 

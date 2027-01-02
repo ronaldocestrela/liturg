@@ -6,6 +6,9 @@ using Liturg.Modules.Account.Domain;
 using Liturg.Modules.Audio.Api;
 using Liturg.Modules.Audio.Infrastructure.Persistence;
 using Liturg.Modules.Backoffice.Api;
+using Liturg.Modules.Liturgy.Application;
+using Liturg.Modules.Liturgy.Infrastructure.Persistence;
+using Liturg.SharedKernel;
 using Liturg.Tests.Integration.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,6 +33,15 @@ public sealed class AudioBackofficeEndpointsTests(SqlServerFixture sql)
     using var client = factory.CreateClient();
 
     await CleanAudioTablesAsync(factory.Services);
+    await ClearLiturgyDayCacheAsync(factory.Services, "2026-12-30");
+    factory.LiveState.Next = Result.Success(new LiveLiturgyPayload(
+      CelebrationTitle: "Sexto Dia na Oitava do Natal",
+      RawColor: "branco",
+      FirstReading: new LiveLiturgyReading("1Jo 2,12-17", "Primeira Leitura", "Filhinhos, eu vos escrevo porque os vossos pecados foram perdoados."),
+      Psalm: new LiveLiturgyPsalm("Sl 95(96)", "Alegre-se o céu e exulte a terra.", "Cantai ao Senhor um canto novo, cantai ao Senhor, terra inteira."),
+      SecondReading: null,
+      Gospel: new LiveLiturgyReading("Lc 2,36-40", "Evangelho", "Naquele tempo, havia uma profetisa chamada Ana, filha de Fanuel."),
+      Prayers: null));
 
     // 1. Sem token -> 401
     var anonMetrics = await client.GetAsync("/api/v1/backoffice/audio/metricas");
@@ -162,5 +174,12 @@ public sealed class AudioBackofficeEndpointsTests(SqlServerFixture sql)
     var db = scope.ServiceProvider.GetRequiredService<AudioDbContext>();
     await db.TtsUsageEvents.ExecuteDeleteAsync();
     await db.AudioTracks.ExecuteDeleteAsync();
+  }
+
+  private static async Task ClearLiturgyDayCacheAsync(IServiceProvider services, string dateKey)
+  {
+    await using var scope = services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<LiturgyDbContext>();
+    await db.DayCache.Where(e => e.DateKey == dateKey).ExecuteDeleteAsync();
   }
 }
