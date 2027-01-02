@@ -3097,12 +3097,6 @@ body:has(.liturg-aparencia-vigilia) {
   color: var(--liturg-text-muted);
 }
 
-.assistant-plan-trial {
-  font-size: 0.8rem;
-  color: var(--liturg-secondary);
-  font-weight: 500;
-}
-
 .assistant-paywall-unavailable {
   margin: 0;
   font-size: 0.9rem;
