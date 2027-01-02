@@ -6,6 +6,7 @@ using Liturg.Modules.Audio.Domain;
 using Liturg.Modules.Audio.Domain.Normalization;
 using Liturg.Modules.Audio.Infrastructure.Workers;
 using Liturg.SharedKernel;
+using Microsoft.Extensions.DependencyInjection;
 using static Liturg.Tests.Unit.Audio.AudioTrackOrchestratorTests;
 
 namespace Liturg.Tests.Unit.Audio;
@@ -171,6 +172,37 @@ public sealed class AudioUseCasesAndWorkerTests
     Assert.Equal(uploaded.Value.TrackId, fetched.Value.TrackId);
     Assert.Equal(15, fetched.Value.DurationSeconds);
     Assert.Contains("samples/default/", fetched.Value.AudioUrl);
+  }
+
+  /// <summary>
+  /// Garante que a playlist de um dia do Desafio Bíblico resolve múltiplos capítulos em paralelo quando há
+  /// <see cref="IServiceScopeFactory"/> disponível, preservando a ordem canônica dos capítulos.
+  /// </summary>
+  [Fact]
+  public async Task Bible_day_playlist_query_resolves_chapters_in_parallel_preserving_canonical_order()
+  {
+    var (orchestrator, _, _, tts, _) = CreateOrchestrator();
+    var bibleSource = new FakeBibleAudioSource();
+    var normalizer = new LiturgicalTextNormalizer();
+    var chapterQuery = new GetBibleChapterAudioQuery(bibleSource, normalizer, orchestrator);
+
+    var services = new ServiceCollection();
+    services.AddScoped(_ => chapterQuery);
+    await using var provider = services.BuildServiceProvider();
+
+    var dayQuery = new GetBibleDayAudioPlaylistQuery(
+      bibleSource,
+      chapterQuery,
+      provider.GetRequiredService<IServiceScopeFactory>());
+
+    var result = await dayQuery.ExecuteAsync(Guid.NewGuid(), dayNumber: 1);
+
+    Assert.True(result.IsSuccess);
+    Assert.Equal(1, result.Value.DayNumber);
+    Assert.Equal(2, result.Value.Tracks.Count);
+    Assert.Equal("bible:chapter:1", result.Value.Tracks[0].ResourceKey);
+    Assert.Equal("bible:chapter:2", result.Value.Tracks[1].ResourceKey);
+    Assert.Equal(2, tts.SynthesizeCalls);
   }
 
   /// <summary>

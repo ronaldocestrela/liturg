@@ -235,11 +235,17 @@ public sealed class OfflineAudioDownloadManager : IDisposable
 
   /// <summary>
   /// Baixa todos os capítulos de um dia do Desafio Bíblico ativo para reprodução offline.
+  /// Quando <paramref name="knownChapterIndices"/> é informado, resolve e baixa capítulo a capítulo,
+  /// evitando timeout no endpoint agregado em dias sem cache e atualizando o progresso imediatamente.
   /// </summary>
   /// <param name="dayNumber">Número do dia no cronograma ativo.</param>
   /// <param name="ct">Token de cancelamento.</param>
+  /// <param name="knownChapterIndices">Índices canônicos dos capítulos do dia, quando já conhecidos pela tela.</param>
   /// <returns>Um <see cref="Result{T}"/> com o número de capítulos baixados ou erro tipado.</returns>
-  public async Task<Result<int>> DownloadBibleDayAsync(int dayNumber, CancellationToken ct = default)
+  public async Task<Result<int>> DownloadBibleDayAsync(
+    int dayNumber,
+    CancellationToken ct = default,
+    IReadOnlyList<int>? knownChapterIndices = null)
   {
     var gate = EnsureCanStartDownload();
     if (gate.IsFailure)
@@ -250,6 +256,43 @@ public sealed class OfflineAudioDownloadManager : IDisposable
     var batchKey = BuildBibleDayBatchKey(dayNumber);
     return await RunBatchAsync(batchKey, async batchCt =>
     {
+      if (knownChapterIndices is { Count: > 0 })
+      {
+        TotalInBatch = knownChapterIndices.Count;
+        CompletedInBatch = 0;
+        NotifyChanged();
+
+        var subtitle = $"Desafio Bíblico · Dia {dayNumber}";
+        var downloadedCount = 0;
+        foreach (var canonicalIndex in knownChapterIndices)
+        {
+          batchCt.ThrowIfCancellationRequested();
+
+          var chapterResult = await _api.GetBibleChapterAsync(canonicalIndex, batchCt);
+          if (chapterResult.IsFailure)
+          {
+            return Result.Failure<int>(chapterResult.Error);
+          }
+
+          var downloadResult = await DownloadSingleTrackAsync(
+            chapterResult.Value,
+            scope: "BibleChapter",
+            subtitle: subtitle,
+            batchCt);
+
+          if (downloadResult.IsFailure)
+          {
+            return Result.Failure<int>(downloadResult.Error);
+          }
+
+          downloadedCount++;
+          CompletedInBatch = downloadedCount;
+          NotifyChanged();
+        }
+
+        return Result.Success(downloadedCount);
+      }
+
       var playlistResult = await _api.GetBibleDayPlaylistAsync(dayNumber, batchCt);
       if (playlistResult.IsFailure)
       {
@@ -499,69 +542,84 @@ public sealed class OfflineAudioDownloadManager : IDisposable
     {
       ct.ThrowIfCancellationRequested();
 
-      if (string.IsNullOrWhiteSpace(track.AudioUrl))
+      var singleResult = await DownloadSingleTrackAsync(track, scope, subtitle, ct);
+      if (singleResult.IsFailure)
       {
-        return Result.Failure<int>(new Error(
-          "audio.offline_missing_url",
-          $"URL de download ausente para a faixa {track.Title}.",
-          ErrorType.ExternalFailure));
+        return Result.Failure<int>(singleResult.Error);
       }
 
-      try
-      {
-        using var response = await _downloadHttp.Client.GetAsync(
-          track.AudioUrl,
-          HttpCompletionOption.ResponseHeadersRead,
-          ct);
-
-        if (!response.IsSuccessStatusCode)
-        {
-          return Result.Failure<int>(new Error(
-            "audio.offline_http_error",
-            "Não foi possível baixar o áudio do servidor de mídia. Tente novamente.",
-            ErrorType.ExternalFailure));
-        }
-
-        await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        var saveResult = await _store.SaveTrackStreamAsync(
-          new OfflineAudioTrackWriteRequest(
-            ResourceKey: track.ResourceKey,
-            Scope: scope,
-            Title: track.Title,
-            Subtitle: subtitle,
-            SectionKey: track.SectionKey,
-            DurationSeconds: track.DurationSeconds,
-            DownloadedAtUtc: _timeProvider.GetUtcNow()),
-          stream,
-          ct);
-
-        if (saveResult.IsFailure)
-        {
-          return Result.Failure<int>(saveResult.Error);
-        }
-
-        downloadedCount++;
-        CompletedInBatch = downloadedCount;
-        _downloadedKeys.Add(track.ResourceKey);
-        NotifyChanged();
-      }
-      catch (OperationCanceledException)
-      {
-        return Result.Failure<int>(new Error(
-          "audio.offline_cancelled",
-          "Download cancelado.",
-          ErrorType.Validation));
-      }
-      catch (HttpRequestException)
-      {
-        return Result.Failure<int>(new Error(
-          "audio.offline_network_error",
-          "Sem conexão com a internet para concluir o download do áudio.",
-          ErrorType.ExternalFailure));
-      }
+      downloadedCount++;
+      CompletedInBatch = downloadedCount;
+      NotifyChanged();
     }
 
     return Result.Success(downloadedCount);
+  }
+
+  private async Task<Result> DownloadSingleTrackAsync(
+    AudioTrackJson track,
+    string scope,
+    string? subtitle,
+    CancellationToken ct)
+  {
+    if (string.IsNullOrWhiteSpace(track.AudioUrl))
+    {
+      return Result.Failure(new Error(
+        "audio.offline_missing_url",
+        $"URL de download ausente para a faixa {track.Title}.",
+        ErrorType.ExternalFailure));
+    }
+
+    try
+    {
+      using var response = await _downloadHttp.Client.GetAsync(
+        track.AudioUrl,
+        HttpCompletionOption.ResponseHeadersRead,
+        ct);
+
+      if (!response.IsSuccessStatusCode)
+      {
+        return Result.Failure(new Error(
+          "audio.offline_http_error",
+          "Não foi possível baixar o áudio do servidor de mídia. Tente novamente.",
+          ErrorType.ExternalFailure));
+      }
+
+      await using var stream = await response.Content.ReadAsStreamAsync(ct);
+      var saveResult = await _store.SaveTrackStreamAsync(
+        new OfflineAudioTrackWriteRequest(
+          ResourceKey: track.ResourceKey,
+          Scope: scope,
+          Title: track.Title,
+          Subtitle: subtitle,
+          SectionKey: track.SectionKey,
+          DurationSeconds: track.DurationSeconds,
+          DownloadedAtUtc: _timeProvider.GetUtcNow()),
+        stream,
+        ct);
+
+      if (saveResult.IsFailure)
+      {
+        return Result.Failure(saveResult.Error);
+      }
+
+      _downloadedKeys.Add(track.ResourceKey);
+      return Result.Success();
+    }
+    catch (OperationCanceledException)
+    {
+      return Result.Failure(new Error(
+        "audio.offline_cancelled",
+        "Download cancelado.",
+        ErrorType.Validation));
+    }
+    catch (HttpRequestException)
+    {
+      return Result.Failure(new Error(
+        "audio.offline_network_error",
+        "Sem conexão com a internet para concluir o download do áudio.",
+        ErrorType.ExternalFailure));
+    }
   }
 
   private void OnSubscriptionOrSessionChanged()

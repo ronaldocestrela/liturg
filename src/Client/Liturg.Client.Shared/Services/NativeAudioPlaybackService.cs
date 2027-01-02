@@ -248,7 +248,8 @@ public sealed class NativeAudioPlaybackService : IAudioPlaybackService
   }
 
   private bool IsUrlExpiredOrNearExpiry(AudioTrackItem track) =>
-    track.ExpiresAtUtc <= _timeProvider.GetUtcNow().Add(ExpirySafetyMargin);
+    string.IsNullOrWhiteSpace(track.AudioUrl)
+    || track.ExpiresAtUtc <= _timeProvider.GetUtcNow().Add(ExpirySafetyMargin);
 
   private async Task<bool> TryRefreshCurrentTrackAsync(CancellationToken ct)
   {

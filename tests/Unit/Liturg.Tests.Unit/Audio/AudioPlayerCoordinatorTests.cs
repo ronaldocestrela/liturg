@@ -97,6 +97,43 @@ public sealed class AudioPlayerCoordinatorTests
   }
 
   [Fact]
+  public async Task PlayBibleDayAsync_com_capitulos_conhecidos_resolve_apenas_primeiro_e_deixa_demais_lazy()
+  {
+    var api = new FakeAudioApiClient();
+    var playback = new FakeAudioPlaybackService();
+    using var coordinator = await CreateCoordinatorAsync(api, playback, isAuthenticated: true, hasActiveSubscription: true);
+
+    await coordinator.PlayBibleDayAsync(
+      dayNumber: 1,
+      knownChapters:
+      [
+        new BibleDayChapterAudioDescriptor(1, "Gênesis 1"),
+        new BibleDayChapterAudioDescriptor(2, "Gênesis 2"),
+        new BibleDayChapterAudioDescriptor(3, "Gênesis 3")
+      ]);
+
+    Assert.Equal(0, api.DayPlaylistCalls);
+    Assert.Equal(1, api.ChapterCalls);
+    Assert.Equal(3, playback.State.Playlist.Count);
+    Assert.Equal(0, playback.State.CurrentTrackIndex);
+    Assert.False(string.IsNullOrWhiteSpace(playback.State.Playlist[0].AudioUrl));
+    Assert.Equal("Gênesis 1", playback.State.Playlist[0].Title);
+    Assert.Equal(string.Empty, playback.State.Playlist[1].AudioUrl);
+    Assert.Equal(DateTimeOffset.MinValue, playback.State.Playlist[1].ExpiresAtUtc);
+    Assert.Equal("Gênesis 2", playback.State.Playlist[1].Title);
+    Assert.Equal(string.Empty, playback.State.Playlist[2].AudioUrl);
+
+    // Ao solicitar refresh da 2ª faixa (lazy), resolve apenas o capítulo 2 via GetBibleChapterAsync.
+    var resolvedSecond = await playback.SimulateTrackUrlRefreshAsync(playback.State.Playlist[1]);
+
+    Assert.True(resolvedSecond.IsSuccess);
+    Assert.Equal(0, api.DayPlaylistCalls);
+    Assert.Equal(2, api.ChapterCalls);
+    Assert.Equal("bible:chapter:2", resolvedSecond.Value.ResourceKey);
+    Assert.False(string.IsNullOrWhiteSpace(resolvedSecond.Value.AudioUrl));
+  }
+
+  [Fact]
   public async Task CyclePlaybackRateAsync_alterna_entre_velocidades_suportadas()
   {
     var api = new FakeAudioApiClient();
@@ -168,6 +205,7 @@ public sealed class AudioPlayerCoordinatorTests
     public int SampleCalls { get; private set; }
     public int LiturgyCalls { get; private set; }
     public int ChapterCalls { get; private set; }
+    public int DayPlaylistCalls { get; private set; }
     public Error? NextChapterFailure { get; set; }
 
     public Task<Result<FreeVoiceSampleJson>> GetFreeSampleAsync(CancellationToken ct = default)
@@ -218,13 +256,16 @@ public sealed class AudioPlayerCoordinatorTests
         true)));
     }
 
-    public Task<Result<BibleDayAudioPlaylistJson>> GetBibleDayPlaylistAsync(int dayNumber, CancellationToken ct = default) =>
-      Task.FromResult(Result.Success(new BibleDayAudioPlaylistJson(
+    public Task<Result<BibleDayAudioPlaylistJson>> GetBibleDayPlaylistAsync(int dayNumber, CancellationToken ct = default)
+    {
+      DayPlaylistCalls++;
+      return Task.FromResult(Result.Success(new BibleDayAudioPlaylistJson(
         dayNumber,
         new DateOnly(2026, 12, 30),
         [
           new AudioTrackJson(Guid.NewGuid(), "bible:chapter:1", "chapter-1", "Gênesis 1", $"https://media.liturg.test/d-{++_urlCounter}.mp3", DateTimeOffset.UtcNow.AddMinutes(15), 180, 1_400_000, "audio/mpeg", true)
         ])));
+    }
   }
 
   private sealed class FakeAudioPlaybackService : IAudioPlaybackService
@@ -290,8 +331,8 @@ public sealed class AudioPlayerCoordinatorTests
       return Task.CompletedTask;
     }
 
-    public Task<Result<AudioTrackItem>> SimulateTrackUrlRefreshAsync() =>
-      TrackUrlRefreshRequested!.Invoke(State.CurrentTrack!, CancellationToken.None);
+    public Task<Result<AudioTrackItem>> SimulateTrackUrlRefreshAsync(AudioTrackItem? track = null) =>
+      TrackUrlRefreshRequested!.Invoke(track ?? State.CurrentTrack!, CancellationToken.None);
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
   }

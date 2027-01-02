@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -84,6 +85,7 @@ public sealed class ElevenLabsTextToSpeechProvider : ITextToSpeechProvider
 
     for (var attempt = 1; attempt <= MaxAttempts; attempt++)
     {
+      var stopwatch = Stopwatch.StartNew();
       try
       {
         using var httpRequest = new HttpRequestMessage(HttpMethod.Post, relativeUri);
@@ -99,6 +101,8 @@ public sealed class ElevenLabsTextToSpeechProvider : ITextToSpeechProvider
         if (response.IsSuccessStatusCode)
         {
           var audioBytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+          stopwatch.Stop();
+
           if (audioBytes.Length == 0)
           {
             return Result.Failure<TtsSynthesisResult>(
@@ -107,6 +111,14 @@ public sealed class ElevenLabsTextToSpeechProvider : ITextToSpeechProvider
 
           var mimeType = response.Content.Headers.ContentType?.MediaType ?? "audio/mpeg";
           var durationSeconds = Mp3DurationEstimator.EstimateDurationSeconds(audioBytes);
+
+          _logger.LogInformation(
+            "Síntese ElevenLabs concluída em {ElapsedMs}ms (modelo={ModelId}, chars={CharCount}, bytes={FileSizeBytes}, duracao={DurationSeconds}s).",
+            stopwatch.ElapsedMilliseconds,
+            modelId,
+            request.NormalizedText.Length,
+            audioBytes.LongLength,
+            durationSeconds);
 
           return Result.Success(new TtsSynthesisResult(
             audioBytes,
@@ -120,6 +132,7 @@ public sealed class ElevenLabsTextToSpeechProvider : ITextToSpeechProvider
         }
 
         var statusCode = (int)response.StatusCode;
+        var errorSnippet = await ReadSafeErrorSnippetAsync(response, cancellationToken);
         var isTransient = response.StatusCode is HttpStatusCode.TooManyRequests
           or HttpStatusCode.BadGateway
           or HttpStatusCode.ServiceUnavailable
@@ -129,10 +142,13 @@ public sealed class ElevenLabsTextToSpeechProvider : ITextToSpeechProvider
         {
           var delay = ComputeBackoffDelay(attempt);
           _logger.LogWarning(
-            "ElevenLabs retornou HTTP {StatusCode} na tentativa {Attempt}/{MaxAttempts}. Nova tentativa em {DelayMs}ms.",
+            "ElevenLabs retornou HTTP {StatusCode} na tentativa {Attempt}/{MaxAttempts} após {ElapsedMs}ms (chars={CharCount}, detalhe={ErrorSnippet}). Nova tentativa em {DelayMs}ms.",
             statusCode,
             attempt,
             MaxAttempts,
+            stopwatch.ElapsedMilliseconds,
+            request.NormalizedText.Length,
+            errorSnippet,
             delay.TotalMilliseconds);
 
           await _delayAsync(delay, cancellationToken);
@@ -140,9 +156,13 @@ public sealed class ElevenLabsTextToSpeechProvider : ITextToSpeechProvider
         }
 
         _logger.LogError(
-          "Falha definitiva na síntese ElevenLabs com HTTP {StatusCode} na tentativa {Attempt}.",
+          "Falha definitiva na síntese ElevenLabs com HTTP {StatusCode} na tentativa {Attempt} após {ElapsedMs}ms (modelo={ModelId}, chars={CharCount}, detalhe={ErrorSnippet}).",
           statusCode,
-          attempt);
+          attempt,
+          stopwatch.ElapsedMilliseconds,
+          modelId,
+          request.NormalizedText.Length,
+          errorSnippet);
 
         return Result.Failure<TtsSynthesisResult>(
           AudioErrors.ProviderFailure($"HTTP {statusCode} retornado pelo ElevenLabs."));
@@ -152,8 +172,10 @@ public sealed class ElevenLabsTextToSpeechProvider : ITextToSpeechProvider
         // Não faz retry após timeout HTTP: o POST já foi enviado ao ElevenLabs e pode ter sido sintetizado/cobrado.
         _logger.LogError(
           ex,
-          "Timeout ao aguardar resposta do ElevenLabs na tentativa {Attempt}. Retry suprimido para evitar cobrança duplicada.",
-          attempt);
+          "Timeout ao aguardar resposta do ElevenLabs na tentativa {Attempt} após {ElapsedMs}ms (chars={CharCount}). Retry suprimido para evitar cobrança duplicada.",
+          attempt,
+          stopwatch.ElapsedMilliseconds,
+          request.NormalizedText.Length);
         return Result.Failure<TtsSynthesisResult>(
           AudioErrors.ProviderFailure("Timeout ao aguardar resposta do ElevenLabs."));
       }
@@ -182,6 +204,27 @@ public sealed class ElevenLabsTextToSpeechProvider : ITextToSpeechProvider
 
   private static TimeSpan ComputeBackoffDelay(int attempt) =>
     TimeSpan.FromMilliseconds(400 * Math.Pow(2, attempt - 1));
+
+  private static async Task<string> ReadSafeErrorSnippetAsync(
+    HttpResponseMessage response,
+    CancellationToken cancellationToken)
+  {
+    try
+    {
+      var body = await response.Content.ReadAsStringAsync(cancellationToken);
+      if (string.IsNullOrWhiteSpace(body))
+      {
+        return "(vazio)";
+      }
+
+      var trimmed = body.Trim().ReplaceLineEndings(" ");
+      return trimmed.Length <= 400 ? trimmed : trimmed[..400] + "…";
+    }
+    catch
+    {
+      return "(indisponível)";
+    }
+  }
 
   private sealed record ElevenLabsTtsPayload(
     [property: JsonPropertyName("text")] string Text,

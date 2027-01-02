@@ -48,8 +48,8 @@ public sealed class AudioTrackOrchestrator(
   IAudioSynthesisSettings settings,
   TimeProvider timeProvider)
 {
-  private static readonly TimeSpan GenerationLockTimeout = TimeSpan.FromSeconds(90);
-  private static readonly TimeSpan SharedSynthesisTimeout = TimeSpan.FromSeconds(120);
+  private static readonly TimeSpan GenerationLockTimeout = TimeSpan.FromSeconds(120);
+  private static readonly TimeSpan SharedSynthesisTimeout = TimeSpan.FromSeconds(150);
 
   /// <summary>
   /// Tenta resolver uma faixa já pronta (<see cref="AudioTrackStatus.Ready"/>) no cache global para o recurso

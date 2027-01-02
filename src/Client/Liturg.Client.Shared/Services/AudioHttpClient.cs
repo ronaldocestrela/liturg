@@ -7,9 +7,9 @@ namespace Liturg.Client.Shared.Services;
 public sealed class AudioHttpClient
 {
   /// <summary>
-  /// Timeout padrão recomendado para requisições de áudio TTS sob demanda (90 segundos).
+  /// Timeout padrão recomendado para requisições de áudio TTS sob demanda (125 segundos).
   /// </summary>
-  public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(90);
+  public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(125);
 
   /// <summary>
   /// Inicializa o wrapper com o <see cref="HttpClient"/> dedicado.

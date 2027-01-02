@@ -21,6 +21,11 @@ public static class AudioClientErrors
   public const string OfflineCode = "audio.offline";
 
   /// <summary>
+  /// Código retornado quando a síntese sob demanda excede o tempo limite HTTP do cliente.
+  /// </summary>
+  public const string TimeoutCode = "audio.timeout";
+
+  /// <summary>
   /// Código retornado quando o usuário não está autenticado para acessar rotas pagas de áudio.
   /// </summary>
   public const string UnauthorizedCode = "audio.unauthorized";
@@ -52,6 +57,11 @@ public sealed class AudioApiClient(
   private static readonly Error OfflineError = new(
     AudioClientErrors.OfflineCode,
     "Sem conexão com o servidor para carregar a narração em áudio.",
+    ErrorType.ExternalFailure);
+
+  private static readonly Error TimeoutError = new(
+    AudioClientErrors.TimeoutCode,
+    "A preparação do áudio levou mais tempo que o esperado. O servidor continua finalizando a faixa — tente tocar novamente em alguns segundos.",
     ErrorType.ExternalFailure);
 
   private static readonly Error UnauthorizedError = new(
@@ -150,7 +160,11 @@ public sealed class AudioApiClient(
     {
       throw;
     }
-    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+    catch (TaskCanceledException)
+    {
+      return Result.Failure<T>(TimeoutError);
+    }
+    catch (Exception ex) when (ex is HttpRequestException or JsonException)
     {
       return Result.Failure<T>(OfflineError);
     }

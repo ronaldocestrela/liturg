@@ -101,6 +101,28 @@ public sealed class ElevenLabsTextToSpeechProviderTests
   }
 
   [Fact]
+  public async Task SynthesizeAsync_returns_provider_failure_when_400_includes_json_error_body()
+  {
+    var attempts = 0;
+    using var handler = new StubHttpMessageHandler((_, _) =>
+    {
+      attempts++;
+      return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)
+      {
+        Content = new StringContent("""{"detail":{"status":"character_limit_exceeded","message":"Text exceeds limit"}}""")
+      });
+    });
+
+    var provider = CreateProvider(handler, apiKey: "el-test-key", voiceId: "voice-liturg");
+
+    var result = await provider.SynthesizeAsync(new TtsSynthesisRequest("Capítulo muito longo."));
+
+    Assert.True(result.IsFailure);
+    Assert.Equal("audio.tts_provider_failure", result.Error.Code);
+    Assert.Equal(1, attempts);
+  }
+
+  [Fact]
   public async Task SynthesizeAsync_does_not_retry_on_http_timeout()
   {
     var attempts = 0;
